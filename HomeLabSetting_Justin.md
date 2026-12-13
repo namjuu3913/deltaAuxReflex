@@ -280,6 +280,8 @@ Captured on 2026-12-13. Shell prompts, VM names and network names are cropped or
 
 ## 8. Measured latency
 
+Not formally measured yet. These will be filled in with `edge_bridge/bench_latency.py` results.
+
 | Path | Typical | Notes |
 |---|---|---|
 | Missile threat → decision result | 50–100 ms | OpenDecider-small FP8 on the RTX 5060 |

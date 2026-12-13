@@ -8,12 +8,14 @@
 
 ## What it does
 
-| Layer | Model / service | Job | Latency budget |
+| Layer | Model / service | Job | Latency budget (target) |
 |---|---|---|---|
 | **Decision (NIL)** | OpenDecider-small (FP8) on a small GPU | Tactical "evade now?" decision on every missile threat | ~50–100 ms, UDP |
 | **LLM** | Any OpenAI-compatible model with tool calling (e.g. Qwen on SGLang) | Voice/text commands → tool calls (missiles, CIWS, FBW mode, map layers); target priority | ~0.3–1 s |
 | **STT / TTS** | Your own speech servers | Push-to-talk → text; spoken radio replies | streaming |
 | **Biosignals** *(optional)* | EEG (ESP32 + ADS1299) and webcam gaze | Panic detection → AI may take over evasion; "shoot *that*" via gaze | 10 Hz / 60 Hz |
+
+> **Latency: not measured yet.** The numbers above are design targets, not benchmark results. End-to-end latency has not been formally measured yet; use [`edge_bridge/bench_latency.py`](edge_bridge/bench_latency.py) to measure it on your own backends (see [Measuring latency](#measuring-latency)).
 
 The fly-by-wire has three AI intervention layers: **L3** = LLM + decision model, **L2** = LLM only, **L1** = no AI. On top of that, a "Barebone" mode turns all assists off.
 
@@ -131,6 +133,26 @@ edge_bridge\.venv\Scripts\python edge_bridge\check_backends.py --llm
 edge_bridge\.venv\Scripts\python edge_bridge\bridge.py --dry-run          # offline self-test (no servers needed)
 edge_bridge\.venv\Scripts\python edge_bridge\bridge.py --dry-run "fire missile at the SAM"   # + one live LLM call
 ```
+
+### Measuring latency
+
+`bench_latency.py` times each backend stage against the endpoints in `.env`, without Unity:
+
+```bash
+edge_bridge\.venv\Scripts\python edge_bridge\bench_latency.py                    # 10 runs of every enabled stage
+edge_bridge\.venv\Scripts\python edge_bridge\bench_latency.py --runs 30 --json bench.json
+edge_bridge\.venv\Scripts\python edge_bridge\bench_latency.py --wav cmd1.wav --wav cmd2.wav   # your own recorded commands
+```
+
+| Stage | What is timed |
+|---|---|
+| `stt` | WAV upload → recognized text |
+| `command` | Text → LLM tool call → action ready to send (the bridge's own code path) |
+| `ptt` | `stt` + `command`: push-to-talk release → action ready (Unity transport not included) |
+| `tts_first` / `tts_total` | TTS request → first / last audio chunk |
+| `priority_N` | Unity's target-priority LLM request (JSON schema) with N enemies + 1 missile |
+
+It prints median, p95, min and max per stage. Disabled or unconfigured backends are skipped. Without `--wav`, the command audio is rendered once with your TTS server, so STT numbers on clean synthetic speech are optimistic.
 
 ### 3. Cockpit voice lines (optional, needs TTS)
 
