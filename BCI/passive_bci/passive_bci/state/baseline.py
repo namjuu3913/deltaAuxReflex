@@ -1,7 +1,7 @@
-"""개인별 기준값 — 특징마다 평균 · 표준편차.
+"""Per-person baseline — mean and std per feature.
 
-캘리브레이션: 편하게 앉아 있는 N초 동안(게이트에 막힌 순간 제외) 특징을 모아 저장 → calibrated = True.
-캘리브레이션 전: 최근 auto_baseline_s 동안의 값으로 임시 기준 (calibrated = False → 오버라이드 근거로 쓰지 않음).
+Calibration: collects features over N seconds of sitting comfortably (excluding gated moments) and saves them → calibrated = True.
+Before calibration: a provisional baseline from the last auto_baseline_s (calibrated = False → never used as an override basis).
 """
 from __future__ import annotations
 
@@ -17,9 +17,9 @@ class Baseline:
     def __init__(self, min_std: float = 0.05, prior_std: float = 0.4, prior_weight_s: float = 20.0,
                  hop_s: float = 0.1):
         self.min_std = min_std
-        # 짧은 캘리브레이션(10초)은 밴드파워의 느린 출렁임을 몇 번밖에 못 봐서 표준편차를 작게 잡는다
-        # → 평소 변동이 2~3σ "패닉"처럼 보임. 측정값을 전형적인 EEG ln 파워 표준편차(prior_std)와
-        #   prior_weight_s초 분량의 가중으로 섞는다 (베이지안 수축).
+        # a short calibration (10 s) sees only a few cycles of slow band power drift and underestimates the std
+        # → normal variation looks like a 2–3σ "panic". Blend the measurement with a typical EEG ln-power std (prior_std)
+        #   weighted as prior_weight_s seconds of data (Bayesian shrinkage).
         self.prior_std = prior_std
         self.prior_weight_s = prior_weight_s
         self.hop_s = hop_s
@@ -31,9 +31,9 @@ class Baseline:
         self._collect_until = 0.0
         self._collect_seconds = 0.0
         self._collect_total = 0
-        self.last_result = ""                 # 마지막 캘리브레이션 결과 (사람이 읽는 문장)
+        self.last_result = ""                 # last calibration result (human-readable)
 
-    # ─── z 점수 ───
+    # ─── z scores ───
     def z(self, feats: dict[str, float], clip: float) -> dict[str, float]:
         out = {}
         for k, v in feats.items():
@@ -42,7 +42,7 @@ class Baseline:
                 out[k] = float(np.clip((v - m) / s, -clip, clip))
         return out
 
-    # ─── 임시 기준 (캘리브레이션 전) ───
+    # ─── Provisional baseline (before calibration) ───
     def feed_auto(self, t: float, feats: dict[str, float], horizon_s: float) -> None:
         self._auto.append((t, feats))
         while self._auto and t - self._auto[0][0] > horizon_s:
@@ -50,7 +50,7 @@ class Baseline:
         if not self.calibrated and len(self._auto) >= 20:
             self.stats = self._compute([f for _, f in self._auto], t - self._auto[0][0])
 
-    # ─── 캘리브레이션 ───
+    # ─── Calibration ───
     def start_calibration(self, t: float, seconds: float) -> None:
         self._collect = []
         self._collect_total = 0
@@ -68,7 +68,7 @@ class Baseline:
 
     def feed_calibration(self, t: float, feats: dict[str, float], clean: bool = True,
                          min_clean_frac: float = 0.5) -> str:
-        """깨끗한 갱신(clean)만 모음. 반환: "" (진행 중) / "done" / "rejected" (깨끗한 비율 부족 → 기존 기준 유지)."""
+        """Collects clean updates only. Returns: "" (in progress) / "done" / "rejected" (too few clean updates → keep the old baseline)."""
         if self._collect is None:
             return ""
         self._collect_total += 1
@@ -96,13 +96,13 @@ class Baseline:
         for k in keys:
             v = np.array([f[k] for f in frames if k in f])
             if len(v):
-                n = max(seconds, len(v) * self.hop_s)       # 측정한 깨끗한 시간 (초)
+                n = max(seconds, len(v) * self.hop_s)       # clean time measured (s)
                 n0 = self.prior_weight_s
                 sd = float(np.sqrt((n * v.std() ** 2 + n0 * self.prior_std ** 2) / (n + n0))) if n0 > 0 else float(v.std())
                 out[k] = (float(np.median(v)), max(sd, self.min_std))
         return out
 
-    # ─── 파일 ───
+    # ─── File ───
     def save(self, path: Path, channels: list[dict]) -> None:
         path.write_text(json.dumps({
             **self.meta,
@@ -111,7 +111,7 @@ class Baseline:
         }, indent=2), encoding="utf-8")
 
     def load(self, path: Path, channels: list[dict]) -> bool:
-        """채널 구성이 같을 때만 불러옴 (전극 배치가 바뀌면 다시 캘리브레이션)."""
+        """Loads only when the channel layout matches (recalibrate when the electrode layout changes)."""
         try:
             d = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):

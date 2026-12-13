@@ -5,13 +5,13 @@ using UnityEngine;
 namespace DeltaAux.Flight
 {
     /// <summary>
-    /// 기체 비행 (Godot player.gd의 비행 · 최고속 · 부스트 · Bio 배율 부분).
+    /// Ship flight (the flight · top speed · boost · Bio multiplier parts of Godot player.gd).
     ///
-    /// 한 물리 틱 순서 (Godot과 같음): 입력 → (Layer 2 보조) → 최고속 제한 → FBW(Layer 1) → 부스트 → 최고속 초과 감속
-    /// FBW가 꺼져 있으면 예전 방식(토크·힘 직접 + Rigidbody 감쇠).
-    /// FbwModeController가 있으면 기동 모드 × 보조 레이어 단계가 끼어듦 (입력 증폭 → 순항 보조 · AI 주입 · GCAS → 감쇠 배율 → 중력 · 공력 정렬 · 회피 추력).
+    /// Order within one physics tick (same as Godot): input → (Layer 2 assist) → top speed limit → FBW (Layer 1) → boost → over-top-speed deceleration
+    /// With FBW off, the old way (direct torque·force + Rigidbody damping).
+    /// With an FbwModeController, flight mode × assist layer stages are inserted (input shaping → cruise assist · AI injection · GCAS → damping multipliers → gravity · aero alignment · evade thrust).
     ///
-    /// 기체 좌표는 Unity 로컬: +X 오른쪽, +Y 위, +Z 기수. PilotCommand의 이동 벡터(sway, heave, surge)가 그대로 로컬 방향.
+    /// Ship coordinates are Unity local: +X right, +Y up, +Z nose. PilotCommand's translation vector (sway, heave, surge) maps directly to local directions.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     [DefaultExecutionOrder(-50)]
@@ -19,104 +19,104 @@ namespace DeltaAux.Flight
     {
         public PilotInput input;
         public FlyByWire fbw;
-        [Tooltip("기동 모드 × 보조 레이어 (없으면 예전 비행 그대로)")]
+        [Tooltip("Flight mode × assist layer (none = old flight behavior as-is)")]
         public FbwModeController modes;
 
         [Header("Flight")]
-        [Tooltip("보조 스러스터(좌우 · 후진 · 하강) 기준 추력 (N)")]
+        [Tooltip("Base thrust of the auxiliary thrusters (sideways · reverse · down) (N)")]
         public float baseThrust = 50f;
-        [Tooltip("메인 스러스터(전진 · 상승) = baseThrust × 이 배율")]
+        [Tooltip("Main thrusters (forward · up) = baseThrust × this multiplier")]
         [Range(1f, 2.5f)] public float mainThrustRatio = 1.8f;
-        [Tooltip("FBW 꺼짐일 때 축별 최대 토크 (피치, 요, 롤)")]
+        [Tooltip("Max torque per axis with FBW off (pitch, yaw, roll)")]
         public Vector3 torqueStrength = new Vector3(28f, 35f, 9f);
         [Range(0.1f, 3f)] public float torqueScale = 1f;
 
         [Header("Speed Limit")]
-        [Tooltip("최고속 설정 범위 (m/s). 휠/햇 = ±step, HOTAS 스로틀 = 범위 안 절대값. 시작 = 최솟값")]
+        [Tooltip("Top speed setting range (m/s). Wheel/hat = ±step, HOTAS throttle = absolute value within the range. Starts at the minimum")]
         public float speedLimitMin = 30f;
-        [Tooltip("기본 최고 속력 (m/s) — Cruise · Normal · Extreme · Barebone 공통")]
+        [Tooltip("Base max speed (m/s) — shared by Cruise · Normal · Extreme · Barebone")]
         public float speedLimitMax = 300f;
         public float speedLimitStep = 10f;
-        [Tooltip("PANIC 가속 보너스 (m/s) — PANIC이면 최고 속력 · 설정 속도 + 이 값 (300 → 360). " +
-                 "Barebone은 PANIC이 없는 대신 이 보너스가 상시 적용")]
+        [Tooltip("PANIC speed bonus (m/s) — in PANIC, max speed · set speed + this value (300 → 360). " +
+                 "Barebone has no PANIC, but this bonus always applies instead")]
         [Min(0f)] public float panicSpeedBonus = 60f;
-        [Tooltip("최고속을 넘었을 때 감속도 (m/s²)")]
+        [Tooltip("Deceleration when over top speed (m/s²)")]
         public float speedBrakeDecel = 60f;
 
         [Header("Boost")]
-        [Tooltip("발동 순간 그 방향 속도 + 이 값으로 즉시 가속 (m/s, Bio 배율 적용)")]
+        [Tooltip("On activation, instantly accelerates to the speed in that direction + this value (m/s, Bio multiplier applied)")]
         public float boostSpeed = 40f;
-        [Tooltip("부스트 버튼을 한 번 누르고 있는 동안 최대 부스트 시간 (s)")]
+        [Tooltip("Max boost time while the boost button is held once (s)")]
         public float boostMaxHold = 2f;
-        [Tooltip("PANIC(근거 있음)이면 조종사가 부스트를 누르고 있어도 AI 회피 부스트가 우선")]
+        [Tooltip("In PANIC (with rationale), AI evade boost wins even while the pilot holds boost")]
         public bool panicAiEvadeOverridesShift = true;
 
         [Header("Physics")]
-        [Tooltip("물리 주기 (Hz). Godot판과 같은 60. 0이면 프로젝트 설정 그대로")]
+        [Tooltip("Physics rate (Hz). 60, same as the Godot version. 0 = keep the project setting")]
         public int physicsRate = 60;
-        [Tooltip("충돌 한 번(물리 스텝)이 바꿀 수 있는 회전 속도 상한 (rad/s, 0 = 제한 없음). " +
-                 "기체 관성이 작아 지면 · 벽에 긁히면 10 rad/s 넘게 튀어 FBW가 1초 가까이 못 잡던 것을 막음 — 충격감은 남김")]
+        [Tooltip("Cap on the rotation speed change a single collision (physics step) can cause (rad/s, 0 = unlimited). " +
+                 "Prevents the low-inertia ship from spinning past 10 rad/s when scraping ground · walls, which the FBW took nearly a second to catch — some impact feel remains")]
         [Min(0f)] public float collisionSpinLimit = 1.2f;
 
-        [Header("Bio-FSM (목업 F1~F3, 나중에 BCI)")]
+        [Header("Bio-FSM (mock F1~F3, BCI later)")]
         [SerializeField] BioState bioState = BioState.Calm;
 
-        /// <summary>true면 이동 · 부스트 입력 무시 (NIL 명령 입력창에 글자를 치는 동안 등).</summary>
+        /// <summary>When true, translation · boost input is ignored (while typing in the NIL command box, etc.).</summary>
         [NonSerialized] public bool controlsSuspended;
 
-        /// <summary>true면 실제 BCI 신호를 무시 (튜닝 패널의 VAD 시뮬레이션 사용 중).</summary>
+        /// <summary>When true, the real BCI signal is ignored (the tuning panel's VAD simulation is in use).</summary>
         [NonSerialized] public bool manualBioOverride;
 
-        /// <summary>최신 VAD (x Valence, y Arousal, z Dominance, 0..1). BCI 수신기 또는 튜닝 패널이 갱신.</summary>
+        /// <summary>Latest VAD (x Valence, y Arousal, z Dominance, 0..1). Updated by the BCI receiver or the tuning panel.</summary>
         [NonSerialized] public Vector3 bioVad = new Vector3(0.5f, 0.2f, 0.5f);
 
-        /// <summary>입력을 PilotInput 대신 여기서 받음 (테스트 · 리플레이 · 오토파일럿). null이면 PilotInput.</summary>
+        /// <summary>Input is taken from here instead of PilotInput (tests · replay · autopilot). null = PilotInput.</summary>
         public Func<PilotCommand> CommandProvider { get; set; }
 
-        /// <summary>true를 돌려주는 동안 최고속 초과 감속을 하지 않음 (근접 돌진 등 무기 쪽이 속도를 직접 제어할 때).</summary>
+        /// <summary>While this returns true, no over-top-speed deceleration (when weapons control speed directly, e.g. close-in charges).</summary>
         public Func<bool> SpeedLimitSuspended { get; set; }
 
-        /// <summary>Layer 2 AI 보조 (없으면 조종사 입력 그대로).</summary>
+        /// <summary>Layer 2 AI assist (none = pilot input as-is).</summary>
         public IFlightAssist Assist { get; set; }
 
-        /// <summary>AI 오버라이드 근거 판정 (L1/L2 레이어가 연결). null이면 Bio 상태 PANIC 여부.</summary>
+        /// <summary>AI override rationale check (wired by the L1/L2 layers). null = whether the Bio state is PANIC.</summary>
         public Func<bool> PanicOverrideProvider { get; set; }
         public Func<string> OverrideBasisProvider { get; set; }
 
         public event Action<BioState, BioState> BioStateChanged;   // (new, old)
-        public event Action<Vector3> BoostStarted;                 // 로컬 방향
+        public event Action<Vector3> BoostStarted;                 // local direction
         public event Action BoostEnded;
-        public event Action<string> AiOverrodePilot;               // 근거
+        public event Action<string> AiOverrodePilot;               // rationale
 
         public Rigidbody Body { get; private set; }
-        /// <summary>적용 중인 Bio 상태 — Barebone이면 BCI가 꺼져 항상 Calm (PANIC 없음).</summary>
+        /// <summary>Bio state in effect — in Barebone the BCI is off, so always Calm (no PANIC).</summary>
         public BioState Bio => BciSuspended ? BioState.Calm : bioState;
-        /// <summary>BCI · 목업이 넣은 원래 Bio 상태 (Barebone에서도 그대로).</summary>
+        /// <summary>The raw Bio state fed by BCI · mockup (unchanged in Barebone too).</summary>
         public BioState RawBio => bioState;
-        /// <summary>Barebone: BCI 꺼짐 (Bio = Calm, PANIC 없음).</summary>
+        /// <summary>Barebone: BCI off (Bio = Calm, no PANIC).</summary>
         public bool BciSuspended => Modes != null && !Modes.BciEnabled;
         public float SpeedLimit { get; private set; }
         public float CurrentThrust => baseThrust * Bio.ThrustMultiplier();
-        /// <summary>PANIC 가속 보너스가 걸려 있음 (PANIC, 또는 Barebone 상시).</summary>
+        /// <summary>The PANIC speed bonus is active (PANIC, or always in Barebone).</summary>
         public bool SpeedBonusActive => Bio == BioState.Panic || (Modes != null && Modes.Mode == FlightMode.Barebone);
-        /// <summary>지금 보너스 (m/s): SpeedBonusActive면 panicSpeedBonus, 아니면 0.</summary>
+        /// <summary>Current bonus (m/s): panicSpeedBonus if SpeedBonusActive, otherwise 0.</summary>
         public float SpeedBonus => SpeedBonusActive ? panicSpeedBonus : 0f;
-        /// <summary>지금 최고 속력 = speedLimitMax(300) + 보너스 (PANIC · Barebone = 360).</summary>
+        /// <summary>Current max speed = speedLimitMax (300) + bonus (PANIC · Barebone = 360).</summary>
         public float TopSpeed => speedLimitMax + SpeedBonus;
         /// <summary>
-        /// 최고속 제한 = min(조종사 설정 + 보너스, 최고 속력). Cruise에선 쓰로틀 목표 속도 아래로 내려가지 않음 (슬라이더가 속도를 정함).
+        /// Top speed limit = min(pilot setting + bonus, max speed). In Cruise it doesn't go below the throttle target speed (the slider sets the speed).
         /// </summary>
         public float EffectiveSpeedLimit => Mathf.Max(Mathf.Min(SpeedLimit + SpeedBonus, TopSpeed),
                                                       Modes != null ? Modes.CruiseSpeedCeiling : 0f);
         public float Speed => Body.linearVelocity.magnitude;
         public bool IsBoosting => boosting;
-        /// <summary>AI 회피 부스트 진행 중 (HUD: SYS AI OVERRIDE - EVADE 방향).</summary>
+        /// <summary>AI evade boost in progress (HUD: SYS AI OVERRIDE - EVADE direction).</summary>
         public bool IsAiBoosting => aiBoostLeft > 0f;
         public Vector3 AiBoostDirection => aiBoostDir;
         public float BoostTimeLeft => Mathf.Max(boostMaxHold - boostHoldUsed, 0f);
         public string FbwStatus => fbw != null ? fbw.Status : "MANUAL";
 
-        /// <summary>켜져 있는 모드 컨트롤러 (없거나 꺼져 있으면 null).</summary>
+        /// <summary>The enabled mode controller (null if missing or disabled).</summary>
         FbwModeController Modes => modes != null && modes.isActiveAndEnabled ? modes : null;
 
         bool boosting;
@@ -127,12 +127,12 @@ namespace DeltaAux.Flight
         bool aiBoostFull;
         float aiBoostSpeed;
 
-        /// <summary>AI 회피 부스트 속도 (m/s, Bio 배율 전) — FBW 모드 설정, 없으면 조종사 부스트와 같음.</summary>
+        /// <summary>AI evade boost speed (m/s, before Bio multiplier) — from the FBW mode settings, otherwise same as the pilot boost.</summary>
         public float AiEvasionBoostSpeed => Modes != null ? Modes.EvasionBoostSpeed : boostSpeed;
 
         /// <summary>
-        /// 이동 · 부스트 명령 좌표 (sway, heave, surge) — Normal(지평선 고정)은 수평 헤딩, 그 밖은 기체.
-        /// 기수를 숙여도 전진 부스트가 땅으로 꽂히지 않음.
+        /// Translation · boost command frame (sway, heave, surge) — horizontal heading in Normal (horizon locked), the ship otherwise.
+        /// A forward boost doesn't spear into the ground even with the nose pitched down.
         /// </summary>
         public Quaternion CommandFrame => Modes != null && fbw != null && fbw.IsActive ? Modes.CommandFrame : transform.rotation;
         public Vector3 ToCommandLocal(Vector3 world) => Quaternion.Inverse(CommandFrame) * world;
@@ -146,15 +146,15 @@ namespace DeltaAux.Flight
             if (input == null) input = GetComponent<PilotInput>();
             if (fbw == null) fbw = GetComponent<FlyByWire>();
             if (modes == null) modes = GetComponent<FbwModeController>();
-            Body.useGravity = false;   // 중력은 FbwModeController가 직접 (중력 상쇄 가중치만큼 빼고) 건다
-            Body.maxAngularVelocity = 50f;   // Unity 기본 7 rad/s 제한 해제 (Godot엔 제한 없음)
+            Body.useGravity = false;   // FbwModeController applies gravity directly (minus the gravity compensation weight)
+            Body.maxAngularVelocity = 50f;   // lifts Unity's default 7 rad/s cap (Godot has no cap)
             if (physicsRate > 0) Time.fixedDeltaTime = 1f / physicsRate;
             SpeedLimit = speedLimitMin;
         }
 
         /// <summary>
-        /// Barebone 진입 (FbwModeController가 부름): PANIC 강제 해제 + 진행 중인 AI 회피 부스트 · 우선권 끝
-        /// (BCI 꺼짐 — 나간 뒤에도 옛 PANIC이 남지 않게. 실제 EEG는 다음 패킷에 다시 넣음).
+        /// Entering Barebone (called by FbwModeController): forcibly clears PANIC + ends any AI evade boost · priority in progress
+        /// (BCI off — so no stale PANIC lingers after leaving. Real EEG re-feeds it on the next packet).
         /// </summary>
         public void ClearPanicForBarebone()
         {
@@ -163,8 +163,8 @@ namespace DeltaAux.Flight
             if (bioState != BioState.Calm) SetBioState(BioState.Calm);
         }
 
-        // ── one-shot 입력은 Update에서 (FixedUpdate는 프레임마다 0번 또는 여러 번 돎) ──
-        /// <summary>이번 프레임 조종 명령 (CommandProvider 또는 PilotInput).</summary>
+        // ── One-shot input in Update (FixedUpdate runs 0 or several times per frame) ──
+        /// <summary>This frame's flight command (CommandProvider or PilotInput).</summary>
         public PilotCommand Command => ReadCommand();
 
         PilotCommand ReadCommand() =>
@@ -176,11 +176,11 @@ namespace DeltaAux.Flight
             if (c.speedLimitStep != 0) AdjustSpeedLimit(c.speedLimitStep);
             if (c.hasSpeedLimitAxis && Mathf.Abs(c.speedLimitAxis - lastSpeedAxis) > 0.01f)
             {
-                // 스로틀을 움직였을 때만 반영 → 휠로 바꾼 값을 슬라이더가 매 프레임 덮어쓰지 않게
+                // applied only when the throttle moved → the slider doesn't overwrite a wheel-changed value every frame
                 lastSpeedAxis = c.speedLimitAxis;
                 SpeedLimit = Mathf.Lerp(speedLimitMin, speedLimitMax, c.speedLimitAxis);
             }
-            // FBW 모드 · 보조 레이어 (one-shot)
+            // FBW mode · assist layer (one-shot)
             if (modes != null)
             {
                 if (c.fbwModeSelect >= 1 && c.fbwModeSelect <= 4) modes.SetFlightMode((FlightMode)(c.fbwModeSelect - 1));
@@ -203,7 +203,7 @@ namespace DeltaAux.Flight
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
-            preStepAngular = Body.angularVelocity;   // 이번 물리 스텝 전 회전 (충돌 회전 제한 기준)
+            preStepAngular = Body.angularVelocity;   // rotation before this physics step (reference for the collision spin limit)
             preStepValid = true;
             if (aiPriorityLeft > 0f) aiPriorityLeft = Mathf.Max(aiPriorityLeft - dt, 0f);
             PilotCommand c = ReadCommand();
@@ -212,10 +212,10 @@ namespace DeltaAux.Flight
             EnforceSpeedLimit(dt);
         }
 
-        // 충돌 콜백은 물리 스텝 직후 — 스텝 전 회전과 비교해 충돌이 만든 회전 변화를 collisionSpinLimit으로 자름.
-        // (FBW 토크가 한 스텝에 바꾸는 회전은 0.5 rad/s 안쪽이라 상한 1.2에 걸리지 않음)
-        // 지면 · 벽에 계속 긁히면(OnCollisionStay 매 스텝) 상한만큼씩 쌓이지 않게, 충돌로는 회전 속도가
-        // max(스텝 전 속도, 상한)을 넘지 못함 — 조종사가 이미 빠르게 돌던 중이면 그 속도는 그대로.
+        // Collision callbacks run right after the physics step — compared to the pre-step rotation, the rotation change caused by collisions is clipped to collisionSpinLimit.
+        // (rotation changed by FBW torque in one step is under 0.5 rad/s, so it never hits the 1.2 cap)
+        // So continuous scraping on ground · walls (OnCollisionStay every step) doesn't accumulate the cap each step, collisions can't push the rotation speed
+        // past max(pre-step speed, cap) — if the pilot was already spinning fast, that speed stays.
         void OnCollisionEnter(Collision c) => LimitCollisionSpin();
         void OnCollisionStay(Collision c) => LimitCollisionSpin();
 
@@ -231,24 +231,24 @@ namespace DeltaAux.Flight
         }
 
         // ─────────────────────────────────────────────
-        //  비행: 입력 → (Layer 2) → (Layer 1 FBW) → 힘/토크
+        //  Flight: input → (Layer 2) → (Layer 1 FBW) → force/torque
         // ─────────────────────────────────────────────
         void HandleFlight(in PilotCommand c, float dt)
         {
             Vector3 rot = c.Rotation;
-            // AI 구제 우선 구간에 AI 회피 부스트 중이면 조종사 이동 스틱은 잠시 무시 (조준 = 회전은 그대로 조종사)
+            // during the AI rescue priority window with an AI evade boost, the pilot translation stick is ignored briefly (aiming = rotation stays with the pilot)
             Vector3 trans = controlsSuspended || (AiPriorityActive && aiBoostLeft > 0f) ? Vector3.zero : c.Translation;
             var m = Modes;
             if (m != null) m.Tick(dt);
 
             if (fbw != null && fbw.IsActive)
             {
-                if (m != null) m.ShapePilot(ref trans, ref rot, c, dt);   // 입력 증폭 + Cruise: 왼쪽 스틱 차단, 쓰로틀 슬라이더 → 전진 출력
+                if (m != null) m.ShapePilot(ref trans, ref rot, c, dt);   // input shaping + Cruise: left stick blocked, throttle slider → forward output
                 Vector3 pilotT = trans, pilotR = rot;
                 if (Assist != null)
                     Assist.Blend(trans, rot, dt, out trans, out rot);
-                // 최고속 설정까지 실제로 올라갈 수 있게 추력 자동 상향 (전진 종단속도 = 최고속 × 1.2, 실제 상한은 LimitSpeed)
-                // 기준은 인스펙터 linDrag (모드 감쇠 배율과 무관 → 모드를 바꿔도 추력 감각이 같음)
+                // automatically raise thrust so the top speed setting is actually reachable (forward terminal velocity = top speed × 1.2, actual cap is LimitSpeed)
+                // based on the Inspector linDrag (independent of the mode damping multiplier → thrust feels the same across modes)
                 float need = EffectiveSpeedLimit * 1.2f * fbw.linDrag * Body.mass / Mathf.Max(mainThrustRatio, 0.1f);
                 fbw.thrustForce = Mathf.Max(CurrentThrust, need);
                 fbw.mainThrustRatio = mainThrustRatio;
@@ -263,8 +263,8 @@ namespace DeltaAux.Flight
                 return;
             }
 
-            // ── 예전 방식 (FBW 꺼짐): 토크 · 힘 직접 + Rigidbody 감쇠 ──
-            // 의미 기준 회전 → Unity 로컬 토크: 피치(+기수 올림) = -X, 요(+우선회) = +Y, 롤(+우롤) = -Z
+            // ── Old way (FBW off): direct torque · force + Rigidbody damping ──
+            // semantic rotation → Unity local torque: pitch (+nose up) = -X, yaw (+right turn) = +Y, roll (+right roll) = -Z
             Vector3 s = torqueStrength * torqueScale;
             var localTorque = new Vector3(-rot.x * s.x, rot.y * s.y, -rot.z * s.z);
             if (localTorque != Vector3.zero) Body.AddRelativeTorque(localTorque, ForceMode.Force);
@@ -280,7 +280,7 @@ namespace DeltaAux.Flight
             SpeedLimit = Mathf.Clamp(SpeedLimit + steps * speedLimitStep, speedLimitMin, speedLimitMax);
         }
 
-        /// <summary>최고속 초과분 감속 (부스트 중이 아닐 때만).</summary>
+        /// <summary>Decelerates the excess over top speed (only when not boosting).</summary>
         void EnforceSpeedLimit(float dt)
         {
             if (boosting || (SpeedLimitSuspended != null && SpeedLimitSuspended())) return;
@@ -293,7 +293,7 @@ namespace DeltaAux.Flight
                 Body.AddForce(-v / speed * Mathf.Min(excess, speedBrakeDecel * dt) * Body.mass * gov, ForceMode.Impulse);
         }
 
-        /// <summary>최고속 근처(98%~)에서 속도를 더 올리는 추진 성분을 줄이고, 넘으면 0. 감속 · 옆 추진은 그대로.</summary>
+        /// <summary>Near top speed (98%~) reduces thrust components that increase speed further, 0 once over. Braking · side thrust unchanged.</summary>
         Vector3 LimitSpeed(Vector3 trans)
         {
             float limit = EffectiveSpeedLimit;
@@ -307,7 +307,7 @@ namespace DeltaAux.Flight
         }
 
         // ─────────────────────────────────────────────
-        //  오버드라이브 부스트 (홀드형, 쿨타임 없음) — 규칙은 Godot player.gd _handle_boost 주석과 같음
+        //  Overdrive boost (hold type, no cooldown) — rules same as the Godot player.gd _handle_boost comment
         // ─────────────────────────────────────────────
         void HandleBoost(in PilotCommand c, float dt)
         {
@@ -321,7 +321,7 @@ namespace DeltaAux.Flight
             if (!c.boost)
             {
                 boostHoldUsed = 0f;
-                // 조종사가 부스트를 안 누를 때만: AI 회피 부스트
+                // only when the pilot isn't pressing boost: AI evade boost
                 if (aiBoostLeft > 0f)
                 {
                     aiBoostLeft -= dt;
@@ -331,14 +331,14 @@ namespace DeltaAux.Flight
                 SetBoosting(false);
                 return;
             }
-            // PANIC(근거 있음) 또는 피격 직전 AI 구제 우선 구간: 조종사가 누르고 있어도 진행 중인 AI 회피 부스트 우선
+            // PANIC (with rationale) or the AI rescue priority window just before a hit: an ongoing AI evade boost wins even if the pilot holds boost
             if (aiBoostLeft > 0f && (PanicOverride() || AiPriorityActive))
             {
                 aiBoostLeft -= dt;
                 RunBoost(aiBoostDir);
                 return;
             }
-            aiBoostLeft = 0f;   // 조종사 부스트 → AI 부스트 즉시 취소 (조종사 우선)
+            aiBoostLeft = 0f;   // pilot boost → AI boost cancelled immediately (pilot first)
 
             Vector3 held = BoostInputDir(c);
             if (held == Vector3.zero || boostHoldUsed >= boostMaxHold)
@@ -351,8 +351,8 @@ namespace DeltaAux.Flight
         }
 
         /// <summary>
-        /// 이동 입력 → 부스트 방향 (로컬, 정규화). 아날로그 축은 0.5 넘으면 눌린 것으로 본다.
-        /// 보조 방향(좌우 · 후진 · 하강)이 있으면 그쪽만, 없을 때만 메인 방향(전진 · 상승).
+        /// Translation input → boost direction (local, normalized). An analog axis counts as pressed above 0.5.
+        /// If there's an auxiliary direction (sideways · reverse · down), only that; the main direction (forward · up) only when there isn't.
         /// </summary>
         static Vector3 BoostInputDir(in PilotCommand c)
         {
@@ -370,25 +370,25 @@ namespace DeltaAux.Flight
         }
 
         /// <summary>
-        /// AI(전술 회피 / NIL)가 부스트 요청. 조종사가 부스트를 누르고 있으면 거절 (조종사 우선),
-        /// 단 근거 있는 PANIC이면 받아들이고 근거를 남김. localDir: 기체 로컬 방향 (+Z 전방).
+        /// AI (tactical evasion / NIL) requests a boost. Rejected while the pilot holds boost (pilot first),
+        /// except in PANIC with a rationale, which is accepted and the rationale recorded. localDir: ship local direction (+Z forward).
         /// </summary>
         /// <param name="fullReversal">
-        /// true(다단 기동): 그 방향 속도가 음수(반대로 가던 중)여도 목표 = boostSpeed — 방향을 뒤집으면 상대 속도 변화가 2배.
-        /// false: 예전처럼 지금 그 방향 속도 + boostSpeed.
+        /// true (multi-stage maneuver): target = boostSpeed even if the velocity in that direction is negative (was going the other way) — reversing direction doubles the relative velocity change.
+        /// false: as before, current velocity in that direction + boostSpeed.
         /// </param>
-        /// <param name="speed">부스트 속도 (m/s, Bio 배율 전). 0 이하면 FBW 모드의 AI 회피 부스트 속도(없으면 boostSpeed).</param>
+        /// <param name="speed">Boost speed (m/s, before Bio multiplier). At or below 0, the FBW mode's AI evade boost speed (otherwise boostSpeed).</param>
         public bool RequestAiBoost(Vector3 localDir, float duration, bool fullReversal = false, float speed = -1f)
         {
             if (controlsSuspended || PilotBlocksAiBoost() || localDir == Vector3.zero) return false;
-            if (Modes != null && fbw != null && fbw.IsActive && !Modes.AllowsAiEvasion) return false;   // 레이어가 AI 위협 회피를 막음
+            if (Modes != null && fbw != null && fbw.IsActive && !Modes.AllowsAiEvasion) return false;   // the layer blocks AI threat evasion
             aiBoostFull = fullReversal;
             aiBoostSpeed = speed > 0f ? speed : AiEvasionBoostSpeed;
             if (IsPilotBoostHeld)
                 AiOverrodePilot?.Invoke(OverrideBasis());
             aiBoostDir = localDir.normalized;
             aiBoostLeft = duration;
-            boosting = false;   // 새 방향 기준으로 목표 속도 다시 잡기
+            boosting = false;   // re-target the speed for the new direction
             return true;
         }
 
@@ -396,8 +396,8 @@ namespace DeltaAux.Flight
         public bool PilotBlocksAiBoost() => IsPilotBoostHeld && !PanicOverride() && !AiPriorityActive;
 
         /// <summary>
-        /// AI 구제 우선권 (Auto-GCAS처럼 짧게): duration(s) 동안 AI 회피 부스트 · 채프가 조종사 부스트 · 이동 스틱보다 우선.
-        /// 피격 직전(예상 최근접 거리가 근접신관 반경 안) · PANIC 승격 때 ThreatAdvisor가 부름.
+        /// AI rescue priority (short, like Auto-GCAS): for duration (s) the AI evade boost · chaff win over the pilot's boost · translation stick.
+        /// Called by ThreatAdvisor just before a hit (predicted closest approach within the proximity fuze radius) · on PANIC promotion.
         /// </summary>
         public void GrantAiPriority(float duration) => aiPriorityLeft = Mathf.Max(aiPriorityLeft, duration);
         public bool AiPriorityActive => aiPriorityLeft > 0f;
@@ -406,9 +406,9 @@ namespace DeltaAux.Flight
         bool PanicOverride()
         {
             if (!panicAiEvadeOverridesShift) return false;
-            if (BciSuspended) return false;   // Barebone: PANIC 없음
+            if (BciSuspended) return false;   // Barebone: no PANIC
             if (PanicOverrideProvider != null) return PanicOverrideProvider();
-            return bioState == BioState.Panic;   // 레이어 없음: F3 목업
+            return bioState == BioState.Panic;   // no layer: F3 mockup
         }
 
         public string OverrideBasis()
@@ -423,7 +423,7 @@ namespace DeltaAux.Flight
         {
             if (!boosting || dir != boostLocalDir)
             {
-                // 발동 / 방향 전환 순간: 지금 그 방향 속도 + boostSpeed 를 목표로 고정
+                // at activation / direction change: lock the target to the current velocity in that direction + boostSpeed
                 float alongNow = Vector3.Dot(Body.linearVelocity, FromCommandLocal(dir));
                 float add = (aiBoostLeft > 0f && aiBoostSpeed > 0f ? aiBoostSpeed : boostSpeed) * Bio.ThrustMultiplier();
                 boostTargetAlong = aiBoostFull && aiBoostLeft > 0f ? Mathf.Max(alongNow + add, add) : alongNow + add;
@@ -441,7 +441,7 @@ namespace DeltaAux.Flight
             else BoostEnded?.Invoke();
         }
 
-        /// <summary>부스트 방향 속도가 목표보다 낮으면 그만큼만 충격량으로 보충.</summary>
+        /// <summary>If the velocity in the boost direction is below the target, makes up only the difference with an impulse.</summary>
         void SustainBoostVelocity()
         {
             Vector3 worldDir = FromCommandLocal(boostLocalDir);
@@ -460,17 +460,17 @@ namespace DeltaAux.Flight
             if (s == bioState) return;
             var old = bioState;
             bioState = s;
-            Debug.Log($"[Bio-FSM] {s} — 추력 x{Bio.ThrustMultiplier():0.0} = {CurrentThrust:0.0} N, 최고 속력 {TopSpeed:0}" +
-                      (BciSuspended ? " (Barebone: BCI 꺼짐 — 적용 안 됨)" : ""));
+            Debug.Log($"[Bio-FSM] {s} — thrust x{Bio.ThrustMultiplier():0.0} = {CurrentThrust:0.0} N, max speed {TopSpeed:0}" +
+                      (BciSuspended ? " (Barebone: BCI off — not applied)" : ""));
             BioStateChanged?.Invoke(s, old);
         }
 
-        /// <summary>리스폰 · 순간이동: 속도 0, 부스트 해제, FBW 자세 기억 초기화.</summary>
+        /// <summary>Respawn · teleport: zero velocity, boost cleared, FBW attitude memory reset.</summary>
         public void ResetFlight()
         {
             Body.linearVelocity = Vector3.zero;
             Body.angularVelocity = Vector3.zero;
-            preStepValid = false;   // 충돌 콜백 안의 리스폰 → 충돌 회전 제한이 옛 회전을 되살리지 않게
+            preStepValid = false;   // respawn inside a collision callback → the collision spin limit doesn't revive the old rotation
             aiBoostLeft = 0f;
             boostHoldUsed = 0f;
             SetBoosting(false);

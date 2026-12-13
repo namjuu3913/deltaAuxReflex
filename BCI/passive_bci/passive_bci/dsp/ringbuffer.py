@@ -1,4 +1,4 @@
-"""채널별 고정 길이 링 버퍼 (시간 + 8채널)."""
+"""Fixed-length ring buffer per channel (time + 8 channels)."""
 from __future__ import annotations
 
 import threading
@@ -12,7 +12,7 @@ class RingBuffer:
         self.n_ch = n_ch
         self.t = np.zeros(self.cap)
         self.x = np.zeros((self.cap, n_ch))
-        self.count = 0          # 지금까지 넣은 전체 샘플 수
+        self.count = 0          # total samples pushed so far
         self._lock = threading.Lock()
 
     def push(self, t: np.ndarray, x: np.ndarray) -> None:
@@ -33,7 +33,7 @@ class RingBuffer:
             self.count += n
 
     def latest(self, n: int) -> tuple[np.ndarray, np.ndarray]:
-        """가장 최근 n개 (시간순). 덜 찼으면 있는 만큼."""
+        """The most recent n samples (chronological). Fewer if not yet full."""
         with self._lock:
             n = min(n, self.count, self.cap)
             if n == 0:

@@ -7,21 +7,21 @@ using UnityEngine.InputSystem;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 전방위 모니터 콕핏 — 조종사를 감싸는 360° 모니터(반경 monitorRadius 3.5 m 구) 하나에 모든 UI를 띄운다.
-    /// 떠 있는 패널은 없다. 모니터 · UI는 기체(콕핏 리그)에 고정되어 머리를 따라다니지 않는다.
+    /// All-around monitor cockpit — every UI element is shown on one 360° monitor surrounding the pilot (a sphere of radius monitorRadius 3.5 m).
+    /// There are no floating panels. The monitor · UI are fixed to the ship (cockpit rig) and do not follow the head.
     ///
-    ///   ① 중앙 HUD (피치 테이프 · 헤딩 · 롤 링 · 조준선 · 무장/탄약 · SYS · 경보) — 모니터 정면에 실제 각도 1:1 (Godot와 같은 크기),
-    ///      ② AR 층의 앞면에 함께 그려져 표적 마커 · 리드와 정확히 겹친다.
-    ///   ② AR 층 — 기체 고정 큐브 6면(월드 공간 캔버스)을 면마다 원근 카메라 → RenderTexture로 찍고,
-    ///      모니터 셰이더가 방향으로 샘플 → 중앙 HUD · 표적 마커 · 조준 · 시선 레티클이 모니터 위 실제 방향에.
-    ///   씬 편집: Tools > Create VR HUD + Lap Console이 모니터(PanoramicMonitor) · 중앙 HUD · 랩 콘솔을 씬 오브젝트로 만듦.
-    ///      씬 모니터가 있으면 그것을 쓰고, 씬 중앙 HUD가 있으면 런타임 중앙 HUD는 안 그림.
-    ///   ③ 좌 · 우 계기 창 — 씬에 편집용 패널이 있으면 그것, 없으면 런타임 창
-    ///      (Screen Space - Camera 캔버스 → 직교 카메라 → RenderTexture(밉맵 없음 · MSAA 4x) → 모니터 아래 줄 -18° · +18°, pitch -32°).
-    ///   ③ 모니터 면 — 세로 직사각형 패널 띠 + 위아래 돔 · 기존 스타일 각도계(헤딩 레일 1줄 360° · 피치 테이프 2줄, 월드 수평 고정) · 경계 빛 선 · 피격 파동 · 글리치 · 경고 파동 (PanoramicMonitor)
-    ///   ④ 터널비전 — 패닉(EEG/Bio) · 고G → 모니터 주변부부터 암전, UI도 함께 어두워짐
-    ///   ⑤ 조종사 카메라는 ShipExterior(외장 장갑) · HudPanel(UI 무대) 레이어를 보지 않음 → 전장이 360° 열림
-    /// F7 = 지금 머리 위치로 모니터 중심 다시 맞춤 (VR 착석 위치 보정).
+    ///   ① central HUD (pitch tape · heading · roll ring · reticle · weapon/ammo · SYS · warnings) — at true 1:1 angles straight ahead on the monitor (same size as Godot),
+    ///      drawn together on the front face of ② the AR layer so it lines up exactly with target markers · lead.
+    ///   ② AR layer — 6 faces of a ship-fixed cube (world space canvases), each captured by a perspective camera → RenderTexture,
+    ///      sampled by direction in the monitor shader → central HUD · target markers · aiming · gaze reticle appear in their true direction on the monitor.
+    ///   Scene editing: Tools > Create VR HUD + Lap Console creates the monitor (PanoramicMonitor) · central HUD · lap console as scene objects.
+    ///      A scene monitor is used if present; with a scene central HUD the runtime central HUD is not drawn.
+    ///   ③ left · right instrument windows — the scene's editable panels if present, otherwise runtime windows
+    ///      (Screen Space - Camera canvas → orthographic camera → RenderTexture (no mipmaps · MSAA 4x) → bottom row of the monitor at -18° · +18°, pitch -32°).
+    ///   ③ monitor surface — vertical rectangular panel strips + top/bottom domes · classic-style angle gauges (heading rail 1 row 360° · pitch tape 2 rows, world-horizon fixed) · edge light lines · hit ripples · glitch · warning ripples (PanoramicMonitor)
+    ///   ④ tunnel vision — panic (EEG/Bio) · high G → blackout from the monitor edges inward, UI dims too
+    ///   ⑤ the pilot camera doesn't render the ShipExterior (exterior armor) · HudPanel (UI stage) layers → the battlefield is open over 360°
+    /// F7 = recenter the monitor on the current head position (VR seated position correction).
     /// </summary>
     [DefaultExecutionOrder(90)]
     public sealed class CockpitDisplay : MonoBehaviour
@@ -29,41 +29,41 @@ namespace DeltaAux.Hud
         public const string PanelLayerName = "HudPanel";
         public const string ExteriorLayerName = "ShipExterior";
 
-        [Tooltip("디스플레이를 붙일 콕핏 리그 (기체 고정). 비우면 카메라의 부모")]
+        [Tooltip("Cockpit rig to attach the display to (fixed to the ship). Empty = the camera's parent")]
         public Transform rig;
         public Camera viewCamera;
-        [Tooltip("렌더 거리 (m) = 메인 카메라 far clip. 이보다 먼 지형 · 적은 안 그려짐 (IRST 범위 10 km와 같게)")]
+        [Tooltip("Render distance (m) = main camera far clip. Terrain · enemies farther than this aren't drawn (same as the 10 km IRST range)")]
         [Min(1000f)] public float viewDistance = 10000f;
-        [Tooltip("리그 기준 조종사 눈 위치 (모니터 구의 중심). F7로 현재 머리 위치에 맞춤")]
+        [Tooltip("Pilot eye position relative to the rig (center of the monitor sphere). F7 matches it to the current head position")]
         public Vector3 eyeOffset = Vector3.zero;
 
-        [Header("360° 전방위 모니터")]
+        [Header("360° all-around monitor")]
         public float monitorRadius = 3.5f;
         public Material monitorMaterial;
 
-        [Header("계기 창 (모니터 위 각도 사각형: 중심 yaw · pitch, 가로 · 세로 °)")]
+        [Header("Instrument windows (angle rectangle on the monitor: center yaw · pitch, width · height °)")]
         public Vector4 leftWindow = new Vector4(-18f, -32f, 16f, 17.6f);
         public Vector4 rightWindow = new Vector4(18f, -32f, 16f, 17.6f);
-        [Tooltip("계기 창 해상도 (픽셀/°)")]
+        [Tooltip("Instrument window resolution (pixels/°)")]
         public float windowPixelsPerDeg = 60f;
         [Range(1, 8)] public int windowMsaa = 4;
 
-        [Header("AR 층 (큐브 6면)")]
-        [Tooltip("옆 · 뒤 · 위 · 아래 면 RenderTexture 크기 — 1024면 약 11 px/°")]
+        [Header("AR layer (6 cube faces)")]
+        [Tooltip("RenderTexture size of the side · back · top · bottom faces — 1024 is about 11 px/°")]
         public int arResolution = 1024;
-        [Tooltip("앞면(중앙 HUD가 그려지는 면) RenderTexture 크기 — 2048이면 약 22 px/°")]
+        [Tooltip("RenderTexture size of the front face (where the central HUD is drawn) — 2048 is about 22 px/°")]
         public int arFrontResolution = 2048;
         [Range(1, 8)] public int arMsaa = 2;
-        [Tooltip("AR 캔버스 거리 (m, 무대 안) — 투영 단위에만 영향")]
+        [Tooltip("AR canvas distance (m, inside the stage) — only affects the projection scale")]
         public float arDistance = 50f;
-        [Tooltip("면 경계 여유 (1.04 = 면마다 2° 남짓 더 찍음)")]
+        [Tooltip("Face border margin (1.04 = each face captures a little over 2° extra)")]
         public float arFovMargin = 1.04f;
 
-        [Header("G · 패닉 연출")]
-        [Tooltip("이 G부터 G 표시가 경고색")] public float gOnset = 12f;
+        [Header("G · panic effects")]
+        [Tooltip("G readout turns to warning color from this G")] public float gOnset = 12f;
         [Range(0f, 1f)] public float panicGlitch = 0.22f;
 
-        /// <summary>AR 면 방향 (모니터 기준): 0 앞 · 1 오른쪽 · 2 뒤 · 3 왼쪽 · 4 위 · 5 아래. 셰이더 ArLayer와 같은 규약.</summary>
+        /// <summary>AR face directions (monitor-relative): 0 front · 1 right · 2 back · 3 left · 4 up · 5 down. Same convention as the shader's ArLayer.</summary>
         public static readonly Quaternion[] FaceRotations =
         {
             Quaternion.identity, Quaternion.Euler(0f, 90f, 0f), Quaternion.Euler(0f, 180f, 0f),
@@ -72,24 +72,24 @@ namespace DeltaAux.Hud
 
         public HudPanelSurface Left { get; private set; }
         public HudPanelSurface Right { get; private set; }
-        /// <summary>AR 면 6개 (투영 기준 = 모니터 중심, 캔버스 = UI 무대).</summary>
+        /// <summary>The 6 AR faces (projection origin = monitor center, canvases = UI stage).</summary>
         public HudSpace[] ArFaces { get; private set; }
         public RenderTexture[] ArTextures { get; private set; }
         public Camera[] ArCameras { get; private set; }
         public PanoramicMonitor Monitor { get; private set; }
-        /// <summary>모니터 중심 (조종사 눈) — 리그 자식.</summary>
+        /// <summary>Monitor center (pilot eye) — child of the rig.</summary>
         public Transform Pivot { get; private set; }
         public bool Built { get; private set; }
-        /// <summary>씬에 놓인 편집용 3패널 (있으면 런타임 계기 창 대신).</summary>
+        /// <summary>Editable 3-panel set placed in the scene (used instead of runtime instrument windows if present).</summary>
         public CockpitPanels ScenePanels { get; private set; }
-        /// <summary>런타임 계기 창(모니터 합성)을 쓰는지.</summary>
+        /// <summary>Whether runtime instrument windows (composited on the monitor) are used.</summary>
         public bool HasWindows => Left != null;
 
-        /// <summary>조종사가 받는 가속도 (G, 0.15 s 저역 통과).</summary>
+        /// <summary>Acceleration felt by the pilot (G, 0.15 s low-pass).</summary>
         public float GLoad { get; private set; }
-        /// <summary>패닉 정도 0..1 (EEG 수신 중이면 EEG panic, 아니면 Bio-FSM).</summary>
+        /// <summary>Panic level 0..1 (EEG panic while receiving EEG, otherwise the Bio-FSM).</summary>
         public float PanicLevel { get; private set; }
-        /// <summary>테스트 · 디버그: 0 이상이면 G 계산 대신 이 값.</summary>
+        /// <summary>Tests · debugging: if 0 or more, this value instead of the computed G.</summary>
         public float GLoadOverride { get; set; } = -1f;
 
         static readonly int[] PanelIds = { Shader.PropertyToID("_PanelC"), Shader.PropertyToID("_PanelL"), Shader.PropertyToID("_PanelR") };
@@ -115,7 +115,7 @@ namespace DeltaAux.Hud
             get
             {
                 int l = LayerMask.NameToLayer(PanelLayerName);
-                return l >= 0 ? l : 31;   // 레이어 설정 전(테스트)이면 빈 31번
+                return l >= 0 ? l : 31;   // before layers are set up (tests), the empty layer 31
             }
         }
 
@@ -136,7 +136,7 @@ namespace DeltaAux.Hud
             Left?.Destroy();
             Right?.Destroy();
             if (ArFaces != null) foreach (var f in ArFaces) f?.Destroy();
-            // 카메라가 아직 RT를 물고 있으면 Release 때 에러 → 먼저 떼어 냄
+            // releasing while a camera still holds the RT errors → detach it first
             if (ArCameras != null)
                 foreach (var c in ArCameras)
                     if (c != null) c.targetTexture = null;
@@ -151,24 +151,24 @@ namespace DeltaAux.Hud
             if (Monitor != null) Monitor.Hit(Mathf.Clamp(amount / 25f, 0.35f, 1f));
         }
 
-        /// <summary>모니터 · 계기 창 · AR 층을 만든다 (여러 번 불러도 한 번만).</summary>
+        /// <summary>Builds the monitor · instrument windows · AR layer (only once even if called repeatedly).</summary>
         public void EnsureBuilt()
         {
             if (Built) return;
             if (viewCamera == null) viewCamera = GetComponentInChildren<Camera>();
             if (rig == null) rig = viewCamera != null && viewCamera.transform.parent != null ? viewCamera.transform.parent : transform;
             Built = true;
-            // VR 앉은 자세: 헤드셋 위치(바닥 기준)를 좌석 눈 위치에 맞춤 (헤드셋 없으면 아무것도 안 함)
+            // VR seated: match the headset position (floor-relative) to the seat eye position (does nothing without a headset)
             if (viewCamera != null && viewCamera.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>() != null
                 && viewCamera.GetComponent<DeltaAux.Input.SeatedHeadOrigin>() == null)
                 viewCamera.gameObject.AddComponent<DeltaAux.Input.SeatedHeadOrigin>();
-            // 렌더 거리 = viewDistance (카메라에 저장된 값 · IRST 범위로 늘리지 않음)
+            // render distance = viewDistance (the value stored on the camera · not extended to the IRST range)
             if (viewCamera != null)
                 viewCamera.farClipPlane = viewDistance;
-            // 시선 조준선은 구형 모니터 면 위에 직접 (AR 큐브 면 대신)
+            // gaze reticle drawn directly on the spherical monitor surface (instead of the AR cube faces)
             if (GetComponent<GazeReticleView>() == null) gameObject.AddComponent<GazeReticleView>();
 
-            // 씬에 모니터가 있으면 그것을 씀 (에디터에서 보며 UI를 배치한 기준). 없으면 새로 만듦
+            // use the scene monitor if present (the reference the UI was laid out against in the editor). Otherwise create one
             var sceneMonitor = rig.GetComponentInChildren<PanoramicMonitor>(true);
             if (sceneMonitor != null)
             {
@@ -181,18 +181,18 @@ namespace DeltaAux.Hud
                 var pv = new GameObject("CockpitDisplay");
                 pv.layer = rig.gameObject.layer;
                 Pivot = pv.transform;
-                Pivot.SetParent(rig, false);   // 기체 고정 (카메라 자식 아님 → 머리를 따라다니지 않음)
+                Pivot.SetParent(rig, false);   // fixed to the ship (not a child of the camera → doesn't follow the head)
                 Pivot.localPosition = eyeOffset;
                 Pivot.localRotation = Quaternion.identity;
             }
 
             int layer = PanelLayer;
             int k = stageCount++;
-            // 씬에 편집용 패널(Tools > Create VR HUD + Lap Console)이 있으면 그것이 좌 · 우 계기 창 → 런타임 창은 만들지 않음
+            // if the scene has editable panels (Tools > Create VR HUD + Lap Console), they are the left · right instrument windows → no runtime windows
             ScenePanels = rig.GetComponentInChildren<CockpitPanels>(true);
             if (ScenePanels == null)
             {
-                // UI 무대: 월드와 멀리, 서로 떨어지게 (카메라 far가 짧아 섞이지 않음)
+                // UI stage: far from the world and from each other (short camera far plane keeps them from mixing)
                 Left = MakeWindow("Left", leftWindow, layer, new Vector3(0f, -20000f, 4000f * k + 200f));
                 Right = MakeWindow("Right", rightWindow, layer, new Vector3(0f, -20000f, 4000f * k + 400f));
             }
@@ -202,11 +202,11 @@ namespace DeltaAux.Hud
             {
                 var mon = new GameObject("PanoramicMonitor", typeof(MeshFilter), typeof(MeshRenderer));
                 mon.layer = rig.gameObject.layer;
-                mon.SetActive(false);   // OnEnable 전에 설정값 넣기
+                mon.SetActive(false);   // set values before OnEnable
                 mon.transform.SetParent(Pivot, false);
                 Monitor = mon.AddComponent<PanoramicMonitor>();
                 Monitor.radius = monitorRadius;
-                Monitor.material = monitorMaterial;   // 실행 중 값은 PropertyBlock → 재질 공유해도 됨
+                Monitor.material = monitorMaterial;   // runtime values go through a PropertyBlock → sharing the material is fine
                 mon.SetActive(true);
             }
             BindMonitor();
@@ -232,7 +232,7 @@ namespace DeltaAux.Hud
         {
             arStage = new GameObject("HudAR Stage") { layer = layer };
             arStage.transform.position = stagePos;
-            DeltaAux.Flight.FloatingOrigin.Exempt(arStage.transform);   // 월드와 무관한 원격 무대 — 월드 이동에서 뺌
+            DeltaAux.Flight.FloatingOrigin.Exempt(arStage.transform);   // remote stage unrelated to the world — excluded from world shifts
             ArFaces = new HudSpace[FaceRotations.Length];
             ArTextures = new RenderTexture[FaceRotations.Length];
             ArCameras = new Camera[FaceRotations.Length];
@@ -240,13 +240,13 @@ namespace DeltaAux.Hud
 
             for (int i = 0; i < FaceRotations.Length; i++)
             {
-                // 투영 기준: 모니터 중심에서 그 면 방향 (기체 고정)
+                // projection origin: from the monitor center in that face's direction (fixed to the ship)
                 var refT = new GameObject($"AR Ref {i}").transform;
                 refT.gameObject.layer = Pivot.gameObject.layer;
                 refT.SetParent(Pivot, false);
                 refT.localRotation = FaceRotations[i];
 
-                // 캔버스 · 카메라: 무대 원점에서 같은 방향 (6면이 한 무대 → 면 경계를 넘는 마커도 이어짐)
+                // canvas · camera: same direction from the stage origin (6 faces share one stage → markers crossing a face border continue)
                 var face = new GameObject($"AR Face {i}") { layer = layer }.transform;
                 face.SetParent(arStage.transform, false);
                 face.localRotation = FaceRotations[i];
@@ -276,7 +276,7 @@ namespace DeltaAux.Hud
                 cam.allowHDR = false;
                 cam.allowMSAA = true;
                 cam.useOcclusionCulling = false;
-                cam.targetTexture = rt;   // RT 카메라 → XR 눈에는 안 그림 (URP에선 stereoTargetEye 대신)
+                cam.targetTexture = rt;   // RT camera → not drawn into XR eyes (URP uses this instead of stereoTargetEye)
 
                 ArFaces[i] = new HudSpace(refT, face, cam, arDistance);
                 ArTextures[i] = rt;
@@ -284,12 +284,12 @@ namespace DeltaAux.Hud
             }
         }
 
-        /// <summary>모니터에 UI 텍스처 · 창 위치 연결 (PropertyBlock — 재질 에셋은 그대로).</summary>
+        /// <summary>Hooks the UI textures · window positions to the monitor (PropertyBlock — the material asset is untouched).</summary>
         public void BindMonitor()
         {
             if (Monitor == null) return;
             var b = Monitor.Block;
-            // 좌 · 우 런타임 창 (씬 편집 패널이 있으면 없음). 중앙 HUD는 씬 캔버스 또는 AR 앞면
+            // left · right runtime windows (none if scene panels exist). Central HUD is the scene canvas or the AR front face
             var surfs = new[] { null, Left, Right };
             var rects = new[] { Vector4.zero, leftWindow, rightWindow };
             for (int i = 1; i < 3; i++)
@@ -305,7 +305,7 @@ namespace DeltaAux.Hud
             b.SetFloat(ArOnId, 1f);
         }
 
-        /// <summary>UI 표시 켜기/끄기 (모니터 효과는 그대로).</summary>
+        /// <summary>Turn the UI display on/off (monitor effects stay).</summary>
         public void SetUiVisible(bool v)
         {
             if (Monitor != null)
@@ -316,13 +316,13 @@ namespace DeltaAux.Hud
             if (ScenePanels != null) ScenePanels.SetVisible(v);
         }
 
-        /// <summary>지금 머리(카메라) 위치를 모니터 중심으로.</summary>
+        /// <summary>Use the current head (camera) position as the monitor center.</summary>
         public void Recenter()
         {
             if (viewCamera == null || rig == null) return;
             eyeOffset = rig.InverseTransformPoint(viewCamera.transform.position);
             if (Pivot != null) Pivot.localPosition = eyeOffset;
-            if (ScenePanels != null && ScenePanels.transform.parent == rig) ScenePanels.transform.localPosition = eyeOffset;   // 모니터 UI도 함께
+            if (ScenePanels != null && ScenePanels.transform.parent == rig) ScenePanels.transform.localPosition = eyeOffset;   // monitor UI too
         }
 
         void FixedUpdate()
@@ -350,12 +350,12 @@ namespace DeltaAux.Hud
             if (GLoadOverride >= 0f) GLoad = GLoadOverride;
 
             float panic;
-            if (ship != null && ship.BciSuspended) panic = 0f;   // Barebone: BCI 꺼짐 — 패닉 연출 없음
+            if (ship != null && ship.BciSuspended) panic = 0f;   // Barebone: BCI off — no panic effects
             else if (bci != null && bci.IsActive) panic = bci.Panic;
             else panic = ship == null ? 0f : ship.Bio == BioState.Panic ? 1f : ship.Bio == BioState.Focus ? 0.25f : 0f;
             PanicLevel = Mathf.Clamp01(panic);
 
-            // 패닉 진입 순간: 글리치 · 파동 한 번 터뜨림
+            // at the moment panic starts: fire one glitch · ripple
             if (ship != null)
             {
                 if (ship.Bio == BioState.Panic && prevBio != BioState.Panic && Monitor != null) Monitor.Hit(0.6f);

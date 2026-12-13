@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace DeltaAux.Combat
 {
-    /// <summary>미사일 성능 (Godot player_missile.tscn / enemy_missile.tscn 값).</summary>
+    /// <summary>Missile performance (Godot player_missile.tscn / enemy_missile.tscn values).</summary>
     [Serializable]
     public sealed class MissileSpec
     {
@@ -12,29 +12,29 @@ namespace DeltaAux.Combat
         public float initialSpeed = 180f;
         public float maxSpeed = 440f;
         public float acceleration = 320f;
-        [Tooltip("최대 선회율 (rad/s). 선회 반경 ≈ 속도 / 선회율 — 속도 2배에 맞춰 2배 (선회 반경은 그대로)")]
+        [Tooltip("Max turn rate (rad/s). Turn radius ≈ speed / turn rate — doubled to match the doubled speed (turn radius unchanged)")]
         public float turnSpeed = 8f;
-        [Tooltip("기동 한계 (G). 선회율 ≤ maxG·g / 속도 — 빠를수록 크게 돈다. 0 = 선회율(turnSpeed)만")]
+        [Tooltip("Maneuver limit (G). Turn rate ≤ maxG·g / speed — the faster, the wider the turn. 0 = turn rate (turnSpeed) only")]
         public float maxG = 35f;
-        [Tooltip("목표가 기수에서 90° 이상 벗어나면 이 속도까지 감속")]
+        [Tooltip("Decelerates to this speed when the target is 90° or more off the nose")]
         public float minTurnSpeed = 70f;
-        [Tooltip("발사 후 유도 시작까지 (s)")]
+        [Tooltip("Time after launch before guidance starts (s)")]
         public float armingDelay = 0.12f;
-        [Tooltip("true: 리드 추적 / false: 순수 추적 (부스트로 회피하기 쉬움)")]
+        [Tooltip("true: lead pursuit / false: pure pursuit (easier to evade with boost)")]
         public bool useLead = true;
-        [Tooltip("탐색기 시야 반각 (°). 넘으면 락을 잃고 직진 → 회피 성공")]
+        [Tooltip("Seeker half-angle (°). Beyond it, the lock is lost and the missile flies straight → evasion succeeds")]
         [Range(10f, 180f)] public float seekerHalfAngleDeg = 100f;
 
         [Header("Warhead")]
         public float damage = 1000f;
         public float proximityRadius = 3f;
-        [Tooltip("표적이 미사일이면 자동으로 이 근접신관 반경 (m) — 작고 빠른 미사일은 직격이 어려움")]
+        [Tooltip("Automatically uses this proximity fuze radius (m) when the target is a missile — small fast missiles are hard to hit directly")]
         public float antiMissileProximityRadius = 15f;
-        [Tooltip("maxDistance가 0일 때만: 이 시간(s)이 지나면 자폭")]
+        [Tooltip("Only when maxDistance is 0: self-destructs after this time (s)")]
         public float lifetime = 12f;
-        [Tooltip("이 거리(m)를 날아가면 자폭 (0 = 시간 기준 lifetime). 플레이어 미사일은 발사 때 락온 거리에 맞춰 정해짐")]
+        [Tooltip("Self-destructs after flying this distance (m) (0 = time-based lifetime). Player missiles set it from the lock range at launch")]
         public float maxDistance = 0f;
-        [Tooltip("표적을 이 시간(s) 동안 못 찾으면 자폭 (표적 없음 · 시야 이탈 · 격추됨). 0 = 끔")]
+        [Tooltip("Self-destructs if no target is found for this long (s) (no target · out of view · shot down). 0 = off")]
         public float lostTargetSelfDestruct = 5f;
 
         [Header("Look")]
@@ -47,19 +47,19 @@ namespace DeltaAux.Combat
         public static MissileSpec Enemy() => new MissileSpec
         {
             initialSpeed = 35f, maxSpeed = 110f, acceleration = 55f, turnSpeed = 2.2f, useLead = false,
-            maxG = 0f, damage = 25f, lifetime = 60f, maxDistance = 4000f, length = 2.6f, radius = 0.45f,   // 4 km 날아가면 자폭
+            maxG = 0f, damage = 25f, lifetime = 60f, maxDistance = 4000f, length = 2.6f, radius = 0.45f,   // self-destructs after 4 km
             bodyColor = new Color(0.9f, 0.25f, 0.2f),
         };
     }
 
     /// <summary>
-    /// 유도 미사일 (Godot homing_missile.gd). 물리 엔진 없이 매 스텝 기수(+Z) 방향으로 직접 이동.
-    ///   · 목표를 향해 회전하되 스텝당 min(turnSpeed, maxG·g / 속도) × dt 까지만 (선회 반경 · 기동 한계)
-    ///   · 목표가 기수에서 벗어난 만큼 감속 (0° → maxSpeed, 90°+ → minTurnSpeed)
-    ///   · 목표가 탐색기 시야(seekerHalfAngle) 밖 → 락 상실, 직진 후 자폭
-    ///   · 명중: 이동 구간 레이 + 목표 근접 신관(상대 운동 최근접 거리) — 고속 정면 충돌도 지나치지 않음.
-    ///     표적이 미사일이면 근접신관 반경을 antiMissileProximityRadius로 자동 전환 (요격)
-    /// 적 미사일은 EnemyProjectile 레이어 트리거라 플레이어 시야 레이에 걸리고, 탄 · 미사일로 요격된다.
+    /// Homing missile (Godot homing_missile.gd). Moves directly along its nose (+Z) every step without the physics engine.
+    ///   · turns toward the target, but only up to min(turnSpeed, maxG·g / speed) × dt per step (turn radius · maneuver limit)
+    ///   · decelerates by how far the target is off the nose (0° → maxSpeed, 90°+ → minTurnSpeed)
+    ///   · target outside the seeker field (seekerHalfAngle) → lock lost, flies straight, then self-destructs
+    ///   · hit: ray over each step's travel + proximity fuze on the target (closest distance in relative motion) — even high-speed head-on passes are not missed.
+    ///     If the target is a missile, the proximity radius automatically switches to antiMissileProximityRadius (interception)
+    /// Enemy missiles are triggers on the EnemyProjectile layer, so they catch player sight rays and can be intercepted by rounds · missiles.
     /// </summary>
     public sealed class HomingMissile : MissileBase
     {
@@ -75,8 +75,8 @@ namespace DeltaAux.Combat
 
         static readonly Dictionary<Color, Material> bodyMaterials = new Dictionary<Color, Material>();
 
-        /// <summary>미사일 하나 생성 (모양은 코드로 — 캡슐 몸체).</summary>
-        /// <param name="maxDistance">0보다 크면 spec.maxDistance 대신 이 거리(m)를 날아가면 자폭.</param>
+        /// <summary>Spawns one missile (shape built in code — capsule body).</summary>
+        /// <param name="maxDistance">If greater than 0, self-destructs after flying this distance (m) instead of spec.maxDistance.</param>
         public static HomingMissile Launch(MissileSpec spec, Faction faction, Vector3 pos, Quaternion rot,
                                            Targetable target, Vector3 launchVelocity, float maxDistance = 0f)
         {
@@ -90,7 +90,7 @@ namespace DeltaAux.Combat
             col.radius = spec.radius;
             col.height = spec.length;
             col.isTrigger = true;
-            var rb = go.AddComponent<Rigidbody>();   // 트리거가 레이캐스트에 걸리도록 (움직임은 직접)
+            var rb = go.AddComponent<Rigidbody>();   // so the trigger is caught by raycasts (movement is direct)
             rb.isKinematic = true;
             rb.useGravity = false;
 
@@ -148,7 +148,7 @@ namespace DeltaAux.Combat
             if (Done) return;
             float dt = Time.fixedDeltaTime;
             age += dt;
-            // 빗나감 → 자폭: 거리 제한이 있으면 날아간 거리, 없으면 시간
+            // miss → self-destruct: by distance flown if there is a distance limit, otherwise by time
             if (MaxDistance > 0f ? Traveled >= MaxDistance : age >= spec.lifetime)
             {
                 Detonate(null);
@@ -159,14 +159,14 @@ namespace DeltaAux.Combat
             noTargetTime = HasValidTarget ? 0f : noTargetTime + dt;
             if (spec.lostTargetSelfDestruct > 0f && noTargetTime >= spec.lostTargetSelfDestruct)
             {
-                Detonate(null);   // 표적 상실 자폭
+                Detonate(null);   // self-destruct after losing the target
                 return;
             }
 
             if (armed && HasValidTarget &&
                 Vector3.Angle(transform.forward, target.Position - transform.position) > spec.seekerHalfAngleDeg)
             {
-                target = null;   // 탐색기 시야 이탈 → 락 상실, 이후 직진 후 자폭
+                target = null;   // out of seeker view → lock lost, then flies straight and self-destructs
                 RaiseTargetLost();
             }
 
@@ -178,7 +178,7 @@ namespace DeltaAux.Combat
                 SteerTowards(aim, dt);
             }
 
-            // 가속, 또는 급선회 중이면 감속 (감속은 가속의 2배 — 에너지 손실)
+            // accelerate, or decelerate during hard turns (deceleration is 2× acceleration — energy loss)
             speed = speed < speedCap
                 ? Mathf.Min(speed + spec.acceleration * dt, speedCap)
                 : Mathf.Max(speed - spec.acceleration * 2f * dt, speedCap);
@@ -194,7 +194,7 @@ namespace DeltaAux.Combat
                 return;
             }
 
-            // 근접 신관: 이번 스텝 이동 구간 전체에서 목표와 가장 가까웠던 거리
+            // proximity fuze: closest distance to the target over this step's whole travel
             if (armed && HasValidTarget)
             {
                 Vector3 a = from - target.Position;
@@ -209,14 +209,14 @@ namespace DeltaAux.Combat
             transform.position = to;
         }
 
-        /// <summary>근접신관 반경: 표적이 미사일이면 요격용 큰 반경 (자동).</summary>
+        /// <summary>Proximity fuze radius: a larger interception radius if the target is a missile (automatic).</summary>
         public float FuzeRadius => HasValidTarget && target.IsMissile
             ? Mathf.Max(spec.antiMissileProximityRadius, spec.proximityRadius) : spec.proximityRadius;
 
-        /// <summary>지금 속도에서 낼 수 있는 최대 선회율 (rad/s): turnSpeed와 G 한계 중 작은 쪽.</summary>
+        /// <summary>Max turn rate at the current speed (rad/s): the smaller of turnSpeed and the G limit.</summary>
         public float TurnRate => spec.maxG > 0f ? Mathf.Min(spec.turnSpeed, spec.maxG * 9.81f / Mathf.Max(speed, 1f)) : spec.turnSpeed;
 
-        /// <summary>목표의 현재 속도로 "도착할 즈음" 위치 예측 (단순 리드).</summary>
+        /// <summary>Predicts where the target will be "around arrival" from its current velocity (simple lead).</summary>
         Vector3 PredictIntercept()
         {
             float ttg = Vector3.Distance(transform.position, target.Position) / Mathf.Max(Speed, 1f);
@@ -229,12 +229,12 @@ namespace DeltaAux.Combat
             if (to.sqrMagnitude < 1e-4f) return;
             Vector3 dir = to.normalized;
             Vector3 up = transform.up;
-            if (Mathf.Abs(Vector3.Dot(dir, up)) > 0.99f) up = transform.right;   // 퇴화 방지
+            if (Mathf.Abs(Vector3.Dot(dir, up)) > 0.99f) up = transform.right;   // avoid degeneracy
             Quaternion desired = Quaternion.LookRotation(dir, up);
             transform.rotation = Quaternion.RotateTowards(transform.rotation, desired, TurnRate * Mathf.Rad2Deg * dt);
         }
 
-        /// <summary>요격당함 (탄 · 미사일).</summary>
+        /// <summary>Intercepted (by rounds · missiles).</summary>
         public override void ShootDown()
         {
             if (Done) return;
@@ -251,7 +251,7 @@ namespace DeltaAux.Combat
                 var d = hit.GetComponentInParent<IDamageable>();
                 var sd = hit.GetComponentInParent<IShootDown>();
                 if (d != null && d.Faction != faction && d.IsAlive) d.TakeDamage(spec.damage, "missile");
-                else if (sd != null && !ReferenceEquals(sd, this)) sd.ShootDown();   // 미사일로 미사일 요격
+                else if (sd != null && !ReferenceEquals(sd, this)) sd.ShootDown();   // missile intercepting a missile
             }
             RaiseDetonated(hit);
             if (self != null) self.NotifyDestroyed();

@@ -14,7 +14,7 @@ using UnityEngine.TestTools;
 namespace DeltaAux.Tests
 {
     /// <summary>
-    /// AI 개입 · EEG · NIL 검증. 실제 서버(NIL 4300 / BCI 5007)와 섞이지 않도록 47xxx 포트 + 가짜 서버를 쓴다.
+    /// AI intervention · EEG · NIL checks. Uses 47xxx ports + fake servers so they never mix with real servers (NIL 4300 / BCI 5007).
     /// </summary>
     public sealed class AITests
     {
@@ -31,8 +31,8 @@ namespace DeltaAux.Tests
         }
 
         /// <summary>
-        /// 비활성 상태로 만들고 포트 등을 바꾼 뒤 켠다 (AddComponent 즉시 기본 포트로 열리지 않게).
-        /// ai = true면 OverrideLayers · TacticalAssistBridge · ThreatAdvisor (NIL 없음 — L4는 NIL 없이 동작).
+        /// Creates it inactive, changes ports etc., then enables it (so AddComponent does not immediately open the default port).
+        /// ai = true adds OverrideLayers · TacticalAssistBridge · ThreatAdvisor (no NIL — L4 works without NIL).
         /// </summary>
         GameObject Ship(bool ai, System.Action<GameObject> configure = null)
         {
@@ -101,13 +101,13 @@ namespace DeltaAux.Tests
             var b = ship.GetComponent<TacticalAssistBridge>();
             b.TriggerEvade(new Vector3(1f, 0f, 0f), Vector3.zero, 1f);
             b.Blend(new Vector3(0f, 0f, 1f), Vector3.zero, 0.02f, out var t, out _);
-            Assert.AreEqual(1f, t.x, 1e-3f, "조종사가 안 쓰는 축은 AI 회피");
-            Assert.AreEqual(1f, t.z, 1e-3f, "조종사 축은 그대로");
+            Assert.AreEqual(1f, t.x, 1e-3f, "axes the pilot is not using get AI evasion");
+            Assert.AreEqual(1f, t.z, 1e-3f, "the pilot's axis is unchanged");
             b.Blend(new Vector3(-1f, 0f, 0f), Vector3.zero, 0.02f, out t, out _);
-            Assert.AreEqual(-1f, t.x, 1e-3f, "조종사가 같은 축을 쓰면 조종사 우선 (회피 중에도)");
+            Assert.AreEqual(-1f, t.x, 1e-3f, "if the pilot uses the same axis, the pilot wins (even during evasion)");
             b.aiEnabled = false;
             b.Blend(Vector3.zero, Vector3.zero, 0.02f, out t, out _);
-            Assert.AreEqual(0f, t.x, 1e-3f, "AI 끄면 즉시 조종사 단독");
+            Assert.AreEqual(0f, t.x, 1e-3f, "turning AI off gives pilot-only control immediately");
         }
 
         [UnityTest]
@@ -128,11 +128,11 @@ namespace DeltaAux.Tests
                 yield return null;
             }
             yield return Until(() => eeg.Online, 1f);
-            Assert.IsTrue(eeg.Online, "UDP 수신");
+            Assert.IsTrue(eeg.Online, "UDP received");
             Assert.AreEqual(BioState.Panic, flight.Bio, "label → Bio-FSM");
             Assert.IsTrue(eeg.CanJustifyOverride);
 
-            // 조종사 부스트 중에도 EEG 근거가 있으면 AI 회피 부스트 허용 (L1) + 근거를 남김
+            // even during pilot boost, an EEG basis allows the AI evade boost (L1) + leaves a basis
             cmd = new PilotCommand { boost = true };
             yield return new WaitForFixedUpdate();
             string basis = null;
@@ -142,7 +142,7 @@ namespace DeltaAux.Tests
             Assert.IsTrue(flight.RequestAiBoost(Vector3.left, 0.3f));
             StringAssert.StartsWith("EEG:", basis);
 
-            // 끊김 → 1 s 뒤 CALM, 근거 해제
+            // link lost → CALM after 1 s, basis released
             yield return Until(() => !eeg.Online, 2f);
             Assert.IsFalse(eeg.Online);
             Assert.AreEqual(BioState.Calm, flight.Bio);
@@ -160,8 +160,8 @@ namespace DeltaAux.Tests
                 yield return null;
             }
             Assert.IsTrue(eeg.Online);
-            Assert.AreEqual(BioState.Calm, ship.GetComponent<ShipFlight>().Bio, "캘리브레이션 전엔 Bio-FSM 안 바꿈");
-            Assert.IsFalse(eeg.CanJustifyOverride, "근거로도 안 씀");
+            Assert.AreEqual(BioState.Calm, ship.GetComponent<ShipFlight>().Bio, "Bio-FSM unchanged before calibration");
+            Assert.IsFalse(eeg.CanJustifyOverride, "not used as a basis either");
         }
 
         [UnityTest]
@@ -212,16 +212,16 @@ namespace DeltaAux.Tests
                 }
                 yield return null;
             }
-            Assert.IsTrue(link.HasSet("tactical"), "스키마 수신 → online");
-            Assert.IsNotNull(got, "응답 수신");
+            Assert.IsTrue(link.HasSet("tactical"), "schema received → online");
+            Assert.IsNotNull(got, "response received");
             Assert.AreEqual(0.8f, got.Value("evade_now.prob"), 1e-5f);
-            Assert.AreEqual("break", got.Choice("maneuver"), "choice index → 선택지 이름 (서버가 보낸 순서)");
+            Assert.AreEqual("break", got.Choice("maneuver"), "choice index → option name (in the server's order)");
             Assert.AreEqual(4.5f, got.serverMs, 1e-5f);
         }
 
         /// <summary>
-        /// L4 전체 흐름: 정면에서 적 미사일 접근 · 조종사 무입력 → 1.5 s 뒤 무반응 판정 → 급회피 arm →
-        /// 충돌 직전 측면 부스트. 켜면 피하고(선체 100) 끄면 맞음(75) — Godot판 실측과 같은 결과.
+        /// Full L4 flow: enemy missile approaching head-on · no pilot input → unresponsive after 1.5 s → hard evade armed →
+        /// sideways boost right before impact. On = evades (hull 100), off = hit (75) — same result as measured in the Godot version.
         /// </summary>
         [UnityTest]
         public IEnumerator PilotFreeze_L4_EvadesMissile_OnlyWhenEnabled([Values(true, false)] bool l4)
@@ -229,7 +229,7 @@ namespace DeltaAux.Tests
             var ship = Ship(ai: true, go => go.GetComponent<OverrideLayers>().pilotFreeze = l4);
             var hull = ship.GetComponent<PlayerHull>();
             var advisor = ship.GetComponent<ThreatAdvisor>();
-            advisor.rescueTti = 0f;   // L4만 따로 시험 (예상 피격 막판 구제는 BciRescueTests)
+            advisor.rescueTti = 0f;   // test L4 alone (the predicted-hit last-ditch rescue is in BciRescueTests)
             BreakInfo br = null;
             advisor.BreakExecuted += b => br = b;
             var m = HomingMissile.Launch(MissileSpec.Enemy(), Faction.Enemy, new Vector3(0f, 0f, 300f),
@@ -237,15 +237,15 @@ namespace DeltaAux.Tests
             yield return Until(() => m == null || hull.Hull < hull.maxHull, 10f);
             if (l4)
             {
-                Assert.IsNotNull(br, "급회피 실행");
+                Assert.IsNotNull(br, "hard evade executed");
                 Assert.IsTrue(br.executed);
                 Assert.AreEqual("pilot_freeze", br.armedBy);
-                Assert.AreEqual(hull.maxHull, hull.Hull, "회피 성공");
+                Assert.AreEqual(hull.maxHull, hull.Hull, "evasion succeeded");
             }
             else
             {
-                Assert.IsNull(br, "L4 끔 + NIL 없음 → 개입 없음");
-                Assert.AreEqual(hull.maxHull - 25f, hull.Hull, 0.01f, "명중");
+                Assert.IsNull(br, "L4 off + no NIL → no intervention");
+                Assert.AreEqual(hull.maxHull - 25f, hull.Hull, 0.01f, "hit");
             }
         }
 
@@ -257,20 +257,20 @@ namespace DeltaAux.Tests
             foreach (var los in all)
             {
                 var d = ThreatAdvisor.ChooseEscape(los, cruise: true, allowDown: true, blocked: null);
-                CollectionAssert.Contains(cruise, d, $"미사일 방향 {los} → Cruise는 위 · 아래 · 왼쪽 · 오른쪽만");
+                CollectionAssert.Contains(cruise, d, $"missile direction {los} → Cruise only up · down · left · right");
             }
-            // 정면 미사일: 예전(6방향)과 같은 선택 = 왼쪽
+            // head-on missile: same choice as before (6 directions) = left
             Assert.AreEqual(Vector3.left, ThreatAdvisor.ChooseEscape(Vector3.forward, cruise: false, allowDown: true, blocked: null));
-            // 옆에서 오면 위 (전후는 Cruise에서 제외)
+            // from the side → up (forward/back excluded in Cruise)
             Assert.AreEqual(Vector3.up, ThreatAdvisor.ChooseEscape(Vector3.left, cruise: true, allowDown: true, blocked: null));
-            // 지면 가까우면 아래 제외, GCAS가 막는 쪽 제외
+            // near the ground, down is excluded; directions blocked by GCAS are excluded
             Assert.AreNotEqual(Vector3.down, ThreatAdvisor.ChooseEscape(Vector3.left, cruise: true, allowDown: false, blocked: d => d == Vector3.up));
             Assert.AreEqual(Vector3.down, ThreatAdvisor.ChooseEscape(Vector3.left, cruise: true, allowDown: true, blocked: d => d == Vector3.up));
         }
 
         /// <summary>
-        /// Cruise 레이어별 회피: L1(PANIC 자동 회피) = C(다단 기동)만, L3 = C+B (개활지 — 노치 불가) — 부스트는 상하좌우만, 회피 성공.
-        /// (L1 평시는 AI 없음 — PANIC일 때만 OpenDecider 회피.)
+        /// Cruise evasion per layer: L1 (PANIC auto-evade) = C (multi-stage maneuver) only, L3 = C+B (open ground — notching impossible) — boost only up/down/left/right, evasion succeeds.
+        /// (L1 normally has no AI — OpenDecider evasion only during PANIC.)
         /// </summary>
         [UnityTest]
         public IEnumerator Cruise_NilEvasion_LayerPlan_BoostsUpDownLeftRight([Values(true, false)] bool l3)
@@ -279,7 +279,7 @@ namespace DeltaAux.Tests
             var ship = Ship(ai: true, go =>
             {
                 modes = go.AddComponent<FbwModeController>();
-                modes.debugCruiseThrottle = 0f;   // 거의 제자리 (예전 시험과 같은 조건)
+                modes.debugCruiseThrottle = 0f;   // nearly stationary (same conditions as the old test)
                 modes.SetFlightMode(FlightMode.Cruise);
                 modes.SetAssistLayer(l3 ? AssistLayer.L3_ActiveAI : AssistLayer.L1_Minimal);
             });
@@ -291,17 +291,17 @@ namespace DeltaAux.Tests
             advisor.BreakExecuted += b => { breaks.Add(b); dirs.Add(flight.AiBoostDirection); };
             float damage = 0f;
             hull.Damaged += (a, _) => damage += a;
-            yield return Seconds(0.5f);   // 모드 보간 끝
-            if (!l3) Assert.IsTrue(modes.SetPanicEvasion(30f), "L1: PANIC 자동 회피 (BciLayerLink 대신 직접)");
+            yield return Seconds(0.5f);   // mode blending done
+            if (!l3) Assert.IsTrue(modes.SetPanicEvasion(30f), "L1: PANIC auto-evade (set directly instead of via BciLayerLink)");
             var m = HomingMissile.Launch(MissileSpec.Enemy(), Faction.Enemy, new Vector3(0f, 0f, 300f),
                 Quaternion.LookRotation(Vector3.back), ship.GetComponent<Targetable>(), Vector3.zero);
             yield return Until(() => m == null || damage > 0f, 10f);
-            Assert.Greater(breaks.Count, 0, "회피 (L4 조종사 무반응으로 arm)");
+            Assert.Greater(breaks.Count, 0, "evaded (armed via L4 pilot unresponsive)");
             Assert.AreEqual(l3 ? "C+B" : "C", breaks[0].plan);
             StringAssert.Contains("fbw=Cruise", breaks[0].basis);
             var cruise = new[] { Vector3.left, Vector3.right, Vector3.up, Vector3.down };
-            foreach (var d in dirs) CollectionAssert.Contains(cruise, d, "Cruise = 상하좌우 부스트만");
-            Assert.AreEqual(0f, damage, "회피 성공");
+            foreach (var d in dirs) CollectionAssert.Contains(cruise, d, "Cruise = up/down/left/right boost only");
+            Assert.AreEqual(0f, damage, "evasion succeeded");
         }
 
         [UnityTest]
@@ -315,7 +315,7 @@ namespace DeltaAux.Tests
             spawned.Add(wall);
             var ship = Ship(ai: true);
             var hull = ship.GetComponent<PlayerHull>();
-            cmd = new PilotCommand { surge = 1f };   // 조종사는 벽으로 계속 밀고 있음
+            cmd = new PilotCommand { surge = 1f };   // the pilot keeps pushing into the wall
             float closest = float.MaxValue;
             float end = Time.time + 8f;
             while (Time.time < end)
@@ -323,7 +323,7 @@ namespace DeltaAux.Tests
                 closest = Mathf.Min(closest, 88f - ship.transform.position.z - 2f);
                 yield return new WaitForFixedUpdate();
             }
-            Assert.Greater(closest, 3f, "벽에 닿지 않아야 함");
+            Assert.Greater(closest, 3f, "must not touch the wall");
             Assert.AreEqual(hull.maxHull, hull.Hull);
         }
     }

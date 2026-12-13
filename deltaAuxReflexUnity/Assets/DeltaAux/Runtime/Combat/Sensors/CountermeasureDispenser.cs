@@ -5,18 +5,18 @@ using DeltaAux.Input;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 기만체 투하기 (기체에 부착). 조종 명령 chaff / flare (기본 C / X, HOTAS 왼손 햇 ← / →, keybindings.json) —
-    /// FBW · AI는 DropChaff()/DropFlare()를 직접 부름.
-    /// 한 번에 burstCount개를 burstInterval 간격으로 기체 아래 · 뒤쪽으로 뿌린다.
+    /// Countermeasure dispenser (attached to the ship). Pilot commands chaff / flare (default C / X, HOTAS left hat ← / →, keybindings.json) —
+    /// the FBW · AI call DropChaff()/DropFlare() directly.
+    /// Each drop releases burstCount items at burstInterval, below and behind the ship.
     /// </summary>
     public sealed class CountermeasureDispenser : MonoBehaviour
     {
         public int chaff = 30, flares = 30;
         public int burstCount = 2;
         public float burstInterval = 0.12f;
-        [Tooltip("기체 기준 투하 속도 (로컬, m/s)")]
+        [Tooltip("Ejection velocity relative to the ship (local, m/s)")]
         public Vector3 ejectVelocity = new Vector3(0f, -12f, -8f);
-        [Tooltip("조종사 입력(PilotInput)의 채프/플레어 명령으로 투하")]
+        [Tooltip("Drop on chaff/flare commands from pilot input (PilotInput)")]
         public bool pilotControls = true;
 
         public event Action<CountermeasureType> Dispensed;

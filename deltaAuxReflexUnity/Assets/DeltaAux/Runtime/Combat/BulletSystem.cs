@@ -6,18 +6,18 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 실탄 (Godot bullet.gd). 게임오브젝트 없이 목록으로 관리하고 GPU 인스턴싱으로 그린다.
+    /// Live rounds (Godot bullet.gd). Kept in a list without GameObjects and drawn with GPU instancing.
     ///
-    /// 물리 스텝마다:
-    ///   · 이번 스텝 이동 구간을 레이캐스트 → 맞은 것이 IDamageable(다른 진영)이면 피해, 무엇이든 맞으면 소멸
-    ///   · 적 미사일 요격: 미사일 기준 상대 운동의 최근접 거리가 interceptRadius 이내면 격추 (Godot과 같은 판정)
-    ///   · 공중 폭발탄 (burstRadius > 0, 발칸 30 mm 컨셉):
-    ///       근접신관 — 적 미사일이 burstRadius 안을 스치면 그 최근접점에서 폭발
-    ///       시한신관 — fuse(s)가 다 되면 폭발 (락온 시 예측 요격 시간으로 프로그래밍)
-    ///       폭발: 반경 안 적 미사일은 거리에 따라 확률 격추, 적 기체는 파편 피해
-    ///   · 포탄 (FireShell, 120 mm 활강포 고폭탄): 근접신관 · 요격 판정 없음. 착탄 · 시한신관 · 사거리 끝에서 폭발 —
-    ///       직격 대상은 탄 피해 전부, 폭발 반경 안 적은 거리에 따라 피해 (중심 1 → 반경 끝 edgeFraction), 반경 안 적 미사일은 격추
-    /// 생성된 스텝에는 움직이지 않고 다음 스텝부터 난다 (Godot 물리탄과 같음 → 리드 계산의 1틱 지연과 일치).
+    /// Every physics step:
+    ///   · raycast this step's travel → if it hits an IDamageable (other faction), deal damage; hitting anything destroys the round
+    ///   · enemy missile interception: shot down if the closest distance in missile-relative motion is within interceptRadius (same check as Godot)
+    ///   · airburst rounds (burstRadius > 0, 30 mm Vulcan concept):
+    ///       proximity fuze — explodes at the closest point if an enemy missile passes within burstRadius
+    ///       time fuze — explodes when fuse (s) runs out (programmed with the predicted intercept time when locked)
+    ///       explosion: enemy missiles within the radius are shot down with distance-based probability; enemy craft take fragment damage
+    ///   · shells (FireShell, 120 mm smoothbore HE): no proximity fuze · interception. Explodes on impact · time fuze · end of range —
+    ///       the directly hit target takes full round damage; enemies within the blast radius take distance-based damage (center 1 → edge edgeFraction); enemy missiles within the radius are shot down
+    /// Rounds do not move in the step they are created; they fly from the next step (same as Godot physics rounds → matches the 1-tick delay in lead calculation).
     /// </summary>
     [DefaultExecutionOrder(-20)]
     public sealed class BulletSystem : MonoBehaviour
@@ -29,37 +29,37 @@ namespace DeltaAux.Combat
             public int mask;
             public Faction faction;
             public string source;
-            public bool fresh;   // 생성 스텝 (아직 안 움직임)
-            public float width, length;   // 그리기 크기 (0 = 기본)
-            public float burstRadius;     // > 0 = 공중 폭발탄
-            public float fuse;            // > 0 = 시한신관 남은 시간 (s)
-            public bool shell;            // 포탄 (고폭탄) — 폭발 피해 = 탄 피해 × 거리 감쇠
-            public float edgeFraction;    // 포탄: 폭발 반경 끝 피해 비율
-            public Color blastColor;      // 포탄: 폭발 색
+            public bool fresh;   // creation step (not moved yet)
+            public float width, length;   // draw size (0 = default)
+            public float burstRadius;     // > 0 = airburst round
+            public float fuse;            // > 0 = time fuze remaining (s)
+            public bool shell;            // shell (HE) — blast damage = round damage × distance falloff
+            public float edgeFraction;    // shell: damage ratio at the blast radius edge
+            public Color blastColor;      // shell: explosion color
         }
 
-        [Tooltip("적 미사일 요격 판정 반경 (m)")]
+        [Tooltip("Enemy missile interception radius (m)")]
         public float interceptRadius = 1.2f;
-        [Tooltip("탄 그리기: 굵기 / 길이 (m)")]
+        [Tooltip("Round drawing: width / length (m)")]
         public float drawWidth = 0.12f;
         public float drawLength = 1.6f;
 
-        [Header("공중 폭발탄 (Airburst)")]
-        [Tooltip("폭발 중심에서의 미사일 격추 확률 (폭발 한 번)")]
+        [Header("Airburst")]
+        [Tooltip("Missile kill probability at the burst center (per burst)")]
         [Range(0f, 1f)] public float burstKillChanceCenter = 0.85f;
-        [Tooltip("폭발 반경 끝에서의 미사일 격추 확률")]
+        [Tooltip("Missile kill probability at the burst radius edge")]
         [Range(0f, 1f)] public float burstKillChanceEdge = 0.3f;
-        [Tooltip("폭발 파편이 기체에 주는 피해 = 탄 피해 × 이 값 (반경 끝으로 갈수록 0)")]
+        [Tooltip("Fragment damage to craft = round damage × this value (falls to 0 toward the radius edge)")]
         public float burstSplashFactor = 0.6f;
         public Color burstColor = new Color(1f, 0.78f, 0.4f, 0.9f);
-        [Tooltip("폭발 연출 최대 개수 (초당) — 분당 수천 발이라 전부 그리지 않음")]
+        [Tooltip("Max burst effects (per second) — thousands of rounds per minute, so not all are drawn")]
         public float burstFxPerSecond = 25f;
         float burstFxBudget;
 
-        /// <summary>공중 폭발 (위치, 격추한 미사일 수) — 연출 · 기록용.</summary>
+        /// <summary>Airburst (position, missiles shot down) — for effects · logging.</summary>
         public event Action<Vector3, int> Burst;
 
-        /// <summary>데미지를 받을 수 있는 대상에 명중 (대상, 출처) — 세션 기록용.</summary>
+        /// <summary>Hit on something that can take damage (target, source) — for session logging.</summary>
         public event Action<IDamageable, string> Hit;
 
         static BulletSystem instance;
@@ -114,7 +114,7 @@ namespace DeltaAux.Combat
             });
         }
 
-        /// <summary>공중 폭발탄 발사: burstRadius(m) 근접신관 + fuse(s) 시한신관 (0 = 시한신관 없음).</summary>
+        /// <summary>Fires an airburst round: burstRadius (m) proximity fuze + fuse (s) time fuze (0 = no time fuze).</summary>
         public void FireAirburst(Vector3 origin, Vector3 dir, Vector3 inheritedVelocity, float speed, float lifetime,
                                  float damage, Faction faction, int mask, string source, float burstRadius, float fuse,
                                  float width = 0f, float length = 0f)
@@ -127,8 +127,8 @@ namespace DeltaAux.Combat
         }
 
         /// <summary>
-        /// 포탄 (고폭탄) 발사: 착탄 · 시한신관(fuse s, 0 = 없음) · 사거리 끝에서 blastRadius(m) 폭발.
-        /// 피해: 직격 = damage, 반경 안 = damage × lerp(1, edgeFraction, 거리/반경).
+        /// Fires a shell (HE): explodes with blastRadius (m) on impact · time fuze (fuse s, 0 = none) · end of range.
+        /// Damage: direct hit = damage, within the radius = damage × lerp(1, edgeFraction, distance/radius).
         /// </summary>
         public void FireShell(Vector3 origin, Vector3 dir, Vector3 inheritedVelocity, float speed, float lifetime,
                               float damage, Faction faction, int mask, string source, float blastRadius, float edgeFraction,
@@ -146,7 +146,7 @@ namespace DeltaAux.Combat
 
         public void Clear() => bullets.Clear();
 
-        /// <summary>테스트 · 디버그: i번째 탄 위치.</summary>
+        /// <summary>Tests · debug: position of the i-th round.</summary>
         public Vector3 DebugBulletPosition(int i) => bullets[i].pos;
 
         void FixedUpdate()
@@ -165,16 +165,16 @@ namespace DeltaAux.Combat
                 b.life -= dt;
                 if (b.life <= 0f)
                 {
-                    if (b.shell) Detonate(b, b.pos, 0f, true);   // 포탄: 사거리 끝에서 자폭
+                    if (b.shell) Detonate(b, b.pos, 0f, true);   // shell: self-destructs at the end of range
                     bullets.RemoveAt(i);
                     continue;
                 }
 
                 Vector3 step = b.vel * dt;
-                if (b.shell) { }   // 포탄: 근접신관 · 요격 없음 (착탄 · 시한신관 · 사거리 끝)
+                if (b.shell) { }   // shell: no proximity fuze · interception (impact · time fuze · end of range)
                 else if (b.burstRadius > 0f)
                 {
-                    // 근접신관: 이번 스텝 안에서 적 미사일이 폭발 반경 안을 스치면 그 지점에서
+                    // proximity fuze: at the point within this step where an enemy missile passes inside the burst radius
                     if (ProximityFuze(b, dt, out float k))
                     {
                         Detonate(b, b.pos + step * k, k * dt, true);
@@ -199,7 +199,7 @@ namespace DeltaAux.Combat
                     bullets.RemoveAt(i);
                     continue;
                 }
-                // 시한신관: 이번 스텝 안에 시간이 다 되면 그 지점에서
+                // time fuze: at the point within this step where time runs out
                 if (b.burstRadius > 0f && b.fuse > 0f && b.fuse <= dt)
                 {
                     Detonate(b, b.pos + step * (b.fuse / dt), b.fuse, true);
@@ -212,7 +212,7 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>적 미사일 요격 — 미사일에 붙은 좌표계에서 이번 스텝 탄 이동 구간의 최근접 거리.</summary>
+        /// <summary>Enemy missile interception — closest distance of this step's round travel in the missile's frame.</summary>
         bool Intercept(in Bullet b, float dt)
         {
             var all = Targetable.All;
@@ -231,7 +231,7 @@ namespace DeltaAux.Combat
             return false;
         }
 
-        /// <summary>공중 폭발탄 근접신관: 적 미사일에 대한 이번 스텝 최근접 거리 ≤ burstRadius → 스텝 비율 k.</summary>
+        /// <summary>Airburst proximity fuze: closest distance to an enemy missile this step ≤ burstRadius → step fraction k.</summary>
         bool ProximityFuze(in Bullet b, float dt, out float k)
         {
             k = 0f;
@@ -251,7 +251,7 @@ namespace DeltaAux.Combat
             return false;
         }
 
-        /// <summary>공중 폭발 (tau = 이번 스텝 시작부터 폭발까지 s): 반경 안 적 미사일은 확률 격추 (가까울수록 높음), 적 기체는 파편 피해.</summary>
+        /// <summary>Airburst (tau = s from the start of this step to the burst): enemy missiles within the radius are shot down probabilistically (higher when closer), enemy craft take fragment damage.</summary>
         void Detonate(in Bullet b, Vector3 at, float tau, bool fx, IDamageable alreadyHit = null)
         {
             float r = Mathf.Max(b.burstRadius, 0.01f);
@@ -261,7 +261,7 @@ namespace DeltaAux.Combat
             {
                 var t = all[j];
                 if (t == null || t.faction == b.faction || !t.IsAlive) continue;
-                float d = Vector3.Distance(at, t.Position + t.Velocity * tau);   // 스텝 안 폭발 시각의 표적 위치
+                float d = Vector3.Distance(at, t.Position + t.Velocity * tau);   // target position at the burst time within the step
                 if (d > r) continue;
                 float f = d / r;
                 if (t.IsMissile)
@@ -287,7 +287,7 @@ namespace DeltaAux.Combat
                     }
                 }
             }
-            if (b.shell) CombatFx.Explosion(at, b.blastColor, r * 1.6f, 0.6f);   // 포탄 폭발은 항상 (반경보다 조금 크게)
+            if (b.shell) CombatFx.Explosion(at, b.blastColor, r * 1.6f, 0.6f);   // shell explosions always shown (a bit larger than the radius)
             else if (fx && (kills > 0 || burstFxBudget >= 1f))
             {
                 if (kills == 0) burstFxBudget -= 1f;
@@ -303,7 +303,7 @@ namespace DeltaAux.Combat
             var fx = CombatFx.Instance;
             if (fx.bulletMaterial == null) return;
             if (matrices.Length < n) matrices = new Matrix4x4[Mathf.NextPowerOfTwo(n)];
-            float lead = Time.time - Time.fixedTime;   // 물리 스텝 사이 보간 (렌더 프레임이 더 촘촘할 때 덜컥임 방지)
+            float lead = Time.time - Time.fixedTime;   // interpolate between physics steps (avoids stutter when render frames are denser)
             int m = 0;
             for (int i = 0; i < n; i++)
             {

@@ -3,17 +3,17 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 에너지 검 연출 (콕핏 리그의 자식). 판정은 ShipWeapons, 이건 그리기만.
-    ///   ReadyPose() 돌진 중 — 검을 옆으로 뺀 자세
-    ///   Swing()     베기 — 좌↔우 번갈아 부채꼴로 휘두름
-    /// 날은 길쭉한 발광 상자 하나 (외부 에셋 없음). 모양은 새로 디자인할 때 교체.
+    /// Energy sword visuals (child of the cockpit rig). Hit detection is in ShipWeapons; this only draws.
+    ///   ReadyPose() while charging — sword held out to the side
+    ///   Swing()     slash — swings in a fan, alternating left↔right
+    /// The blade is a single long glowing box (no external assets). Replace the shape when redesigning.
     /// </summary>
     public sealed class EnergySwordFx : MonoBehaviour
     {
         public Color color = new Color(0.35f, 0.85f, 1f, 0.9f);
         public float swingTime = 0.18f;
         public float fadeTime = 0.16f;
-        [Tooltip("손잡이 위치 (리그 로컬)")]
+        [Tooltip("Grip position (rig local)")]
         public Vector3 pivot = new Vector3(0f, -0.45f, 0.1f);
         public float bladeStart = 0.7f;
         public float bladeLength = 2.6f;
@@ -79,7 +79,7 @@ namespace DeltaAux.Combat
                     {
                         state = State.Fade;
                         t = 0f;
-                        side = -side;   // 다음 베기는 반대 방향
+                        side = -side;   // next slash goes the other way
                     }
                     break;
                 case State.Fade:

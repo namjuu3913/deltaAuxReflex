@@ -10,15 +10,22 @@ Response JSON {"text": "..."} | {"result": {"text": "..."}} | a JSON string | pl
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import httpx
 
 from config import SttSettings
 
-# Classic Whisper hallucinations on near-silent / noise-only audio.
-HALLUCINATIONS = {
-    "감사합니다.", "감사합니다", "시청해 주셔서 감사합니다.", "시청해주셔서 감사합니다.",
-    "구독과 좋아요 부탁드립니다.", "Thank you.", "Thanks for watching!",
-}
+# Classic Whisper hallucinations on near-silent / noise-only audio, per language (locales/*.json).
+def _load_hallucinations() -> set[str]:
+    out: set[str] = set()
+    for f in (Path(__file__).resolve().parent.parent / "locales").glob("*.json"):
+        out.update(json.loads(f.read_text(encoding="utf-8")).get("stt_hallucinations", []))
+    return out
+
+
+HALLUCINATIONS = _load_hallucinations()
 
 
 def extract_text(r: httpx.Response) -> str:

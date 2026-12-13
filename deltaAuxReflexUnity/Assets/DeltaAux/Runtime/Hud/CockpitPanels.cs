@@ -8,48 +8,48 @@ using UnityEngine.UI;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 씬에 놓인 콕핏 UI (Tools > Create VR HUD + Lap Console이 만듦: 모니터 중앙 HUD + 무릎 위 6분할 랩 콘솔)의 데이터 연결.
-    ///   중앙 HUD: 피치 테이프(스크롤) · 헤딩 레일(스크롤) · 롤 링(회전) · 속도 · MAX · 고도 · 미사일 6칸 ·
-    ///             발칸 열 · 라이플 잔탄 · AI 상태 선 · SYS · 미사일 경보 · 터널비전 · G
-    ///   스크롤 요소는 에디터에 놓인 자리를 기준(피치 0 · 헤딩 0)으로 움직인다.
-    /// 패널 · 게이지 · 글자는 씬 오브젝트라 Scene 뷰에서 위치 · 크기 · 색 · 폰트를 직접 고칠 수 있고,
-    /// 이 컴포넌트는 연결된 요소에 값만 넣는다 (참조가 비면 그 요소는 건너뜀).
+    /// Data hookup for the cockpit UI placed in the scene (created by Tools > Create VR HUD + Lap Console: monitor central HUD + 6-section lap console).
+    ///   Central HUD: pitch tape (scrolling) · heading rail (scrolling) · roll ring (rotating) · speed · MAX · altitude · 6 missile slots ·
+    ///             Vulcan heat · rifle ammo · AI status line · SYS · missile warning · tunnel vision · G
+    ///   Scrolling elements move relative to where they were placed in the editor (pitch 0 · heading 0).
+    /// Panels · gauges · text are scene objects, so position · size · color · font can be edited directly in the Scene view;
+    /// this component only feeds values into the hooked-up elements (elements with empty references are skipped).
     ///
-    /// 게이지 규약: "Fill" RectTransform의 anchorMax로 채움 (가로 = x, 세로 = y, 0..1) → 스프라이트 없이 동작.
-    /// 레이더 · RWR 표시는 템플릿 오브젝트(비활성)를 복제해 쓴다 → 템플릿 모양을 고치면 표시도 바뀜.
+    /// Gauge convention: filled via the anchorMax of a "Fill" RectTransform (horizontal = x, vertical = y, 0..1) → works without sprites.
+    /// Radar · RWR displays clone template objects (inactive) → editing the template's look changes the display.
     ///
-    /// 랩 콘솔 (배치는 LapConsole — 이 컴포넌트는 필드에 연결된 요소만 채우므로 어느 패널에 있든 상관없음):
-    ///   OuterLeft  뇌파: EEG 4채널 · 링크 · 뇌파 상태(CALM/FOCUS/PANIC)
-    ///   InnerLeft  AI · FBW: LAYA 오버라이드(AI 개입 권한 · 상한 · 상태 · L1~L4 · 근거) · FBW 모드 · 보조 레이어 L1~L3
-    ///   Center     메인 콘솔: 추력(THR · SPD · 부스트) · STATUS · (아래) 조작형 페이지 — LapConsoleScreen
-    ///   Bottom     500 m 3D 구형 홀로그램 맵 + 지형 + RWR — HoloTacticalMap이 직접 갱신 (여기선 표시 on/off만)
-    ///   InnerRight 전체 지형 지도 (북쪽 위 — 씬의 모든 Terrain을 시작할 때 고도색 · 음영 · 등고선으로 구움, TerrainMap)
-    ///              + 위협 영역 (ThreatZones: SAM 노랑 · SPAA 마젠타 원, SAM 미사일 탐색기 주황 부채꼴, MANPADS 흰 원 — 늘 표시)
-    ///              + 자가 기체(위치 · 기수) · IRST 범위 원 · IRST 접촉. 지형이 없으면 예전 레이더(위 = 기수, 평면)
+    /// Lap console (layout is LapConsole — this component only fills elements hooked to its fields, so it doesn't matter which panel they're on):
+    ///   OuterLeft  brainwave: EEG 4 channels · link · brainwave state (CALM/FOCUS/PANIC)
+    ///   InnerLeft  AI · FBW: LAYA override (AI intervention authority · cap · state · L1~L4 · rationale) · FBW mode · assist layer L1~L3
+    ///   Center     main console: thrust (THR · SPD · boost) · STATUS · (below) interactive pages — LapConsoleScreen
+    ///   Bottom     500 m 3D spherical hologram map + terrain + RWR — updated directly by HoloTacticalMap (only display on/off here)
+    ///   InnerRight full terrain map (north up — all scene Terrains baked at start with elevation colors · shading · contours, TerrainMap)
+    ///              + threat zones (ThreatZones: SAM yellow · SPAA magenta circles, SAM missile seeker orange wedges, MANPADS white circles — always shown)
+    ///              + own ship (position · nose) · IRST range circle · IRST contacts. Without terrain, the old radar (up = nose, plan view)
     ///   OuterRight WEAPON SYSTEM
     /// </summary>
     [DefaultExecutionOrder(110)]
     public sealed class CockpitPanels : MonoBehaviour
     {
-        [Tooltip("데이터를 읽을 기체 (비우면 부모에서 찾음)")]
+        [Tooltip("Ship to read data from (empty = search parents)")]
         public ShipFlight ship;
         public Canvas[] canvases = new Canvas[0];
 
-        [Header("Center HUD — 비행 (모니터 정면, Godot 1 px = 1 단위)")]
-        [Tooltip("이 캔버스가 있으면 런타임 중앙 HUD는 그리지 않음")]
+        [Header("Center HUD — flight (monitor front, 1 Godot px = 1 unit)")]
+        [Tooltip("If this canvas exists, the runtime central HUD is not drawn")]
         public Canvas centerCanvas;
         public RectTransform[] pitchTapes = new RectTransform[0];
-        [Tooltip("피치 1°당 캔버스 단위 (테이프 눈금 간격과 같아야 함) — Godot 0.0085h")]
+        [Tooltip("Canvas units per degree of pitch (must match the tape tick spacing) — Godot 0.0085h")]
         public float pitchUnitsPerDeg = 9.18f;
         public RectTransform[] headingStrips = new RectTransform[0];
-        [Tooltip("헤딩 1°당 캔버스 단위 — Godot 0.0115h")]
+        [Tooltip("Canvas units per degree of heading — Godot 0.0115h")]
         public float headingUnitsPerDeg = 12.42f;
         public RectTransform rollRing;
-        [Tooltip("고도계 왼쪽 지면 화살표 — 실제 중력 방향으로 돌아감 (Tools > Update Center HUD)")]
+        [Tooltip("Ground arrow left of the altimeter — rotates toward the real gravity direction (Tools > Update Center HUD)")]
         public RectTransform downMarker;
         public CanvasGroup downGroup;
         public Text speedText, maxText, altText;
-        [Header("Center HUD — 무장 · 상태")]
+        [Header("Center HUD — weapons · status")]
         public Image[] missileSlots = new Image[0];
         public RectTransform gunHeatFill, rifleAmmoFill;
         public Graphic gunHeatGraphic, rifleAmmoGraphic;
@@ -57,29 +57,29 @@ namespace DeltaAux.Hud
         public Text sysText, missileWarningText;
         public Text gText;
 
-        [Header("Left — 추력")]
+        [Header("Left — thrust")]
         public RectTransform thrustFill, speedFill;
         public Text thrustValue, speedValue, boostText;
-        [Header("Left — LAYA 오버라이드 (AI 개입 권한)")]
+        [Header("Left — LAYA override (AI intervention authority)")]
         public RectTransform authorityFill, authorityCap;
         public Text authorityValue, aiStateText, overrideBasisText;
         public Image[] layerLamps = new Image[0];
-        [Header("Left — EEG 4채널 (PANIC · RELAX · LOAD · READY)")]
+        [Header("Left — EEG 4 channels (PANIC · RELAX · LOAD · READY)")]
         public RectTransform[] eegFills = new RectTransform[0];
         public Text[] eegValues = new Text[0];
         public Text eegLinkText, bioStateText;
 
-        [Header("AI · FBW — 비행 모드 · 보조 레이어 L1~L3")]
+        [Header("AI · FBW — flight mode · assist layer L1~L3")]
         public Text fbwModeText;
         public Text fbwDetailText;
-        [Tooltip("L1 · L2 · L3 순서")]
+        [Tooltip("In order L1 · L2 · L3")]
         public Image[] fbwLayerLamps = new Image[0];
 
-        [Header("Console — 상태 · 무장 시스템")]
+        [Header("Console — status · weapon systems")]
         public Text consoleStatusText;
         public Text weaponSystemText;
 
-        [Header("레이더 · RWR")]
+        [Header("Radar · RWR")]
         public RectTransform radarArea;
         public RectTransform radarBlipTemplate;
         public Text radarLabel;
@@ -87,17 +87,17 @@ namespace DeltaAux.Hud
         public Text rwrSymbolTemplate;
         public Text rwrLabel;
 
-        [Header("전체 지형 지도 (랩 콘솔 오른쪽 — 레이더 자리, 북쪽 위)")]
-        [Tooltip("씬의 Terrain 전체를 지도로 구워 레이더 대신 표시 (끄거나 지형이 없으면 예전 레이더)")]
+        [Header("Full terrain map (right of the lap console — the radar's spot, north up)")]
+        [Tooltip("Bake all scene Terrain into a map shown instead of the radar (off or no terrain = old radar)")]
         public bool terrainMap = true;
-        [Tooltip("지도 텍스처 긴 변 픽셀")]
+        [Tooltip("Map texture long-side pixels")]
         [Range(128, 2048)] public int mapResolution = 512;
-        [Tooltip("등고선 간격 (m, 0 = 높이 차에 맞춰 자동)")]
+        [Tooltip("Contour interval (m, 0 = auto from the height range)")]
         [Min(0f)] public float mapContourInterval = 0f;
-        [Tooltip("지도 RawImage (비우면 레이더 패널의 MapTexture를 찾음)")]
+        [Tooltip("Map RawImage (empty = find the radar panel's MapTexture)")]
         public RawImage mapImage;
 
-        [Header("3D 홀로그램 맵 + RWR (랩 콘솔 아래)")]
+        [Header("3D hologram map + RWR (below the lap console)")]
         public HoloTacticalMap holoMap;
 
         static readonly Color Dim = new Color(1f, 1f, 1f, 0.14f), LampOn = new Color(1f, 0.82f, 0.25f, 0.85f),
@@ -121,10 +121,10 @@ namespace DeltaAux.Hud
         ThreatZones zones;
         HudPen zonePen;
         readonly List<Vector2> zonePoly = new List<Vector2>(80), zoneClip = new List<Vector2>(96), zoneTmp = new List<Vector2>(96);
-        /// <summary>테스트: 지도에 그린 위협 영역 수.</summary>
+        /// <summary>Test: number of threat zones drawn on the map.</summary>
         public int MapZoneCount { get; private set; }
         public HudPen MapZonePen => zonePen;
-        /// <summary>전체 지형 지도가 준비돼 레이더 대신 쓰는 중.</summary>
+        /// <summary>The full terrain map is ready and used instead of the radar.</summary>
         public bool MapActive => mapLayout != null && mapTexture != null;
         public TerrainMapLayout MapLayout => mapLayout;
         public Texture2D MapTexture => mapTexture;
@@ -135,7 +135,7 @@ namespace DeltaAux.Hud
 
         void Start()
         {
-            // 없어진 터널비전 게이지 (옛 씬) — Tools > Update Center HUD 전에도 안 보이게
+            // removed tunnel vision gauge (old scenes) — hidden even before Tools > Update Center HUD
             if (centerCanvas != null)
                 foreach (var n in CockpitPanelsFactory.RemovedCenterNames)
                 {
@@ -155,7 +155,7 @@ namespace DeltaAux.Hud
             modes = ship.GetComponent<FbwModeController>();
             zones = ThreatZones.Of(ship);
             if (radarBlipTemplate != null) radarBlipTemplate.gameObject.SetActive(false);
-            // 스크롤 기준 위치 (에디터에서 옮긴 자리 그대로 = 피치 0 · 헤딩 0)
+            // scroll reference positions (as placed in the editor = pitch 0 · heading 0)
             tapeBase = new Vector2[pitchTapes.Length];
             for (int i = 0; i < pitchTapes.Length; i++) if (pitchTapes[i] != null) tapeBase[i] = pitchTapes[i].anchoredPosition;
             stripBase = new Vector2[headingStrips.Length];
@@ -169,7 +169,7 @@ namespace DeltaAux.Hud
             if (mapTexture != null) Destroy(mapTexture);
         }
 
-        // ═════════════ 전체 지형 지도 ═════════════
+        // ═════════════ Full terrain map ═════════════
         System.Collections.IEnumerator SetupTerrainMap()
         {
             if (radarArea == null) yield break;
@@ -182,7 +182,7 @@ namespace DeltaAux.Hud
             if (mapImage == null) yield break;
             var terrains = TerrainMapBaker.FindTerrains(ship != null ? ship.gameObject.scene : default);
             var layout = TerrainMapLayout.From(terrains);
-            if (layout == null) yield break;   // 지형 없음 → 예전 레이더
+            if (layout == null) yield break;   // no terrain → old radar
             Texture2D tex = null;
             yield return TerrainMapBaker.Bake(layout, terrains, mapResolution, mapContourInterval, t => tex = t);
             if (tex == null || this == null) yield break;
@@ -190,11 +190,11 @@ namespace DeltaAux.Hud
             UseTerrainMap(layout);
         }
 
-        /// <summary>구운 지도를 붙이고 레이더 스코프(기수 위)를 지도(북쪽 위)로 바꿈.</summary>
+        /// <summary>Attaches the baked map and turns the radar scope (nose up) into the map (north up).</summary>
         void UseTerrainMap(TerrainMapLayout layout)
         {
             var img = mapImage.rectTransform;
-            // 지도 비율 그대로 밑그림 안에 맞춤
+            // fit inside the backdrop keeping the map aspect ratio
             var box = img.parent as RectTransform;
             Vector2 avail = (box != null ? box.rect.size : img.rect.size) - new Vector2(24f, 24f);
             float aspect = layout.Size.x / layout.Size.y;
@@ -207,14 +207,14 @@ namespace DeltaAux.Hud
             mapImage.uvRect = new Rect(0f, 0f, 1f, 1f);
             mapImage.enabled = true;
 
-            // 접촉 표시는 지도 위로 (옛 스코프의 링 · 축 · 자가 기체는 숨김)
+            // contact markers over the map (the old scope's rings · axes · own ship are hidden)
             foreach (var b in blips) if (b != null) Destroy(b.gameObject);
             blips.Clear();
             if (radarBlipTemplate != null) radarBlipTemplate.SetParent(img, false);
             if (radarArea != img) radarArea.gameObject.SetActive(false);
             radarArea = img;
 
-            // IRST 범위 원 (자가 기체 중심)
+            // IRST range circle (centered on own ship)
             var ring = new GameObject("SensorRange", typeof(RectTransform), typeof(Image), typeof(RoundedPanel));
             ring.transform.SetParent(img, false);
             ring.GetComponent<RoundedPanel>().shape = RoundedPanel.Shape.Circle;
@@ -225,7 +225,7 @@ namespace DeltaAux.Hud
             ring.GetComponent<RoundedPanel>().Refresh();
             sensorRing = (RectTransform)ring.transform;
 
-            // 위협 영역 (SAM 노랑 · SPAA 마젠타 · SAM 미사일 탐색기 주황 부채꼴 · MANPADS 흰색) — 지도 크기에 맞춘 벡터 펜
+            // threat zones (SAM yellow · SPAA magenta · SAM missile seeker orange wedges · MANPADS white) — vector pen sized to the map
             var zp = new GameObject("ThreatZones", typeof(RectTransform), typeof(CanvasRenderer), typeof(HudPen));
             zp.transform.SetParent(img, false);
             var zr = (RectTransform)zp.transform;
@@ -238,7 +238,7 @@ namespace DeltaAux.Hud
             zonePen.OutlineExtra = 1.5f;
             zonePen.outlineColor = new Color(0f, 0f, 0f, 0.35f);
 
-            // 자가 기체: 마름모 + 기수 방향 선 (북쪽 위 지도에서 헤딩만큼 회전)
+            // own ship: diamond + nose direction line (rotated by heading on the north-up map)
             var own = new GameObject("OwnMarker", typeof(RectTransform));
             own.transform.SetParent(img, false);
             ownMarker = (RectTransform)own.transform;
@@ -264,7 +264,7 @@ namespace DeltaAux.Hud
             return rt;
         }
 
-        /// <summary>월드 위치 → 지도 RawImage 안 좌표 (중심 원점). 지도 밖이면 false.</summary>
+        /// <summary>World position → coordinates inside the map RawImage (origin at center). false if off the map.</summary>
         bool MapPoint(Vector3 world, out Vector2 p)
         {
             Vector2 uv = mapLayout.ToUv(world);
@@ -278,7 +278,7 @@ namespace DeltaAux.Hud
             if (holoMap != null) holoMap.Visible = v;
         }
 
-        // ── 게이지 ──
+        // ── Gauges ──
         public static void FillH(RectTransform fill, float v)
         {
             if (fill == null) return;
@@ -322,22 +322,22 @@ namespace DeltaAux.Hud
             UpdateRight();
         }
 
-        /// <summary>씬 중앙 HUD가 있음 → 런타임 중앙 HUD 대신.</summary>
+        /// <summary>A scene central HUD exists → used instead of the runtime central HUD.</summary>
         public bool HasCenter => centerCanvas != null;
 
-        // ═════════════ 중앙 HUD ═════════════
+        // ═════════════ Central HUD ═════════════
         void UpdateCenter()
         {
             var tr = ship.transform;
             Vector3 f = tr.forward;
             float pitch = Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg;
-            float roll = Mathf.Atan2(tr.right.y, tr.up.y) * Mathf.Rad2Deg;   // + = 왼쪽 롤
+            float roll = Mathf.Atan2(tr.right.y, tr.up.y) * Mathf.Rad2Deg;   // + = left roll
             float heading = Mathf.Repeat(Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg, 360f);
             for (int i = 0; i < pitchTapes.Length && i < tapeBase.Length; i++)
                 if (pitchTapes[i] != null) pitchTapes[i].anchoredPosition = tapeBase[i] + new Vector2(0f, -pitch * pitchUnitsPerDeg);
             for (int i = 0; i < headingStrips.Length && i < stripBase.Length; i++)
                 if (headingStrips[i] != null) headingStrips[i].anchoredPosition = stripBase[i] + new Vector2(-heading * headingUnitsPerDeg, 0f);
-            if (rollRing != null) rollRing.localRotation = Quaternion.Euler(0f, 0f, -roll);   // 왼쪽 롤 → 시계 방향 (Godot 롤 링)
+            if (rollRing != null) rollRing.localRotation = Quaternion.Euler(0f, 0f, -roll);   // left roll → clockwise (Godot roll ring)
             if (downMarker != null)
             {
                 downMarker.localRotation = Quaternion.Euler(0f, 0f, HmdGauges.DownAngle(tr, out float k));
@@ -345,7 +345,7 @@ namespace DeltaAux.Hud
             }
             Set(speedText, $"{ship.Speed:0}");
             Set(maxText, $"MAX {ship.EffectiveSpeedLimit:0}");
-            float? agl = GroundProbe.AltitudeAgl(ship.transform.position);   // 지형 위 고도 (지형 없으면 ----)
+            float? agl = GroundProbe.AltitudeAgl(ship.transform.position);   // altitude above terrain (---- without terrain)
             Set(altText, agl.HasValue ? $"{agl.Value:0}" : "----");
 
             if (weapons != null)
@@ -356,7 +356,7 @@ namespace DeltaAux.Hud
                 FillV(gunHeatFill, gun);
                 Color gc = w.GunOverheatLeft > 0f ? (Mathf.Sin(time * 12f) > 0f ? Threat : Dim) : w.GunHeat > 0.85f ? Orange : w.GunHeat > 0.6f ? Warning : White;
                 Tint(gunHeatGraphic, Active(gc, cur == 0));
-                float rifle = HmdGauges.RightBar(w, out bool rightLoading);   // 포를 고르면 포 장전
+                float rifle = HmdGauges.RightBar(w, out bool rightLoading);   // with the cannon selected, cannon loading
                 FillV(rifleAmmoFill, rifle);
                 Tint(rifleAmmoGraphic, Active(rightLoading ? Warning : rifle <= 0.25f ? Orange : White, cur == 1 || cur == (int)Weapon.Cannon));
 
@@ -388,13 +388,13 @@ namespace DeltaAux.Hud
             }
         }
 
-        /// <summary>선택 안 된 무장은 흐리게 (Godot _dim).</summary>
+        /// <summary>Unselected weapons are dimmed (Godot _dim).</summary>
         static Color Active(Color c, bool active) => active ? c : new Color(c.r, c.g, c.b, c.a * 0.4f);
 
-        // ═════════════ 좌측 ═════════════
+        // ═════════════ Left ═════════════
         void UpdateLeft()
         {
-            // 추력
+            // thrust
             bool fbwOn = fbw != null && fbw.IsActive;
             float thr = 0f;
             if (fbwOn)
@@ -410,7 +410,7 @@ namespace DeltaAux.Hud
             Set(boostText, ship.IsAiBoosting ? "<color=#ffaa33>AI EVADE BOOST</color>"
                 : ship.IsBoosting ? $"<color=#ffaa33>OVERDRIVE {ship.BoostTimeLeft:0.0}s</color>" : $"BOOST {ship.BoostTimeLeft:0.0}s   x{ship.Bio.ThrustMultiplier():0.0}");
 
-            // LAYA 오버라이드 (AI 개입 권한)
+            // LAYA override (AI intervention authority)
             bool aiOn = bridge != null && bridge.aiEnabled;
             float auth = bridge != null ? bridge.EffectiveAuthority : 0f;
             FillH(authorityFill, auth);
@@ -436,7 +436,7 @@ namespace DeltaAux.Hud
             Set(overrideBasisText, ov != "" ? $"<color=#ffbf33>OVERRIDE  {ov}</color>"
                 : bridge != null && !string.IsNullOrEmpty(bridge.TaskLabel) ? $"TASK  {bridge.TaskLabel}" : "<color=#8a929c>PILOT PRIORITY</color>");
 
-            // EEG 4채널
+            // EEG 4 channels
             bool on = bci != null && bci.IsActive;
             float ready = layers != null ? layers.EegReadiness() : bci != null ? bci.SoftReadiness : 0f;
             float[] vals = { bci != null ? bci.Panic : 0f, bci != null ? bci.Relax : 0f, bci != null ? bci.Load : 0f, ready };
@@ -453,7 +453,7 @@ namespace DeltaAux.Hud
             Set(bioStateText, ship.Bio.ToString().ToUpperInvariant(), bioCol);
         }
 
-        // ═════════════ FBW 모드 · 보조 레이어 ═════════════
+        // ═════════════ FBW mode · assist layer ═════════════
         static readonly Color LayerBase = new Color(0.55f, 0.95f, 1f, 0.6f);
 
         void UpdateFbw()
@@ -469,7 +469,7 @@ namespace DeltaAux.Hud
             if (modes.GroundSkimActive) mode += " SKIM";
             Set(fbwModeText, modes.IsBlending ? $"{mode} {modes.BlendProgress * 100f:0}%" : mode,
                 modes.IsBlending || modes.GroundSkimActive ? Warning : White);
-            // 레이어 램프: Barebone이면 전부 꺼짐 (AI OFF), 임시 승격 · PANIC 자동 회피 중이면 강조
+            // layer lamps: all off in Barebone (AI OFF), highlighted during temporary promotion · PANIC auto-evasion
             int eff = modes.AiSystemsEnabled ? (int)modes.EffectiveLayer : -1;
             for (int i = 0; i < fbwLayerLamps.Length; i++)
                 Tint(fbwLayerLamps[i], i != eff ? Dim : modes.IsLayerOverridden || modes.PanicEvasionActive ? LampOn : LayerBase);
@@ -490,7 +490,7 @@ namespace DeltaAux.Hud
             Set(fbwDetailText, detail);
         }
 
-        // ═════════════ 레이더 · RWR · 콘솔 글 ═════════════
+        // ═════════════ Radar · RWR · console text ═════════════
         void UpdateRight()
         {
             if (hud != null)
@@ -503,17 +503,17 @@ namespace DeltaAux.Hud
             bool blink = time % 0.4f < 0.26f;
             Transform tr = ship.transform;
 
-            // 전체 지형 지도 (북쪽 위): 자가 기체 · IRST 범위 · IRST 접촉
+            // full terrain map (north up): own ship · IRST range · IRST contacts
             int nb = 0;
             if (MapActive && radarArea != null)
             {
                 Vector2 size = radarArea.rect.size;
                 MapPoint(tr.position, out var me);
-                me = Vector2.Max(Vector2.Min(me, size * 0.5f), -size * 0.5f);   // 지도 밖이면 가장자리
+                me = Vector2.Max(Vector2.Min(me, size * 0.5f), -size * 0.5f);   // clamp to the edge if off the map
                 Vector3 f = tr.forward;
                 float heading = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
                 ownMarker.anchoredPosition = me;
-                ownMarker.localRotation = Quaternion.Euler(0f, 0f, -heading);   // 북쪽 위 → 시계 방향 헤딩
+                ownMarker.localRotation = Quaternion.Euler(0f, 0f, -heading);   // north up → heading clockwise
                 float ringD = 2f * range / mapLayout.Size.x * size.x;
                 sensorRing.anchoredPosition = me;
                 sensorRing.sizeDelta = new Vector2(ringD, ringD);
@@ -526,7 +526,7 @@ namespace DeltaAux.Hud
                         b.anchoredPosition = p;
                         var g = b.GetComponent<Graphic>();
                         if (g != null) g.color = t == lockT ? LockedC : Contact;
-                        b.localScale = Vector3.one * (t.Position.y >= tr.position.y ? 0.8f : 0.55f);   // 나보다 아래는 작게
+                        b.localScale = Vector3.one * (t.Position.y >= tr.position.y ? 0.8f : 0.55f);   // smaller if below me
                     }
                 DrawMapZones(size, blink);
                 ownMarker.SetAsLastSibling();
@@ -535,7 +535,7 @@ namespace DeltaAux.Hud
                     ? $"MAP  {mapLayout.Size.x / 1000f:0.#} × {mapLayout.Size.y / 1000f:0.#} KM   CONTACTS {nb}   THREAT ZONES {MapZoneCount}"
                     : $"MAP  {mapLayout.Size.x / 1000f:0.#} × {mapLayout.Size.y / 1000f:0.#} KM   CONTACTS {nb}");
             }
-            // 레이더 (평면, 위 = 기수): IRST 접촉 — 지형 지도가 없을 때
+            // radar (plan view, up = nose): IRST contacts — when there's no terrain map
             else if (radarArea != null && radarBlipTemplate != null && targeting != null)
             {
                 float R = Mathf.Min(radarArea.rect.width, radarArea.rect.height) * 0.5f;
@@ -548,7 +548,7 @@ namespace DeltaAux.Hud
                     b.anchoredPosition = new Vector2(l.x, l.z) * R;
                     var g = b.GetComponent<Graphic>();
                     if (g != null) g.color = t == lockT ? LockedC : Contact;
-                    b.localScale = Vector3.one * (l.y >= 0f ? 1f : 0.7f);   // 아래쪽 접촉은 작게
+                    b.localScale = Vector3.one * (l.y >= 0f ? 1f : 0.7f);   // contacts below are smaller
                 }
             }
             if (!MapActive)
@@ -557,7 +557,7 @@ namespace DeltaAux.Hud
                 Set(radarLabel, $"RADAR  {range / 1000f:0.0} KM   CONTACTS {nb}");
             }
 
-            // RWR: 나를 노리는 미사일 · 나를 탐지한 적 · IRST 접촉 (안쪽일수록 가까움)
+            // RWR: missiles aimed at me · enemies that detected me · IRST contacts (closer toward the center)
             int ns = 0, nMsl = 0;
             if (rwrArea != null && rwrSymbolTemplate != null)
             {
@@ -569,14 +569,14 @@ namespace DeltaAux.Hud
                     if (t.faction != Faction.Enemy || !t.IsAlive) continue;
                     bool mine = t.IsMissile && t.Missile.target != null && t.Missile.target.transform == tr;
                     if (t.IsMissile && !mine) continue;
-                    if (mine && !RwrSymbols.MissileShown(t.Missile, rwrThreats)) continue;   // MANPADS: IRST가 화염을 잡기 전엔 무경보
+                    if (mine && !RwrSymbols.MissileShown(t.Missile, rwrThreats)) continue;   // MANPADS: no warning until IRST picks up the plume
                     bool engaged = false, aaa = false, aaaLock = false;
                     if (!t.IsMissile)
                     {
-                        if (RwrSymbols.IsPassive(t)) continue;                              // MANPADS 사수: 패시브
+                        if (RwrSymbols.IsPassive(t)) continue;                              // MANPADS gunner: passive
                         if (RwrSymbols.TryAaa(t, tr.position, rwrSelf, out bool aaaShow, out aaaLock))
                         {
-                            if (!aaaShow) continue;                                         // 광학 모드 · 거리 밖: 침묵
+                            if (!aaaShow) continue;                                         // optical mode · out of range: silent
                             aaa = true;
                             engaged = aaaLock;
                         }
@@ -620,10 +620,10 @@ namespace DeltaAux.Hud
         ThreatManager rwrThreats;
         Targetable rwrSelf;
 
-        // ═════════════ 지도 위 위협 영역 ═════════════
+        // ═════════════ Threat zones on the map ═════════════
         /// <summary>
-        /// ThreatZones를 지도(북쪽 위)에 선으로만 (안은 비움 — 지도가 가려지지 않게): 반구 = 지면 원, SAM 미사일 = 탐색기 부채꼴
-        /// (수평 투영), 위협원 = 점. 지도 밖으로 나가는 선은 생략. 락온 중이면 깜빡임, 탐지가 끊겨 기억만 남은 영역은 흐리게.
+        /// Draws ThreatZones on the map (north up) as outlines only (unfilled — so the map isn't covered): dome = ground circle, SAM missile = seeker wedge
+        /// (horizontal projection), threat source = dot. Lines leaving the map are skipped. Blinks while locking; zones only remembered after detection drops are dimmed.
         /// </summary>
         void DrawMapZones(Vector2 size, bool blink)
         {
@@ -632,7 +632,7 @@ namespace DeltaAux.Hud
             zonePen.Begin();
             if (zones != null)
             {
-                float mpp = size.x / mapLayout.Size.x;   // 지도 단위 / m
+                float mpp = size.x / mapLayout.Size.x;   // map units / m
                 var rect = new Rect(-size * 0.5f, size);
                 var list = zones.Zones;
                 for (int i = 0; i < list.Count; i++)
@@ -647,14 +647,14 @@ namespace DeltaAux.Hud
                     {
                         Vector3 f = z.rotation * Vector3.forward;
                         float hz = new Vector2(f.x, f.z).magnitude;
-                        float az = Mathf.Atan2(f.z, f.x);   // 지도 각 (x = 동, y = 북)
-                        float half = Mathf.Min(z.halfAngleDeg * Mathf.Deg2Rad / Mathf.Max(hz, 0.25f), Mathf.PI * 0.95f);   // 내려다보면 넓게
+                        float az = Mathf.Atan2(f.z, f.x);   // map angle (x = east, y = north)
+                        float half = Mathf.Min(z.halfAngleDeg * Mathf.Deg2Rad / Mathf.Max(hz, 0.25f), Mathf.PI * 0.95f);   // wider when looking down
                         zonePoly.Add(c);
                         for (int k = 0; k <= 24; k++) zonePoly.Add(c + Dir2(Mathf.Lerp(az - half, az + half, k / 24f)) * r * Mathf.Max(hz, 0.25f));
                     }
                     else
                         for (int k = 0; k < 64; k++) zonePoly.Add(c + Dir2(k * Mathf.PI * 2f / 64f) * r);
-                    if (!ClipToRect(zonePoly, rect, zoneClip)) continue;   // 지도에 전혀 안 걸치면 생략
+                    if (!ClipToRect(zonePoly, rect, zoneClip)) continue;   // skipped if it doesn't touch the map at all
                     Color edge = new Color(col.r, col.g, col.b, (z.locking && !blink ? 0.3f : 0.95f) * fade);
                     for (int k = 0; k < zonePoly.Count; k++)
                     {
@@ -670,7 +670,7 @@ namespace DeltaAux.Hud
 
         static Vector2 Dir2(float a) => new Vector2(Mathf.Cos(a), Mathf.Sin(a));
 
-        /// <summary>볼록 다각형을 사각형으로 자름 (Sutherland–Hodgman). 남는 게 없으면 false.</summary>
+        /// <summary>Clips a convex polygon to a rectangle (Sutherland–Hodgman). false if nothing remains.</summary>
         bool ClipToRect(List<Vector2> poly, Rect r, List<Vector2> outPoly)
         {
             outPoly.Clear();
@@ -737,7 +737,7 @@ namespace DeltaAux.Hud
             return r;
         }
 
-        /// <summary>테스트: 지금 보이는 레이더 · RWR 표시 수.</summary>
+        /// <summary>Test: number of radar · RWR markers currently shown.</summary>
         public int ActiveRadarBlips { get { int n = 0; foreach (var b in blips) if (b.gameObject.activeSelf) n++; return n; } }
         public int ActiveRwrSymbols { get { int n = 0; foreach (var s in rwrSymbols) if (s.gameObject.activeSelf) n++; return n; } }
     }

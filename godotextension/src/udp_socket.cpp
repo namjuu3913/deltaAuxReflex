@@ -24,7 +24,7 @@ namespace bci_net
 int udp_open(uint16_t port)
 {
 #ifdef _WIN32
-    // WSAStartup 은 참조 카운트 방식이라 Godot 가 이미 호출했어도 안전하다.
+    // WSAStartup is reference counted, so it is safe even if Godot already called it.
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
         return -1;
@@ -35,7 +35,7 @@ int udp_open(uint16_t port)
     u_long nonblocking = 1;
     ioctlsocket(s, FIONBIO, &nonblocking);
 
-    // 250Hz × 64B 는 작지만, 프레임 드랍 시 패킷 유실을 막기 위해 수신 버퍼를 넉넉히
+    // 250 Hz × 64 B is small, but use a generous receive buffer to avoid packet loss on frame drops
     int rcvbuf = 256 * 1024;
     setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char *>(&rcvbuf), sizeof(rcvbuf));
 #else
@@ -62,7 +62,7 @@ int udp_open(uint16_t port)
         return -1;
     }
 
-    // Windows SOCKET 은 64bit 타입이지만 실제 핸들 값은 32bit 범위 안에 있다.
+    // A Windows SOCKET is a 64-bit type, but real handle values fit in 32 bits.
     return static_cast<int>(s);
 }
 
@@ -73,7 +73,7 @@ int udp_recv(int fd, void *buf, int len)
     if (n == SOCKET_ERROR)
     {
         const int err = WSAGetLastError();
-        // WSAEMSGSIZE: 64바이트보다 큰 패킷 (잘린 채로 버림)
+        // WSAEMSGSIZE: packet larger than 64 bytes (dropped truncated)
         return (err == WSAEWOULDBLOCK || err == WSAEMSGSIZE || err == WSAECONNRESET) ? 0 : -1;
     }
     return n;

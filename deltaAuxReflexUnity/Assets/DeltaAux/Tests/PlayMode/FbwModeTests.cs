@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 
 namespace DeltaAux.Tests
 {
-    /// <summary>기동 모드 × 보조 레이어 FBW (FbwModeController) 검증.</summary>
+    /// <summary>Flight mode × assist layer FBW (FbwModeController) verification.</summary>
     public sealed class FbwModeTests
     {
         GameObject go, wall;
@@ -65,22 +65,22 @@ namespace DeltaAux.Tests
         public IEnumerator Barebone_SameProfileEveryLayer_FallsDamped_NoGcasNoAi(
             [Values(AssistLayer.L1_Minimal, AssistLayer.L2_Coop, AssistLayer.L3_ActiveAI)] AssistLayer layer)
         {
-            // 레이어와 무관: 기계식 자세 안정화 + 감쇠만, 중력 상쇄 없음, GCAS · AI 없음
+            // layer-independent: mechanical attitude stabilization + damping only, no gravity compensation, no GCAS · AI
             yield return Set(FlightMode.Barebone, layer);
             ship.Body.linearVelocity = new Vector3(10f, 0f, 0f);
             yield return Seconds(1.5f);
             Vector3 v = ship.Body.linearVelocity;
-            Assert.Less(v.y, -1f, "중력 상쇄 꺼짐 — 떨어짐");
-            Assert.Greater(v.y, -7f, "감쇠로 낙하 속도 제한");
-            Assert.Less(Mathf.Abs(v.x), 3f, "옆 속도 감쇠");
+            Assert.Less(v.y, -1f, "gravity compensation off — falls");
+            Assert.Greater(v.y, -7f, "fall speed limited by damping");
+            Assert.Less(Mathf.Abs(v.x), 3f, "sideways velocity damped");
             Assert.AreEqual(0f, modes.Current.antiGravity, 1e-4f);
             Assert.AreEqual(0f, modes.Current.gcas, 1e-4f);
-            Assert.AreEqual(1f, modes.Current.attitudeHold, 1e-4f, "기계식 자세 안정화는 유지");
-            Assert.IsFalse(modes.AllowsAiOverride || modes.AllowsAiEvasion || modes.AllowsLlm || modes.AllowsNil, "Barebone은 AI 없음");
+            Assert.AreEqual(1f, modes.Current.attitudeHold, 1e-4f, "mechanical attitude stabilization stays");
+            Assert.IsFalse(modes.AllowsAiOverride || modes.AllowsAiEvasion || modes.AllowsLlm || modes.AllowsNil, "Barebone has no AI");
             Assert.IsFalse(modes.AiSystemsEnabled);
             Assert.IsNull(modes.ActiveAiLayer);
-            Assert.IsFalse(modes.SetPanicEvasion(5f), "Barebone은 PANIC 자동 회피도 거절");
-            Assert.AreEqual(layer, modes.BaseLayer, "조종사가 고른 레이어는 기억");
+            Assert.IsFalse(modes.SetPanicEvasion(5f), "Barebone also refuses PANIC auto-evasion");
+            Assert.AreEqual(layer, modes.BaseLayer, "the layer the pilot chose is remembered");
         }
 
         static float Bank(Transform t) => Mathf.Atan2(t.right.y, t.up.y) * Mathf.Rad2Deg;
@@ -99,9 +99,9 @@ namespace DeltaAux.Tests
             }
             cmd = default;
             yield return Seconds(0.5f);
-            Assert.Less(maxBank, 2f, "롤 입력에도 날개 수평 (롤 0°)");
+            Assert.Less(maxBank, 2f, "wings level even with roll input (roll 0°)");
             Assert.Greater(go.transform.up.y, 0.999f);
-            Assert.Greater(Vector3.Angle(f0, go.transform.forward), 30f, "롤 축 입력 → 월드 Y축 요 선회");
+            Assert.Greater(Vector3.Angle(f0, go.transform.forward), 30f, "roll axis input → yaw turn about world Y");
             Assert.AreEqual("LEVEL", ship.FbwStatus);
         }
 
@@ -120,22 +120,22 @@ namespace DeltaAux.Tests
             }
             cmd = default;
             yield return Seconds(0.5f);
-            Assert.AreEqual(-45f, modes.LevelPitch, 3f, "피치 목표 45° 아래");
-            Assert.AreEqual(-45f, HullPitch(go.transform), 3f, "기체가 실제로 45° 기수 내림");
-            Assert.Less(maxBank, 2f, "롤은 0° 고정");
+            Assert.AreEqual(-45f, modes.LevelPitch, 3f, "pitch target 45° down");
+            Assert.AreEqual(-45f, HullPitch(go.transform), 3f, "the ship actually noses down 45°");
+            Assert.Less(maxBank, 2f, "roll locked at 0°");
 
             float y0 = go.transform.position.y;
             yield return Fly(new PilotCommand { surge = 1f }, 2f);
             Vector3 v = ship.Body.linearVelocity;
-            Assert.Greater(v.magnitude, 20f, "고속 이동");
-            Assert.Less(Vector3.Angle(v, go.transform.forward), 8f, "기수 방향으로 3D 이동");
-            Assert.Less(go.transform.position.y, y0 - 10f, "기수가 아래라 내려감");
-            Assert.AreEqual(-45f, HullPitch(go.transform), 3f, "이동 중에도 피치 유지");
+            Assert.Greater(v.magnitude, 20f, "fast translation");
+            Assert.Less(Vector3.Angle(v, go.transform.forward), 8f, "3D translation along the nose");
+            Assert.Less(go.transform.position.y, y0 - 10f, "descends since the nose is down");
+            Assert.AreEqual(-45f, HullPitch(go.transform), 3f, "pitch held while moving");
             Assert.Less(Mathf.Abs(Bank(go.transform)), 2f);
         }
 
         /// <summary>
-        /// 마우스 가상 스틱과 같은 모양의 피치 입력: 매 틱 delta × 감도를 더하고 지수 복귀 (KeyboardMouseSource와 같은 식).
+        /// Pitch input shaped like the mouse virtual stick: adds delta × sensitivity every tick with exponential return (same formula as KeyboardMouseSource).
         /// </summary>
         IEnumerator MouseFlick(float deltaPerTick, int ticks, float sens = 0.015f, float recenter = 10f)
         {
@@ -156,17 +156,17 @@ namespace DeltaAux.Tests
             yield return Set(FlightMode.Normal, AssistLayer.L1_Minimal);
             Assert.IsFalse(modes.PitchLocked);
             float p0 = HullPitch(go.transform);
-            yield return MouseFlick(20f, 10);   // 마우스 위로
+            yield return MouseFlick(20f, 10);   // mouse up
             yield return Seconds(0.3f);
             float up = HullPitch(go.transform);
-            Assert.Greater(up, p0 + 5f, "마우스 위 → 기수 올림");
-            Assert.AreEqual(modes.LevelPitch, up, 2f, "기체 피치 = 목표 피치");
-            yield return MouseFlick(-20f, 20);  // 마우스 아래로 (두 배)
+            Assert.Greater(up, p0 + 5f, "mouse up → nose up");
+            Assert.AreEqual(modes.LevelPitch, up, 2f, "ship pitch = target pitch");
+            yield return MouseFlick(-20f, 20);  // mouse down (twice as much)
             yield return Seconds(0.3f);
-            Assert.Less(HullPitch(go.transform), up - 5f, "마우스 아래 → 기수 내림");
-            Assert.Less(Mathf.Abs(Bank(go.transform)), 2f, "롤 0°");
+            Assert.Less(HullPitch(go.transform), up - 5f, "mouse down → nose down");
+            Assert.Less(Mathf.Abs(Bank(go.transform)), 2f, "roll 0°");
             yield return Fly(new PilotCommand { pitch = 1f }, 1.5f);
-            Assert.IsTrue(modes.PitchAtLimit, "한계 표시");
+            Assert.IsTrue(modes.PitchAtLimit, "limit indicated");
         }
 
         [UnityTest]
@@ -175,9 +175,9 @@ namespace DeltaAux.Tests
             yield return Set(FlightMode.Normal, AssistLayer.L1_Minimal);
             yield return Fly(new PilotCommand { pitch = 1f }, 1.5f);
             yield return Seconds(0.5f);
-            Assert.AreEqual(modes.normalPitchLimit, modes.LevelPitch, 0.5f, "피치 ±65° 한계");
-            Assert.AreEqual(modes.normalPitchLimit, HullPitch(go.transform), 2f, "기체 피치 65°");
-            Assert.Less(Mathf.Abs(Bank(go.transform)), 2f, "롤 0°");
+            Assert.AreEqual(modes.normalPitchLimit, modes.LevelPitch, 0.5f, "pitch ±65° limit");
+            Assert.AreEqual(modes.normalPitchLimit, HullPitch(go.transform), 2f, "ship pitch 65°");
+            Assert.Less(Mathf.Abs(Bank(go.transform)), 2f, "roll 0°");
         }
 
         [UnityTest]
@@ -189,12 +189,12 @@ namespace DeltaAux.Tests
             go.transform.rotation = inverted;
             ship.Body.angularVelocity = Vector3.zero;
             yield return new WaitForFixedUpdate();
-            Assert.Less(go.transform.up.y, -0.99f, "배면");
+            Assert.Less(go.transform.up.y, -0.99f, "inverted");
 
             modes.SetFlightMode(FlightMode.Normal);
             float prev = Mathf.Abs(Bank(go.transform)), maxStep = 0f;
             yield return new WaitForFixedUpdate();
-            Assert.Greater(Mathf.Abs(Bank(go.transform)), 170f, "한 틱 만에 뒤집히지 않음");
+            Assert.Greater(Mathf.Abs(Bank(go.transform)), 170f, "doesn't flip in a single tick");
             for (float t = 0f; t < 1.5f; t += Time.fixedDeltaTime)
             {
                 yield return new WaitForFixedUpdate();
@@ -202,9 +202,9 @@ namespace DeltaAux.Tests
                 maxStep = Mathf.Max(maxStep, Mathf.Abs(b - prev));
                 prev = b;
             }
-            Assert.Less(maxStep, 15f, "부드럽게 (틱당 롤 변화 작음)");
-            Assert.Greater(go.transform.up.y, 0.99f, "수평 복귀");
-            Assert.AreEqual(30f, go.transform.eulerAngles.y, 5f, "헤딩은 그대로");
+            Assert.Less(maxStep, 15f, "smooth (small roll change per tick)");
+            Assert.Greater(go.transform.up.y, 0.99f, "returns to level");
+            Assert.AreEqual(30f, go.transform.eulerAngles.y, 5f, "heading unchanged");
         }
 
         [UnityTest]
@@ -213,7 +213,7 @@ namespace DeltaAux.Tests
             yield return Set(FlightMode.Normal, AssistLayer.L1_Minimal);
             float y0 = go.transform.position.y;
             yield return Seconds(1.5f);
-            Assert.Less(Mathf.Abs(go.transform.position.y - y0), 0.5f, "중력 상쇄로 호버링");
+            Assert.Less(Mathf.Abs(go.transform.position.y - y0), 0.5f, "hovers with gravity compensation");
         }
 
         [UnityTest]
@@ -223,26 +223,26 @@ namespace DeltaAux.Tests
             yield return Fly(new PilotCommand { sway = 1f }, 0.5f);
             Assert.Greater(ship.Body.linearVelocity.x, 5f);
             yield return Seconds(2f);
-            Assert.Less(Mathf.Abs(ship.Body.linearVelocity.x), 1f, "6DoF 감쇠 — 손 떼면 옆 미끄러짐 멈춤");
+            Assert.Less(Mathf.Abs(ship.Body.linearVelocity.x), 1f, "6DoF damping — sideways slide stops on release");
         }
 
         [UnityTest]
         public IEnumerator Extreme_RotationStopsAndHoldsAttitude_EvenInverted([Values(AssistLayer.L1_Minimal, AssistLayer.L2_Coop)] AssistLayer layer)
         {
             yield return Set(FlightMode.Extreme, layer);
-            // 롤로 배면까지 (자세 제한 없음 — Normal과 달리 뒤집힘)
+            // roll until inverted (no attitude limits — unlike Normal, it flips)
             cmd = new PilotCommand { roll = 1f };
             while (go.transform.up.y > -0.9f) yield return new WaitForFixedUpdate();
             cmd = new PilotCommand { yaw = 1f, pitch = 0.5f };
             yield return Seconds(0.3f);
-            cmd = default;   // 스틱 놓음
+            cmd = default;   // stick released
             yield return Seconds(1.5f);
-            Assert.Less(ship.Body.angularVelocity.magnitude, 0.05f, "관성으로 계속 돌지 않고 멈춤");
+            Assert.Less(ship.Body.angularVelocity.magnitude, 0.05f, "stops instead of spinning on with inertia");
             Assert.AreEqual("HOLD", ship.FbwStatus);
             Quaternion held = go.transform.rotation;
             yield return Seconds(1.5f);
-            Assert.Less(Quaternion.Angle(held, go.transform.rotation), 1f, "그 자세 그대로 유지");
-            Assert.Less(go.transform.up.y, 0f, "배면 자세도 유지 (수평으로 되돌리지 않음)");
+            Assert.Less(Quaternion.Angle(held, go.transform.rotation), 1f, "holds that exact attitude");
+            Assert.Less(go.transform.up.y, 0f, "holds an inverted attitude too (doesn't roll back to level)");
         }
 
         [UnityTest]
@@ -255,7 +255,7 @@ namespace DeltaAux.Tests
             yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
             float mid = modes.Current.antiGravity;
-            Assert.That(mid, Is.InRange(0.5f, 0.999f), "한 틱 만에 끊기지 않음");
+            Assert.That(mid, Is.InRange(0.5f, 0.999f), "doesn't cut over in a single tick");
             Assert.IsTrue(modes.IsBlending);
             yield return Seconds(modes.shared.blendTime + 0.1f);
             Assert.AreEqual(0f, modes.Current.antiGravity, 1e-4f);
@@ -273,7 +273,7 @@ namespace DeltaAux.Tests
             Assert.AreEqual(AssistLayer.L1_Minimal, modes.BaseLayer);
             yield return Seconds(0.8f);
             Assert.AreEqual(AssistLayer.L1_Minimal, modes.EffectiveLayer);
-            Assert.AreEqual(2, layerEvents, "승격 + 복귀");
+            Assert.AreEqual(2, layerEvents, "promotion + return");
         }
 
         [UnityTest]
@@ -282,36 +282,36 @@ namespace DeltaAux.Tests
             foreach (var mode in new[] { FlightMode.Cruise, FlightMode.Normal, FlightMode.Extreme })
             {
                 yield return Set(mode, AssistLayer.L1_Minimal);
-                Assert.IsFalse(modes.AllowsLlm || modes.AllowsNil || modes.AllowsAiEvasion || modes.AllowsAiOverride, $"{mode} L1 = AI 없음");
-                Assert.IsFalse(modes.InjectOverride(Vector3.right, Vector3.zero, 1f, 0.5f), $"{mode} L1 오버라이드 없음");
+                Assert.IsFalse(modes.AllowsLlm || modes.AllowsNil || modes.AllowsAiEvasion || modes.AllowsAiOverride, $"{mode} L1 = no AI");
+                Assert.IsFalse(modes.InjectOverride(Vector3.right, Vector3.zero, 1f, 0.5f), $"{mode} L1 no override");
 
                 yield return Set(mode, AssistLayer.L2_Coop);
                 Assert.IsTrue(modes.AllowsLlm, $"{mode} L2 = LLM");
-                Assert.IsFalse(modes.AllowsNil || modes.AllowsAiEvasion || modes.AllowsAiOverride, $"{mode} L2 = NIL · 회피 없음 (평시)");
+                Assert.IsFalse(modes.AllowsNil || modes.AllowsAiEvasion || modes.AllowsAiOverride, $"{mode} L2 = no NIL · evasion (normally)");
 
                 yield return Set(mode, AssistLayer.L3_ActiveAI);
                 Assert.IsTrue(modes.AllowsLlm && modes.AllowsNil && modes.AllowsAiEvasion && modes.AllowsAiOverride, $"{mode} L3 = LLM + NIL");
 
-                // L1 · L2 PANIC: OpenDecider 자동 회피만 (오버라이드 · 협조 보조 · LLM은 그대로)
+                // L1 · L2 PANIC: OpenDecider auto-evasion only (override · coop assist · LLM unchanged)
                 foreach (var l in new[] { AssistLayer.L1_Minimal, AssistLayer.L2_Coop })
                 {
                     yield return Set(mode, l);
                     Assert.IsTrue(modes.SetPanicEvasion(1f));
                     Assert.IsTrue(modes.PanicEvasionActive);
-                    Assert.IsTrue(modes.AllowsAiEvasion && modes.EvasionPermitted && modes.AllowsNil, $"{mode} {l} PANIC → 자동 회피");
-                    Assert.IsFalse(modes.AllowsAiOverride, $"{mode} {l} PANIC — 오버라이드는 아님");
-                    Assert.AreEqual(0f, modes.AiAssistWeight, 1e-4f, "협조 보조 없음");
-                    Assert.AreEqual(l == AssistLayer.L2_Coop, modes.AllowsLlm, "LLM은 레이어대로");
-                    Assert.AreEqual(l, modes.EffectiveLayer, "레이어는 그대로 (임시 L3 승격 아님)");
+                    Assert.IsTrue(modes.AllowsAiEvasion && modes.EvasionPermitted && modes.AllowsNil, $"{mode} {l} PANIC → auto-evasion");
+                    Assert.IsFalse(modes.AllowsAiOverride, $"{mode} {l} PANIC — not override");
+                    Assert.AreEqual(0f, modes.AiAssistWeight, 1e-4f, "no coop assist");
+                    Assert.AreEqual(l == AssistLayer.L2_Coop, modes.AllowsLlm, "LLM follows the layer");
+                    Assert.AreEqual(l, modes.EffectiveLayer, "layer unchanged (not a temporary L3 promotion)");
                     yield return Seconds(1.2f);
-                    Assert.IsFalse(modes.PanicEvasionActive, "유지 시간이 지나면 꺼짐");
+                    Assert.IsFalse(modes.PanicEvasionActive, "turns off after the hold time");
                     Assert.IsFalse(modes.AllowsAiEvasion);
                 }
             }
             yield return Set(FlightMode.Extreme, AssistLayer.L3_ActiveAI);
-            Assert.IsTrue(modes.InjectOverride(Vector3.right, Vector3.zero, 1f, 0.5f), "Extreme L3 = AI 적극 개입");
+            Assert.IsTrue(modes.InjectOverride(Vector3.right, Vector3.zero, 1f, 0.5f), "Extreme L3 = active AI intervention");
             yield return Seconds(0.3f);
-            Assert.Greater(ship.Body.linearVelocity.x, 1f, "AI 명령이 실제로 기체를 밀어야 함");
+            Assert.Greater(ship.Body.linearVelocity.x, 1f, "the AI command must actually push the ship");
         }
 
         [UnityTest]
@@ -322,23 +322,23 @@ namespace DeltaAux.Tests
             Assert.IsTrue(modes.SetPanicEvasion(10f));
             modes.SetTemporaryLayerOverride(AssistLayer.L3_ActiveAI, 10f);
             modes.SetFlightMode(FlightMode.Barebone);
-            Assert.IsFalse(modes.PanicEvasionActive, "Barebone 진입 = PANIC 회피 해제");
-            Assert.IsFalse(modes.IsLayerOverridden, "임시 승격도 해제");
-            Assert.AreEqual(BioState.Calm, ship.Bio, "PANIC 강제 해제");
-            Assert.AreEqual(BioState.Calm, ship.RawBio, "나간 뒤에도 옛 PANIC이 남지 않음");
-            // Barebone 중 BCI · 목업이 다시 PANIC을 넣어도 적용 안 됨
+            Assert.IsFalse(modes.PanicEvasionActive, "entering Barebone = PANIC evasion released");
+            Assert.IsFalse(modes.IsLayerOverridden, "temporary promotion released too");
+            Assert.AreEqual(BioState.Calm, ship.Bio, "PANIC forcibly cleared");
+            Assert.AreEqual(BioState.Calm, ship.RawBio, "no stale PANIC after leaving");
+            // during Barebone, PANIC fed again by BCI · mockup isn't applied
             ship.SetBioState(BioState.Panic);
             Assert.AreEqual(BioState.Calm, ship.Bio);
             Assert.IsTrue(ship.BciSuspended);
-            Assert.IsFalse(ship.RequestAiBoost(Vector3.left, 0.5f), "AI 회피 부스트 없음");
-            // 나가면 기억된 레이어 + 다시 BCI
+            Assert.IsFalse(ship.RequestAiBoost(Vector3.left, 0.5f), "no AI evade boost");
+            // on leaving: the remembered layer + BCI again
             yield return Set(FlightMode.Normal, AssistLayer.L2_Coop);
             Assert.AreEqual(AssistLayer.L2_Coop, modes.EffectiveLayer);
-            Assert.AreEqual(BioState.Panic, ship.Bio, "Barebone을 나가면 BCI 다시 반영");
+            Assert.AreEqual(BioState.Panic, ship.Bio, "BCI applies again after leaving Barebone");
         }
 
         // ─────────────────────────────────────────────
-        //  최고 속력 · PANIC 보너스
+        //  Max speed · PANIC bonus
         // ─────────────────────────────────────────────
 
         [UnityTest]
@@ -346,29 +346,29 @@ namespace DeltaAux.Tests
             [Values(FlightMode.Cruise, FlightMode.Normal, FlightMode.Extreme)] FlightMode mode)
         {
             yield return Set(mode, AssistLayer.L1_Minimal);
-            ship.AdjustSpeedLimit(100);   // 설정 = 최대 300
-            Assert.AreEqual(300f, ship.speedLimitMax, 1e-3f, "기본 최고 속력");
+            ship.AdjustSpeedLimit(100);   // setting = max 300
+            Assert.AreEqual(300f, ship.speedLimitMax, 1e-3f, "base max speed");
             Assert.AreEqual(60f, ship.panicSpeedBonus, 1e-3f);
             Assert.AreEqual(300f, ship.TopSpeed, 1e-3f);
             Assert.AreEqual(300f, ship.EffectiveSpeedLimit, 1e-3f);
 
             ship.SetBioState(BioState.Focus);
-            Assert.AreEqual(300f, ship.EffectiveSpeedLimit, 1e-3f, "FOCUS는 최고 속력을 바꾸지 않음");
+            Assert.AreEqual(300f, ship.EffectiveSpeedLimit, 1e-3f, "FOCUS doesn't change max speed");
             ship.SetBioState(BioState.Panic);
             Assert.AreEqual(360f, ship.TopSpeed, 1e-3f, "PANIC = 300 + 60");
             Assert.AreEqual(360f, ship.EffectiveSpeedLimit, 1e-3f);
-            ship.AdjustSpeedLimit(-20);   // 설정 100
-            Assert.AreEqual(160f, ship.EffectiveSpeedLimit, 1e-3f, "PANIC = 지금 설정 + 60");
+            ship.AdjustSpeedLimit(-20);   // setting 100
+            Assert.AreEqual(160f, ship.EffectiveSpeedLimit, 1e-3f, "PANIC = current setting + 60");
             ship.SetBioState(BioState.Calm);
             Assert.AreEqual(100f, ship.EffectiveSpeedLimit, 1e-3f);
 
-            // Barebone: PANIC 없이 상시 + 60
+            // Barebone: always + 60 without PANIC
             ship.AdjustSpeedLimit(100);
             modes.SetFlightMode(FlightMode.Barebone);
-            Assert.AreEqual(360f, ship.TopSpeed, 1e-3f, "Barebone 상시 360");
+            Assert.AreEqual(360f, ship.TopSpeed, 1e-3f, "Barebone always 360");
             Assert.AreEqual(360f, ship.EffectiveSpeedLimit, 1e-3f);
             ship.SetBioState(BioState.Panic);
-            Assert.AreEqual(360f, ship.TopSpeed, 1e-3f, "Barebone은 PANIC이 겹쳐도 + 60 한 번만");
+            Assert.AreEqual(360f, ship.TopSpeed, 1e-3f, "Barebone adds + 60 only once even with PANIC");
         }
 
         [UnityTest]
@@ -378,16 +378,16 @@ namespace DeltaAux.Tests
             ship.AdjustSpeedLimit(100);
             ship.SetBioState(BioState.Panic);
             yield return Fly(new PilotCommand { surge = 1f }, 12f);
-            Assert.That(ship.Speed, Is.InRange(330f, 360f * 1.03f), "PANIC 최고 속력 360 근처");
+            Assert.That(ship.Speed, Is.InRange(330f, 360f * 1.03f), "near the PANIC max speed of 360");
         }
 
         // ─────────────────────────────────────────────
-        //  Ground Skim (AGL 히스테리시스)
+        //  Ground Skim (AGL hysteresis)
         // ─────────────────────────────────────────────
 
         GameObject ground;
 
-        /// <summary>World 레이어 바닥 (윗면 y = 0). 기체는 먼저 y 60으로 (바닥 속에서 시작하지 않게).</summary>
+        /// <summary>World layer floor (top surface y = 0). The ship goes to y 60 first (so it doesn't start inside the floor).</summary>
         bool MakeGround()
         {
             int world = LayerMask.NameToLayer(CombatLayers.World);
@@ -415,37 +415,37 @@ namespace DeltaAux.Tests
         [UnityTest]
         public IEnumerator GroundSkim_Hysteresis_EnterBelow25_ExitAbove40([Values(FlightMode.Normal, FlightMode.Extreme, FlightMode.Barebone)] FlightMode mode)
         {
-            if (!MakeGround()) Assert.Ignore("World 레이어 없음");
+            if (!MakeGround()) Assert.Ignore("No World layer");
             yield return Set(mode, AssistLayer.L1_Minimal);
             int changes = 0;
             modes.OnGroundSkimChanged += _ => changes++;
             yield return Teleport(60f);
-            Assert.IsFalse(modes.GroundSkimActive, "AGL 60 → 해제");
-            Assert.AreEqual(60f, modes.GroundAltitude, 1f, "레이캐스트 AGL");
+            Assert.IsFalse(modes.GroundSkimActive, "AGL 60 → off");
+            Assert.AreEqual(60f, modes.GroundAltitude, 1f, "raycast AGL");
             yield return Teleport(30f);
-            Assert.IsFalse(modes.GroundSkimActive, "25 < AGL 30 < 40: 위에서 내려오면 아직 해제 (히스테리시스)");
+            Assert.IsFalse(modes.GroundSkimActive, "25 < AGL 30 < 40: still off when descending from above (hysteresis)");
             yield return Teleport(20f);
-            Assert.IsTrue(modes.GroundSkimActive, "AGL ≤ 25 → 진입");
+            Assert.IsTrue(modes.GroundSkimActive, "AGL ≤ 25 → enter");
             yield return Teleport(30f);
-            Assert.IsTrue(modes.GroundSkimActive, "아래에서 30까지 올라와도 유지 (40 넘어야 해제)");
+            Assert.IsTrue(modes.GroundSkimActive, "stays on climbing back to 30 from below (must exceed 40 to exit)");
             yield return Teleport(45f);
-            Assert.IsFalse(modes.GroundSkimActive, "AGL ≥ 40 → 해제");
-            Assert.AreEqual(2, changes, "진입 1번 + 해제 1번 (경계에서 깜빡임 없음)");
+            Assert.IsFalse(modes.GroundSkimActive, "AGL ≥ 40 → off");
+            Assert.AreEqual(2, changes, "1 entry + 1 exit (no flicker at the boundary)");
             Object.Destroy(ground);
         }
 
         /// <summary>
-        /// Ground Skim 중 앞쪽 오르막(30°, 법선 y 0.87 — '바닥'처럼 보이는 경사)으로 빠르게 다가가면 GCAS가 꺼지지 않음.
-        /// 예전엔 바로 아래 고도만 보고 GCAS를 지워 언덕에 그대로 박았음.
+        /// During Ground Skim, approaching an upslope ahead fast (30°, normal y 0.87 — a slope that looks like 'floor') doesn't turn GCAS off.
+        /// Previously it looked only at the altitude directly below, cleared GCAS and flew straight into the hill.
         /// </summary>
         [UnityTest]
         public IEnumerator GroundSkim_RisingSlopeAhead_GcasStaysOn()
         {
-            if (!MakeGround()) Assert.Ignore("World 레이어 없음");
+            if (!MakeGround()) Assert.Ignore("No World layer");
             var ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
             ramp.layer = ground.layer;
             ramp.transform.position = new Vector3(0f, 0f, 60f);
-            ramp.transform.rotation = Quaternion.Euler(-30f, 0f, 0f);   // +z 쪽으로 올라가는 경사
+            ramp.transform.rotation = Quaternion.Euler(-30f, 0f, 0f);   // slope rising toward +z
             ramp.transform.localScale = new Vector3(400f, 2f, 400f);
             Physics.SyncTransforms();
             yield return Set(FlightMode.Normal, AssistLayer.L1_Minimal);
@@ -461,18 +461,18 @@ namespace DeltaAux.Tests
             }
             Object.Destroy(ramp);
             Object.Destroy(ground);
-            Assert.IsTrue(sawGcas, "앞쪽 오르막은 스킴 중에도 GCAS가 막아야 함");
+            Assert.IsTrue(sawGcas, "GCAS must block an upslope ahead even while skimming");
         }
 
         [UnityTest]
         public IEnumerator GroundSkim_NotInCruise()
         {
-            if (!MakeGround()) Assert.Ignore("World 레이어 없음");
+            if (!MakeGround()) Assert.Ignore("No World layer");
             yield return Set(FlightMode.Cruise, AssistLayer.L1_Minimal);
             yield return Teleport(10f);
-            Assert.IsFalse(modes.GroundSkimActive, "Cruise는 Ground Skim 없음");
+            Assert.IsFalse(modes.GroundSkimActive, "Cruise has no Ground Skim");
             Assert.IsFalse(modes.SkimAllowedInMode);
-            // 지면 가까이서 Cruise → Normal: 바로 진입, 다시 Cruise면 해제
+            // Cruise → Normal near the ground: enters immediately, off again on Cruise
             modes.SetFlightMode(FlightMode.Normal);
             yield return new WaitForFixedUpdate();
             Assert.IsTrue(modes.GroundSkimActive);
@@ -485,20 +485,20 @@ namespace DeltaAux.Tests
         [UnityTest]
         public IEnumerator GroundSkim_HullLevel_PitchAndLookCannotChangeAltitude([Values(FlightMode.Normal, FlightMode.Extreme, FlightMode.Barebone)] FlightMode mode)
         {
-            if (!MakeGround()) Assert.Ignore("World 레이어 없음");
+            if (!MakeGround()) Assert.Ignore("No World layer");
             yield return Set(mode, AssistLayer.L1_Minimal);
             yield return Teleport(15f);
-            yield return Seconds(0.6f);   // Ground Skim 보간
+            yield return Seconds(0.6f);   // Ground Skim blending
             Assert.IsTrue(modes.GroundSkimActive);
             float y0 = go.transform.position.y;
-            // 피치 · 롤 끝까지 + 전진: 기체는 수평, 고도 그대로, 이동은 수평
+            // full pitch · roll + forward: ship level, altitude unchanged, horizontal translation
             yield return Fly(new PilotCommand { pitch = -1f, roll = 1f, surge = 1f }, 2f);
-            Assert.Greater(go.transform.up.y, 0.995f, "기체 수평 고정 (피치 · 롤 불가)");
-            Assert.AreEqual(0f, modes.LevelPitch, 1f, "피치 목표 0°");
-            Assert.IsTrue(modes.PitchLocked, "HUD: PITCH LOCK 표시");
-            Assert.Less(Mathf.Abs(go.transform.position.y - y0), 2f, "피치 · 시선으로 고도가 안 바뀜");
+            Assert.Greater(go.transform.up.y, 0.995f, "ship held level (no pitch · roll)");
+            Assert.AreEqual(0f, modes.LevelPitch, 1f, "pitch target 0°");
+            Assert.IsTrue(modes.PitchLocked, "HUD: PITCH LOCK shown");
+            Assert.Less(Mathf.Abs(go.transform.position.y - y0), 2f, "pitch · gaze don't change altitude");
             Vector3 v = ship.Body.linearVelocity;
-            Assert.Greater(new Vector2(v.x, v.z).magnitude, 15f, "수평으로 전진");
+            Assert.Greater(new Vector2(v.x, v.z).magnitude, 15f, "moves forward horizontally");
             Assert.IsTrue(modes.GroundSkimActive);
             Object.Destroy(ground);
         }
@@ -506,20 +506,20 @@ namespace DeltaAux.Tests
         [UnityTest]
         public IEnumerator GroundSkim_DescendKey_AscendKeyExits([Values(FlightMode.Normal, FlightMode.Extreme, FlightMode.Barebone)] FlightMode mode)
         {
-            if (!MakeGround()) Assert.Ignore("World 레이어 없음");
+            if (!MakeGround()) Assert.Ignore("No World layer");
             yield return Set(mode, AssistLayer.L1_Minimal);
             yield return Teleport(20f);
             yield return Seconds(0.6f);
             Assert.IsTrue(modes.GroundSkimActive);
             float y0 = go.transform.position.y;
             yield return Fly(new PilotCommand { heave = -1f }, 0.4f);
-            Assert.Less(go.transform.position.y, y0 - 1f, "하강 키로만 내려감");
-            // 상승 키로 정상 탈출 (40 m 넘으면 해제)
+            Assert.Less(go.transform.position.y, y0 - 1f, "descends only with the down key");
+            // normal exit with the up key (off above 40 m)
             cmd = new PilotCommand { heave = 1f };
             float t0 = Time.time;
             while (modes.GroundSkimActive && Time.time - t0 < 6f) yield return new WaitForFixedUpdate();
             cmd = default;
-            Assert.IsFalse(modes.GroundSkimActive, "상승 키로 탈출");
+            Assert.IsFalse(modes.GroundSkimActive, "exit with the up key");
             Assert.GreaterOrEqual(modes.GroundAltitude, modes.SkimExitAltitude - 0.5f);
             Object.Destroy(ground);
         }
@@ -527,28 +527,28 @@ namespace DeltaAux.Tests
         [UnityTest]
         public IEnumerator GroundSkim_ExtremeTilted_LevelsSmoothly_BareboneHovers()
         {
-            if (!MakeGround()) Assert.Ignore("World 레이어 없음");
+            if (!MakeGround()) Assert.Ignore("No World layer");
             yield return Set(FlightMode.Extreme, AssistLayer.L1_Minimal);
             yield return Teleport(60f);
             var tilted = Quaternion.Euler(-30f, 0f, 40f);
             ship.Body.rotation = tilted;
             go.transform.rotation = tilted;
-            go.GetComponent<FlyByWire>().ResetController();   // 기울어진 자세를 기억 → Ground Skim이 아니면 그대로 유지할 자세
+            go.GetComponent<FlyByWire>().ResetController();   // remembers the banked attitude → the attitude it would hold without Ground Skim
             yield return new WaitForFixedUpdate();
             Assert.IsFalse(modes.GroundSkimActive);
-            Assert.Less(go.transform.up.y, 0.9f, "AGL 60: 기울어진 자세 유지");
+            Assert.Less(go.transform.up.y, 0.9f, "AGL 60: banked attitude held");
             yield return Teleport(18f);
             Assert.IsTrue(modes.GroundSkimActive);
-            Assert.Less(go.transform.up.y, 0.9f, "한 틱 만에 수평으로 튀지 않음");
+            Assert.Less(go.transform.up.y, 0.9f, "doesn't snap level in a single tick");
             yield return Seconds(1.5f);
-            Assert.Greater(go.transform.up.y, 0.995f, "Ground Skim → 수평");
+            Assert.Greater(go.transform.up.y, 0.995f, "Ground Skim → level");
 
-            // Barebone: 중력 상쇄가 없지만 Ground Skim 지면 효과로 고도 유지
+            // Barebone: no gravity compensation, but altitude held by the Ground Skim ground effect
             modes.SetFlightMode(FlightMode.Barebone);
             yield return Seconds(0.6f);
             float y0 = go.transform.position.y;
             yield return Seconds(2f);
-            Assert.Less(Mathf.Abs(go.transform.position.y - y0), 1.5f, "Barebone Ground Skim — 지면 효과로 떠 있음");
+            Assert.Less(Mathf.Abs(go.transform.position.y - y0), 1.5f, "Barebone Ground Skim — floats on ground effect");
             Object.Destroy(ground);
         }
 
@@ -560,7 +560,7 @@ namespace DeltaAux.Tests
             yield return Fly(new PilotCommand { surge = 1f }, 1.5f);
             Vector3 v = ship.Body.linearVelocity;
             Assert.Greater(v.z, 5f);
-            Assert.Less(Mathf.Abs(v.x), v.z * 0.15f, "속도 벡터가 기수 방향으로 정렬");
+            Assert.Less(Mathf.Abs(v.x), v.z * 0.15f, "velocity vector aligned with the nose");
         }
 
         [UnityTest]
@@ -570,29 +570,29 @@ namespace DeltaAux.Tests
             modes.invertThrottleSlider = false;
             float vMax = ship.speedLimitMax;
 
-            // 왼쪽 스틱 X · Y · Z 전부 최대 + 슬라이더 20 % (raw -0.6 → InverseLerp 0.2)
+            // left stick X · Y · Z all max + slider 20 % (raw -0.6 → InverseLerp 0.2)
             var c = new PilotCommand { sway = 1f, heave = 1f, surge = -1f, hasThrottleSlider = true, throttleSliderRaw = -0.6f };
             yield return Fly(c, 3.5f);
             Vector3 v = ship.Body.linearVelocity;
             Assert.AreEqual(0.2f, modes.CruiseThrottle, 1e-3f);
-            Assert.Less(Mathf.Abs(v.x), 0.5f, "좌우 평행이동 차단");
-            Assert.Less(Mathf.Abs(v.y), 0.5f, "상하 평행이동 차단");
+            Assert.Less(Mathf.Abs(v.x), 0.5f, "sideways translation blocked");
+            Assert.Less(Mathf.Abs(v.y), 0.5f, "vertical translation blocked");
             float v20 = v.z;
-            Assert.That(v20, Is.InRange(0.2f * vMax * 0.9f, 0.2f * vMax * 1.05f), "스틱을 당겨도(surge -1) 쓰로틀 속도로 전진");
+            Assert.That(v20, Is.InRange(0.2f * vMax * 0.9f, 0.2f * vMax * 1.05f), "moves forward at throttle speed even with the stick pulled (surge -1)");
 
-            // 슬라이더 40 % → 속도 2배
+            // slider 40 % → twice the speed
             c.throttleSliderRaw = -0.2f;
             yield return Fly(c, 3.5f);
             Assert.AreEqual(0.4f, modes.CruiseThrottle, 1e-3f);
-            Assert.That(ship.Body.linearVelocity.z / v20, Is.InRange(1.85f, 2.15f), "전진 속도가 쓰로틀에 비례");
+            Assert.That(ship.Body.linearVelocity.z / v20, Is.InRange(1.85f, 2.15f), "forward speed proportional to throttle");
 
-            // 반전: raw -0.6 → 0.8
+            // inverted: raw -0.6 → 0.8
             modes.invertThrottleSlider = true;
             cmd = new PilotCommand { hasThrottleSlider = true, throttleSliderRaw = -0.6f };
             yield return new WaitForFixedUpdate();
             Assert.AreEqual(0.8f, modes.ThrottleInput, 1e-3f);
 
-            // 슬라이더 없음 → debugCruiseThrottle
+            // no slider → debugCruiseThrottle
             cmd = default;
             modes.debugCruiseThrottle = 0.35f;
             yield return new WaitForFixedUpdate();
@@ -607,21 +607,21 @@ namespace DeltaAux.Tests
             yield return Fly(new PilotCommand { surge = 1f }, 3f);
             float v0 = ship.Body.linearVelocity.z;
             Assert.Greater(v0, 20f);
-            // 스틱은 그대로 민 채 전환 (Cruise에선 무시됨), 슬라이더는 최대 (반전 끔 → 1) — 속도 비율과 크게 다름
+            // switch with the stick still pushed (ignored in Cruise), slider at max (invert off → 1) — very different from the speed ratio
             cmd = new PilotCommand { surge = 1f, hasThrottleSlider = true, throttleSliderRaw = 1f };
             modes.invertThrottleSlider = false;
             modes.SetFlightMode(FlightMode.Cruise);
             yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
             float expect = v0 / ship.speedLimitMax;
-            Assert.AreEqual(expect, modes.CruiseThrottle, 0.05f, "진입 순간엔 지금 속도 비율에서 시작");
+            Assert.AreEqual(expect, modes.CruiseThrottle, 0.05f, "starts from the current speed ratio at entry");
             float t1 = Time.time;
             yield return Seconds(0.1f);
-            // 슬라이더 최대로 합류하므로 가속은 하지만 Cruise 가감속 한계(cruiseMaxAccel) 안에서만
+            // it merges toward the slider max so it accelerates, but only within the Cruise accel limit (cruiseMaxAccel)
             float dtv = Time.time - t1 + 2f * Time.fixedDeltaTime;
-            Assert.Less(Mathf.Abs(ship.Body.linearVelocity.z - v0), modes.shared.cruiseMaxAccel * dtv * 1.15f, "진입 직후 급가속 없음");
+            Assert.Less(Mathf.Abs(ship.Body.linearVelocity.z - v0), modes.shared.cruiseMaxAccel * dtv * 1.15f, "no abrupt acceleration right after entry");
             yield return Seconds(modes.shared.blendTime);
-            Assert.AreEqual(1f, modes.CruiseThrottle, 1e-3f, "보간이 끝나면 슬라이더 값");
+            Assert.AreEqual(1f, modes.CruiseThrottle, 1e-3f, "slider value once blending ends");
         }
 
         [UnityTest]
@@ -640,39 +640,39 @@ namespace DeltaAux.Tests
                 maxG = Mathf.Max(maxG, modes.TurnG);
             }
             cmd = default;
-            Assert.LessOrEqual(maxG, 11f * 1.05f, "기동 한계 11g");
-            Assert.Greater(maxG, 9f, "끝까지 당기면 한계 가까이 선회");
-            Assert.Greater(ship.Body.linearVelocity.magnitude, 150f, "선회 중에도 속력 유지 (비행기처럼)");
+            Assert.LessOrEqual(maxG, 11f * 1.05f, "maneuver limit 11g");
+            Assert.Greater(maxG, 9f, "full pull turns near the limit");
+            Assert.Greater(ship.Body.linearVelocity.magnitude, 150f, "speed kept while turning (like an airplane)");
         }
 
         [UnityTest]
         public IEnumerator CruiseL3_BankedTurnIsNotLeveledWhenStickReleased()
         {
             yield return Set(FlightMode.Cruise, AssistLayer.L3_ActiveAI);
-            yield return Fly(new PilotCommand { roll = 1f }, 0.25f);   // 크게 기울임
+            yield return Fly(new PilotCommand { roll = 1f }, 0.25f);   // bank hard
             yield return Seconds(0.5f);
             float bank0 = Mathf.Atan2(go.transform.right.y, go.transform.up.y) * Mathf.Rad2Deg;
             Assert.Greater(Mathf.Abs(bank0), 20f);
             yield return Seconds(3f);
             float bank1 = Mathf.Atan2(go.transform.right.y, go.transform.up.y) * Mathf.Rad2Deg;
-            Assert.AreEqual(bank0, bank1, 3f, "손을 떼도 기울인 자세 유지 (자동 수평이 끼어들지 않음)");
+            Assert.AreEqual(bank0, bank1, 3f, "banked attitude held after release (auto level doesn't intervene)");
         }
 
         [UnityTest]
         public IEnumerator Gcas_StopsShipBeforeWall()
         {
             int world = LayerMask.NameToLayer(CombatLayers.World);
-            if (world < 0) Assert.Ignore("World 레이어 없음");
+            if (world < 0) Assert.Ignore("No World layer");
             wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wall.layer = world;
             wall.transform.position = new Vector3(0f, 0f, 70f);
-            wall.transform.localScale = new Vector3(40f, 40f, 20f);   // 앞면 z = 60
+            wall.transform.localScale = new Vector3(40f, 40f, 20f);   // front face z = 60
             yield return Set(FlightMode.Normal, AssistLayer.L1_Minimal);
             bool fired = false;
             modes.OnGCASActivated += _ => fired = true;
             yield return Fly(new PilotCommand { surge = 1f }, 5f);
             Assert.IsTrue(fired, "OnGCASActivated");
-            Assert.Less(go.transform.position.z, 50f, "벽 앞에서 멈춰야 함 (벽 앞면 z 60)");
+            Assert.Less(go.transform.position.z, 50f, "must stop before the wall (wall front face z 60)");
         }
     }
 }

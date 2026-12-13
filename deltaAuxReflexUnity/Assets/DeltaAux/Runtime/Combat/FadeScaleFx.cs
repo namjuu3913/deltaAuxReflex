@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace DeltaAux.Combat
 {
-    /// <summary>크기를 바꾸며 알파를 0으로 줄인 뒤 스스로 삭제.</summary>
+    /// <summary>Changes scale while fading alpha to 0, then destroys itself.</summary>
     public sealed class FadeScaleFx : MonoBehaviour
     {
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");

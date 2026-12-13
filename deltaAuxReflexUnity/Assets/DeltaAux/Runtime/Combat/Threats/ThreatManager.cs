@@ -6,52 +6,52 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 기체에 붙는 RWR / 위협 데이터 허브. 매 물리 스텝 나를 노리는 레이더 락온 · 미사일 · CIWS 사격을 모아
-    /// List&lt;ThreatInfo&gt;로 유지한다 — 다음 단계의 FBW 자동 회피 · AI 전술 판단(OpenDecider) · RWR/HUD가 이것만 읽으면 됨.
+    /// RWR / threat data hub attached to a ship. Every physics step it gathers the radar locks · missiles · CIWS fire aimed at me
+    /// and keeps them as List&lt;ThreatInfo&gt; — FBW auto-evasion · AI tactical decisions (OpenDecider) · RWR/HUD only need to read this.
     ///
-    ///   센서 모사 (simulateSensors, 기본 켬):
-    ///     RWR  — 레이더 송신만 감지: 나를 STT 락온한 레이더, Pitbull 이후 ARH 탐색기, 나를 지령 유도 중인 SAM 포대.
-    ///            데이터링크 중간 유도 중인 ARH는 미사일 자체는 안 보이고 발사 플랫폼의 락온만 보임 (현실과 같음).
-    ///     MAWS — 모터가 타는 미사일(배기 자외선) mawsRange 안, 활공 중이면 mawsCoastRange 안에서만.
-    ///            → IR 미사일은 레이더 경보가 없고, 모터가 꺼지면 늦게 보인다.
-    ///   권장 회피 (기하 규칙 — 결정은 FBW/AI 몫):
-    ///     TTI ≤ breakTti                → Break (시선 수직 최대 기동)
-    ///     레이더 유도(ARH · SAM · 락온)  → Beam (수평 시선 수직, 도플러 노치) + 지형 하강 권고 (AGL > descentAgl)
-    ///     활공 중 · 멀리 있는 미사일     → Drag (등지고 달려 에너지 소진)
-    ///     IR 원거리 연소 중              → Drag, 가까우면 Beam + 플레어
-    ///     대형 SAM                      → Descend (협곡 저공 — 포대 레이더 지형 마스킹 · 클러터)
-    ///     CIWS                          → Extend (사거리 밖으로)
-    ///     대공포(SPAAG)                  → Jink (사선 측면 요동 — 리드 예측 깨기). 레이더 모드 = RWR "AAA",
-    ///                                     광학 모드 = RWR 무경보, 근접 탄을 본 뒤(visualMemory 동안)만 AAA_Optical
-    ///     MANPADS                       → Break + 플레어. 발사 전 무경보, 모터 연소 중 IRST(RWR 통합)가 화염 감지
+    ///   Sensor simulation (simulateSensors, on by default):
+    ///     RWR  — detects radar emissions only: radars with an STT lock on me, ARH seekers after Pitbull, SAM sites command-guiding at me.
+    ///            For an ARH in datalink midcourse guidance the missile itself is invisible, only the launch platform's lock shows (as in reality).
+    ///     MAWS — only missiles with a burning motor (exhaust UV) within mawsRange, or within mawsCoastRange while coasting.
+    ///            → IR missiles give no radar warning and are seen late once the motor burns out.
+    ///   Recommended evasion (geometric rules — the decision belongs to FBW/AI):
+    ///     TTI ≤ breakTti                → Break (max maneuver perpendicular to the line of sight)
+    ///     radar guided (ARH · SAM · lock) → Beam (horizontal, perpendicular to LOS, Doppler notch) + terrain descent advice (AGL > descentAgl)
+    ///     coasting · distant missile     → Drag (run away to bleed its energy)
+    ///     IR at long range, burning      → Drag, Beam + flares when close
+    ///     large SAM                      → Descend (low in the canyon — terrain masking · clutter vs. the site radar)
+    ///     CIWS                           → Extend (out of range)
+    ///     AAA (SPAAG)                    → Jink (lateral jinking across the line of fire — breaks lead prediction). Radar mode = RWR "AAA",
+    ///                                      optical mode = no RWR warning, AAA_Optical only after seeing near-miss rounds (for visualMemory)
+    ///     MANPADS                        → Break + flares. No warning before launch, IRST (integrated in RWR) sees the plume while the motor burns
     /// </summary>
     [DefaultExecutionOrder(-45)]
     public sealed class ThreatManager : MonoBehaviour
     {
         [Header("Sensors")]
-        [Tooltip("끄면 센서 무시 (전지 시점) — 디버그 · AI 학습용")]
+        [Tooltip("Off = ignore sensors (omniscient) — for debugging · AI training")]
         public bool simulateSensors = true;
-        [Tooltip("RWR 감지 거리 (m)")]
+        [Tooltip("RWR detection range (m)")]
         public float rwrRange = 80000f;
-        [Tooltip("MAWS: 모터 연소 중 미사일 감지 거리 (m)")]
+        [Tooltip("MAWS: detection range for missiles with burning motors (m)")]
         public float mawsRange = 10000f;
-        [Tooltip("MAWS: 활공(모터 꺼짐) 미사일 감지 거리 (m)")]
+        [Tooltip("MAWS: detection range for coasting missiles (motor off) (m)")]
         public float mawsCoastRange = 2500f;
-        [Tooltip("IRST (RWR 통합): MANPADS 모터 화염 감지 거리 (m) — 발사 전 적외선 조준은 못 잡음")]
+        [Tooltip("IRST (integrated in RWR): MANPADS motor plume detection range (m) — cannot see infrared aiming before launch")]
         public float irstPlumeRange = 8000f;
-        [Tooltip("광학 대공포: 근접 탄(예광탄 · 충격파)을 본 뒤 사격을 인지하는 시간 (s)")]
+        [Tooltip("Optical AAA: how long fire stays recognized after seeing near-miss rounds (tracers · shockwaves) (s)")]
         public float visualMemory = 2f;
 
         [Header("Evasion rules")]
-        [Tooltip("충돌까지 이 시간(s) 이하면 Break")]
+        [Tooltip("Break if time to impact is at or below this (s)")]
         public float breakTti = 3f;
-        [Tooltip("활공 미사일이 이 시간(s)보다 멀면 Drag")]
+        [Tooltip("Drag if a coasting missile is farther than this (s)")]
         public float dragTti = 10f;
-        [Tooltip("이 AGL(m)보다 높으면 지형 하강 권고 (레이더 클러터 고도)")]
+        [Tooltip("Advise terrain descent above this AGL (m) (radar clutter altitude)")]
         public float descentAgl = 150f;
-        [Tooltip("이 AGL(m)보다 낮으면 하강 성분 넣지 않음 (지면 충돌 방지)")]
+        [Tooltip("No descent component below this AGL (m) (avoids hitting the ground)")]
         public float floorAgl = 40f;
-        [Tooltip("지형이 없을 때 지면 높이 (m)")]
+        [Tooltip("Ground height when there is no terrain (m)")]
         public float fallbackGroundY = 0f;
 
         readonly List<ThreatInfo> threats = new List<ThreatInfo>();
@@ -59,17 +59,17 @@ namespace DeltaAux.Combat
         readonly HashSet<(Transform, ThreatCategory)> seenNow = new HashSet<(Transform, ThreatCategory)>();
         readonly List<(Transform, ThreatCategory)> gone = new List<(Transform, ThreatCategory)>();
 
-        /// <summary>지금 위협 (Urgency 높은 순).</summary>
+        /// <summary>Current threats (highest Urgency first).</summary>
         public IReadOnlyList<ThreatInfo> Threats => threats;
         public int Count => threats.Count;
-        /// <summary>레이더가 나를 락온 중 (RWR "SPIKE").</summary>
+        /// <summary>A radar has a lock on me (RWR "SPIKE").</summary>
         public bool IsSpiked { get; private set; }
-        /// <summary>나를 노리는 미사일이 보임.</summary>
+        /// <summary>A missile aimed at me is visible.</summary>
         public bool MissileInbound { get; private set; }
 
         public event Action<ThreatInfo> ThreatAdded;
         public event Action<Transform, ThreatCategory> ThreatRemoved;
-        /// <summary>매 물리 스텝 갱신 직후.</summary>
+        /// <summary>Right after each physics step update.</summary>
         public event Action<ThreatManager> Updated;
 
         Targetable self;
@@ -89,7 +89,7 @@ namespace DeltaAux.Combat
         void OnDisable() => FloatingOrigin.Shifted -= OnOriginShift;
         void OnOriginShift(Vector3 delta) => lastPos += delta;
 
-        /// <summary>그 기체의 ThreatManager (없으면 null).</summary>
+        /// <summary>That ship's ThreatManager (null if none).</summary>
         public static ThreatManager Of(Component c) => c != null ? c.GetComponentInParent<ThreatManager>() : null;
 
         public bool TryGetMostUrgent(out ThreatInfo info)
@@ -99,14 +99,14 @@ namespace DeltaAux.Combat
             return false;
         }
 
-        /// <summary>이 미사일이 지금 센서(RWR · MAWS · IRST)에 잡혀 있음 — RWR 기호 표시 조건.</summary>
+        /// <summary>This missile is currently picked up by a sensor (RWR · MAWS · IRST) — condition for showing the RWR symbol.</summary>
         public bool Detects(MissileBase m)
         {
             foreach (var t in threats) if (t.Missile == m) return true;
             return false;
         }
 
-        /// <summary>충돌까지 가장 짧은 미사일.</summary>
+        /// <summary>The missile with the shortest time to impact.</summary>
         public bool TryGetSoonestMissile(out ThreatInfo info)
         {
             info = default;
@@ -134,7 +134,7 @@ namespace DeltaAux.Combat
             Refresh();
         }
 
-        /// <summary>위협 목록 다시 계산 (테스트에서 직접 불러도 됨).</summary>
+        /// <summary>Recomputes the threat list (tests may call this directly).</summary>
         public void Refresh()
         {
             threats.Clear();
@@ -144,7 +144,7 @@ namespace DeltaAux.Combat
             Vector3 me = transform.position;
             float agl = Agl(me);
 
-            // 미사일
+            // missiles
             var all = Targetable.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -171,18 +171,18 @@ namespace DeltaAux.Combat
                 MissileInbound = true;
             }
 
-            // 레이더 락온 (미사일 탐색기 제외 — 위에서 미사일로 분류)
+            // radar locks (excluding missile seekers — classified as missiles above)
             var radars = RadarSensor.Active;
             for (int i = 0; i < radars.Count; i++)
             {
                 var r = radars[i];
                 if (r == null || r.HostMissile != null || self == null || !r.IsLocking(self) || r.faction == self.faction) continue;
-                if (r.GetComponentInParent<SpaagSite>() != null) continue;   // 대공포 사격 통제 레이더 — 아래 AAA로
+                if (r.GetComponentInParent<SpaagSite>() != null) continue;   // AAA fire control radar — handled as AAA below
                 float dist = Vector3.Distance(me, r.Origin);
                 if (simulateSensors && dist > rwrRange) continue;
                 var info = Build(r.transform, ThreatCategory.RadarLock, r.Origin, r.OwnVelocity, agl);
                 info.Radar = r;
-                info.TimeToImpact = float.PositiveInfinity;   // 락온만으로는 충돌 없음
+                info.TimeToImpact = float.PositiveInfinity;   // a lock alone means no impact
                 info.DetectedBy = simulateSensors ? ThreatDetection.Rwr : ThreatDetection.Truth;
                 Advise(ref info, agl);
                 info.Urgency = 0.15f + 0.15f * Mathf.Clamp01(1f - dist / 40000f);
@@ -198,14 +198,14 @@ namespace DeltaAux.Combat
                 if (g == null || self == null || !g.IsEngaging(self)) continue;
                 var info = Build(g.transform, ThreatCategory.CIWS_Fire, g.transform.position, Vector3.zero, agl);
                 float bulletSpeed = g.gun != null ? g.gun.muzzleVelocity : 1000f;
-                info.TimeToImpact = info.Distance / Mathf.Max(bulletSpeed + info.ClosingSpeed, 1f);   // 지금 쏜 탄의 도달 시간
+                info.TimeToImpact = info.Distance / Mathf.Max(bulletSpeed + info.ClosingSpeed, 1f);   // time of flight of a round fired now
                 info.DetectedBy = simulateSensors ? ThreatDetection.Rwr : ThreatDetection.Truth;
                 Advise(ref info, agl);
                 info.Urgency = 0.5f + 0.3f * Mathf.Clamp01(1f - info.Distance / Mathf.Max(g.range, 1f));
                 Add(info);
             }
 
-            // 대공포 (SPAAG)
+            // AAA (SPAAG)
             var aaa = SpaagSite.Active;
             for (int i = 0; i < aaa.Count; i++)
             {
@@ -224,7 +224,7 @@ namespace DeltaAux.Combat
                 }
                 else if (firing)
                 {
-                    // 광학 사격: 레이더 송신 없음 → 근접 탄을 본 뒤에만 앎
+                    // optical fire: no radar emission → only known after seeing near-miss rounds
                     bool seen = g.LastNearMissTarget == self && Time.time - g.LastNearMissTime <= visualMemory;
                     if (simulateSensors && !seen) continue;
                     cat = ThreatCategory.AAA_Optical;
@@ -244,7 +244,7 @@ namespace DeltaAux.Combat
 
             threats.Sort((a, b) => b.Urgency.CompareTo(a.Urgency));
 
-            // 추가 · 제거 이벤트
+            // add · remove events
             gone.Clear();
             foreach (var k in firstSeen.Keys) if (!seenNow.Contains(k)) gone.Add(k);
             foreach (var k in gone)
@@ -263,11 +263,11 @@ namespace DeltaAux.Combat
             {
                 if (m.IsSeekerRadiating) d |= ThreatDetection.Rwr;
                 if (mc != null && mc.data != null && mc.data.seeker == SeekerType.CommandGuided && mc.datalink != null && mc.datalink.IsLocking(self))
-                    d |= ThreatDetection.Rwr;   // 지령 유도 포대의 추적 레이더
-                if (mc == null) d |= ThreatDetection.Rwr;   // 기존 단순 유도탄(HomingMissile)은 항상 보임 (예전 HUD와 같음)
+                    d |= ThreatDetection.Rwr;   // tracking radar of a command-guiding site
+                if (mc == null) d |= ThreatDetection.Rwr;   // the old simple homing missile (HomingMissile) is always visible (same as the old HUD)
             }
             if ((m.IsMotorBurning && dist <= mawsRange) || dist <= mawsCoastRange) d |= ThreatDetection.Maws;
-            if (m.Category == ThreatCategory.MANPADS_IR && m.IsMotorBurning && dist <= irstPlumeRange) d |= ThreatDetection.Irst;   // IRST: 발사 화염
+            if (m.Category == ThreatCategory.MANPADS_IR && m.IsMotorBurning && dist <= irstPlumeRange) d |= ThreatDetection.Irst;   // IRST: launch plume
             return d;
         }
 
@@ -301,15 +301,15 @@ namespace DeltaAux.Combat
             if (isNew) ThreatAdded?.Invoke(info);
         }
 
-        /// <summary>권장 회피 (월드에서 계산 → 로컬로).</summary>
+        /// <summary>Recommended evasion (computed in world → converted to local).</summary>
         void Advise(ref ThreatInfo t, float agl)
         {
             Vector3 los = t.WorldDirection;
             Vector3 v = OwnVelocity;
             Vector3 beam = Vector3.Cross(Vector3.up, los);
-            if (beam.sqrMagnitude < 1e-4f) beam = transform.right;   // 위협이 바로 위/아래
+            if (beam.sqrMagnitude < 1e-4f) beam = transform.right;   // threat directly above/below
             beam.Normalize();
-            if (Vector3.Dot(beam, v) < 0f) beam = -beam;             // 지금 가는 쪽으로 (에너지 유지)
+            if (Vector3.Dot(beam, v) < 0f) beam = -beam;             // toward where we're already going (keeps energy)
             Vector3 drag = new Vector3(-los.x, 0f, -los.z);
             drag = drag.sqrMagnitude > 1e-4f ? drag.normalized : -transform.forward;
             Vector3 brk = v - Vector3.Dot(v, los) * los;
@@ -328,11 +328,11 @@ namespace DeltaAux.Combat
                     break;
                 case ThreatCategory.AAA_Radar:
                 case ThreatCategory.AAA_Optical:
-                    man = EvasionManeuver.Jink;   // 사선 측면 (탄 비행 시간마다 좌우 — 채프 · 플레어 무용)
+                    man = EvasionManeuver.Jink;   // lateral across the line of fire (left/right every round flight time — chaff · flares useless)
                     dir = beam;
                     break;
                 case ThreatCategory.MANPADS_IR:
-                    man = EvasionManeuver.Break;  // 플레어 + 급선회 (짧은 사거리 · 높은 G → 드래그할 시간 없음)
+                    man = EvasionManeuver.Break;  // flares + hard turn (short range · high G → no time to drag)
                     dir = brk;
                     break;
                 case ThreatCategory.RadarLock:

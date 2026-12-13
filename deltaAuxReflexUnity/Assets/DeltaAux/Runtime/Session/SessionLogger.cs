@@ -16,27 +16,27 @@ using UnityEngine.InputSystem;
 namespace DeltaAux.Session
 {
     /// <summary>
-    /// 세션 기록기 (Godot session/session_logger.gd) — "BCI · 시선 · NIL이 한 비행 안에서 조화되는가"를 숫자로.
-    /// 비행 한 번마다 파일 3개, **열 · 이벤트 이름 · 요약 형식은 Godot판과 같다** (분석 스크립트 그대로 사용):
-    ///   session_&lt;시각&gt;_frames.csv   sampleHz(30) 상태 샘플
-    ///   session_&lt;시각&gt;_events.csv   사건 (락온 · 발사 · 명중 · 피격 · BIO · NIL · EEG · AI 레이어 · 소리 …)
-    ///   session_&lt;시각&gt;_summary.txt  요약 — 10초마다 덮어쓰고 종료 시 최종본
-    /// 좌표 규약 (Godot판과 다른 점):
-    ///   x,y,z           Unity 월드 (+Z = 시작 기수 방향). Godot은 -Z가 앞.
-    ///   pilot_r* cmd_r* w_* rc_*  FBW 코어 규약 = Godot과 같음 (pitch + 기수 올림, yaw · roll + = 왼쪽)
-    ///   pilot_t* cmd_t* (sway +오른쪽, heave +위, surge +전진) — 같음
-    ///   gaze_x,gaze_y   화면 정규화 (위가 0) — 같음
-    /// 저장: 에디터면 프로젝트 옆 session_logs/ (Godot판과 같은 폴더), 빌드면 persistentDataPath/session_logs.
-    /// F11: 지금까지의 요약을 전술 로그에 출력 (Godot F9 — Unity판은 F9가 HOTAS 식별).
+    /// Session recorder (Godot session/session_logger.gd) — puts numbers on "do BCI · gaze · NIL work together within one flight".
+    /// 3 files per flight; **columns · event names · summary format are the same as the Godot version** (analysis scripts work as-is):
+    ///   session_&lt;time&gt;_frames.csv   state samples at sampleHz (30)
+    ///   session_&lt;time&gt;_events.csv   events (lock · launch · hit · damage · BIO · NIL · EEG · AI layer · sound …)
+    ///   session_&lt;time&gt;_summary.txt  summary — overwritten every 10 s, final version on exit
+    /// Coordinate conventions (differences from the Godot version):
+    ///   x,y,z           Unity world (+Z = initial nose direction). In Godot, -Z is forward.
+    ///   pilot_r* cmd_r* w_* rc_*  FBW core convention = same as Godot (pitch + nose up, yaw · roll + = left)
+    ///   pilot_t* cmd_t* (sway +right, heave +up, surge +forward) — same
+    ///   gaze_x,gaze_y   normalized screen (top is 0) — same
+    /// Storage: in the editor, session_logs/ next to the project (same folder as the Godot version); in builds, persistentDataPath/session_logs.
+    /// F11: prints the summary so far to the tactical log (Godot F9 — in Unity, F9 is HOTAS identification).
     /// </summary>
     [DefaultExecutionOrder(-60)]
     public sealed class SessionLogger : MonoBehaviour
     {
         public bool record = true;
-        [Tooltip("비우면 기본 위치 (에디터: 프로젝트 옆 session_logs/). 테스트는 임시 폴더를 넣는다")]
+        [Tooltip("Empty = default location (editor: session_logs/ next to the project). Tests use a temp folder")]
         public string overrideDir = "";
         public float sampleHz = 30f;
-        [Tooltip("이 확신도 미만의 NIL 응답은 낮은 확신도로 집계")]
+        [Tooltip("NIL responses below this confidence are counted as low confidence")]
         public float nilLowConfidence = 0.4f;
 
         public string DirPath { get; private set; } = "";
@@ -58,7 +58,7 @@ namespace DeltaAux.Session
         float t0;
         float sampleLeft, flushLeft = 1f, summaryLeft = 10f;
 
-        // ── 집계 ──
+        // ── Aggregates ──
         bool lockHeldPrev;
         float lockModeStart = -1f;
         readonly Dictionary<string, List<float>> lockTimes = new Dictionary<string, List<float>> { ["gaze"] = new List<float>(), ["rightclick"] = new List<float>() };
@@ -110,7 +110,7 @@ namespace DeltaAux.Session
             if (!record) { enabled = false; return; }
             Open();
             Hook();
-            Debug.Log($"[SessionLogger] 기록 시작 → {Path.Combine(DirPath, $"session_{Stamp}_*.csv")}");
+            Debug.Log($"[SessionLogger] Recording → {Path.Combine(DirPath, $"session_{Stamp}_*.csv")}");
             CombatLog.Post($"<color=#8a929c>SESSION LOG {Stamp}</color>");
         }
 
@@ -131,7 +131,7 @@ namespace DeltaAux.Session
                 "eeg_online,eeg_panic,eeg_relax,eeg_load,eeg_label,eeg_calibrated,eeg_gated,eeg_override");
             events.WriteLine("t,type,a,b,c");
             t0 = Time.realtimeSinceStartup;
-            // t=0의 유닉스 시각 → 외부 기록(OpenBCI · passive_bci csv)과 시간 맞춤
+            // Unix time at t=0 → aligns with external recordings (OpenBCI · passive_bci csv)
             Event("clock", (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0).ToString("F6", Inv), "unix_time_at_t0");
         }
 
@@ -156,7 +156,7 @@ namespace DeltaAux.Session
         static string BioName(BioState b) => b.ToString().ToUpperInvariant();
 
         // ─────────────────────────────────────────────
-        //  연결
+        //  Hookup
         // ─────────────────────────────────────────────
         void Hook()
         {
@@ -167,7 +167,7 @@ namespace DeltaAux.Session
             }
             if (weapons != null)
             {
-                // 발칸은 스텝당 여러 발 → 발수는 다 세고, 이벤트는 스텝당 한 줄 (발수 같이)
+                // the Vulcan fires several rounds per step → count every round, but one event line per step (with the round count)
                 weapons.RoundsFired += (w, n) => { shots[(int)w] += n; Event("shot", WeaponNames[(int)w], n.ToString(Inv)); };
                 weapons.MeleeSwung += lunge => { meleeSwings++; Event("melee", lunge ? "lunge" : "swing"); };
                 weapons.MeleeHit += t => { meleeHits++; Event("hit", Name(t), "sword"); };
@@ -224,7 +224,7 @@ namespace DeltaAux.Session
             var fbwModes = GetComponent<DeltaAux.Flight.FbwModeController>();
             if (fbwModes != null)
             {
-                fbwModes.OnGroundSkimChanged += on => Event("skim", on ? "on" : "off", F1(fbwModes.GroundAltitude));   // 지면 위 고도 (m)
+                fbwModes.OnGroundSkimChanged += on => Event("skim", on ? "on" : "off", F1(fbwModes.GroundAltitude));   // altitude above ground (m)
                 fbwModes.OnGCASActivated += d => Event("gcas", F1(d));
             }
             if (bridge != null)
@@ -259,11 +259,11 @@ namespace DeltaAux.Session
                     {
                         if (e == null) continue;
                         spawned++;
-                        var p = FloatingOrigin.ToTrue(e.transform.position);   // 월드를 옮겨도 기록은 같은 좌표계
+                        var p = FloatingOrigin.ToTrue(e.transform.position);   // logs stay in one coordinate frame even when the world shifts
                         Event("spawn", Name(e.GetComponent<Targetable>()), $"{p.x:0} {p.y:0} {p.z:0}".Replace(',', '.'));
                     }
                 };
-            // 씬에 직접 배치한 적 (스포너가 만든 것 제외)
+            // enemies placed directly in the scene (excluding those made by the spawner)
             foreach (var e in FindObjectsByType<EnemyBot>(FindObjectsSortMode.None))
             {
                 if (e.GetComponentInParent<EnemySpawner>() != null) continue;
@@ -273,7 +273,7 @@ namespace DeltaAux.Session
             }
         }
 
-        /// <summary>새로 생긴 적 · 미사일에 연결 (Godot node_added 자리).</summary>
+        /// <summary>Hooks up newly created enemies · missiles (the Godot node_added slot).</summary>
         void HookNewTargets()
         {
             foreach (var t in Targetable.All)
@@ -301,7 +301,7 @@ namespace DeltaAux.Session
         }
 
         // ─────────────────────────────────────────────
-        //  주기 샘플 + 집계 (물리 스텝)
+        //  Periodic samples + aggregation (physics step)
         // ─────────────────────────────────────────────
         void FixedUpdate()
         {
@@ -312,7 +312,7 @@ namespace DeltaAux.Session
             HookNewTargets();
             bool held = targeting != null && targeting.LockHeld;
             bool heldNow = held || (ship.Command.lockOn) || (targeting != null && targeting.IsGazeAiming);
-            if (heldNow && !lockHeldPrev) lockModeStart = t;   // 락온 처리(ShipTargeting)보다 먼저 돎 (-60)
+            if (heldNow && !lockHeldPrev) lockModeStart = t;   // runs before lock handling (ShipTargeting) (-60)
             lockHeldPrev = heldNow;
 
             string bio = BioName(ship.Bio);
@@ -352,7 +352,7 @@ namespace DeltaAux.Session
             if (summaryLeft <= 0f)
             {
                 summaryLeft = 10f;
-                WriteSummary();   // 강제 종료돼도 최근 요약이 남도록
+                WriteSummary();   // so a recent summary remains even if killed
             }
         }
 
@@ -368,18 +368,18 @@ namespace DeltaAux.Session
 
         void WriteFrame(float t, string bio, bool gHeld, bool gSig, int incoming)
         {
-            var p = FloatingOrigin.ToTrue(transform.position);   // 기록 = 실제 좌표 (Floating Origin 이동과 무관)
+            var p = FloatingOrigin.ToTrue(transform.position);   // logged = true coordinates (independent of Floating Origin shifts)
             var lockT = targeting != null && Targetable.Valid(targeting.LockTarget) ? targeting.LockTarget : null;
             float gx = -1f, gy = -1f;
             if (gaze != null && gaze.IsActive)
             {
                 gx = gaze.GazeViewport.x;
-                gy = 1f - gaze.GazeViewport.y;   // Godot 규약: 위가 0
+                gy = 1f - gaze.GazeViewport.y;   // Godot convention: top is 0
             }
             int enemies = Targetable.All.Count(x => x.IsEnemyShip && x.IsAlive);
             var sb = new StringBuilder(512);
             sb.Append(F3(t)).Append(',').Append(F2(p.x)).Append(',').Append(F2(p.y)).Append(',').Append(F2(p.z)).Append(',')
-              .Append(F2(ship.Speed)).Append(",,")   // alt: 지형 없음
+              .Append(F2(ship.Speed)).Append(",,")   // alt: no terrain
               .Append(F1(hull != null ? hull.Hull : 100f)).Append(',').Append(bio).Append(',')
               .Append(F3(ship.bioVad.x)).Append(',').Append(F3(ship.bioVad.y)).Append(',').Append(F3(ship.bioVad.z)).Append(',')
               .Append(ship.IsBoosting ? 1 : 0).Append(',').Append(weapons != null ? (int)weapons.Current : 0).Append(',')
@@ -393,7 +393,7 @@ namespace DeltaAux.Session
             frames.WriteLine(sb.ToString());
         }
 
-        /// <summary>의미 기준 회전 → Godot/코어 규약 (yaw · roll + = 왼쪽).</summary>
+        /// <summary>Semantic rotation → Godot/core convention (yaw · roll + = left).</summary>
         static Vector3 ToCoreRot(Vector3 r) => new Vector3(r.x, -r.y, -r.z);
 
         string FbwColumns()
@@ -463,7 +463,7 @@ namespace DeltaAux.Session
         }
 
         // ─────────────────────────────────────────────
-        //  사건
+        //  Events
         // ─────────────────────────────────────────────
         void OnLocked(Targetable target)
         {
@@ -471,7 +471,7 @@ namespace DeltaAux.Session
             string src = targeting.LastLockSource;
             float dt = lockModeStart >= 0f ? t - lockModeStart : -1f;
             if (dt >= 0f && lockTimes.TryGetValue(src, out var list)) list.Add(dt);
-            lockModeStart = t;   // 다음 락온(대상 전환)은 이 시점부터
+            lockModeStart = t;   // the next lock (target switch) counts from here
             Event("lock", Name(target), src, F3(dt));
         }
 
@@ -486,14 +486,14 @@ namespace DeltaAux.Session
 
         void OnImpact(float dv, bool damaging)
         {
-            if (dv < 3f) return;   // 아주 가벼운 접촉은 무시
+            if (dv < 3f) return;   // ignore very light contact
             impacts++;
             impactSpeeds.Add(dv);
             if (damaging) impactsDamaging++;
             bool avoiding = bridge != null && bridge.AvoidDanger > 0f;
             if (avoiding) impactsWhileAvoid++;
             Event("impact", F1(dv), damaging ? "damage" : "touch", avoiding ? "avoid_active" : "");
-            if (hull != null) Event("impact_with", hull.LastImpactWith);   // 무엇에 부딪혔는지 (열 형식은 그대로 두고 따로)
+            if (hull != null) Event("impact_with", hull.LastImpactWith);   // what was hit (separate, keeping the column format)
         }
 
         void OnBio(BioState now, BioState old)
@@ -504,7 +504,7 @@ namespace DeltaAux.Session
 
         void OnNil(NilCommand cmd)
         {
-            if (cmd.set != "pilot") return;   // 전술 자동 질의는 OnTactical에서
+            if (cmd.set != "pilot") return;   // automatic tactical queries are handled in OnTactical
             nilRtts.Add(cmd.rttMs);
             string man = cmd.Choice("maneuver", "?");
             nilManeuvers.TryGetValue(man, out int n);
@@ -523,7 +523,7 @@ namespace DeltaAux.Session
 
         void Outcome(MissileBase m, string outcome)
         {
-            if (!missiles.TryGetValue(m, out var rec) || rec.outcome != "") return;   // 첫 결과만
+            if (!missiles.TryGetValue(m, out var rec) || rec.outcome != "") return;   // first outcome only
             rec.outcome = outcome;
             outcomes.TryGetValue(outcome, out int n);
             outcomes[outcome] = n + 1;
@@ -543,13 +543,13 @@ namespace DeltaAux.Session
             if (info.evade)
             {
                 tacEvades++;
-                if (info.missile != null && missiles.TryGetValue(info.missile, out var rec) && rec.outcome == "") rec.ai = true;   // 이 미사일에 AI 자동 회피 결정
+                if (info.missile != null && missiles.TryGetValue(info.missile, out var rec) && rec.outcome == "") rec.ai = true;   // AI auto-evade decided for this missile
             }
             Event("ai_tactical", info.evade ? "evade" : "hold", $"p={F2(info.evadeProb)} ttc={F1(info.ttc)}", info.text);
         }
 
         // ─────────────────────────────────────────────
-        //  요약 (Godot과 같은 형식)
+        //  Summary (same format as Godot)
         // ─────────────────────────────────────────────
         static string Stat(List<float> arr, string unit = "", float scale = 1f)
         {
@@ -591,7 +591,7 @@ namespace DeltaAux.Session
         {
             var s = Summary();
             try { File.WriteAllText(Path.Combine(DirPath, $"session_{Stamp}_summary.txt"), s + "\n", new UTF8Encoding(false)); }
-            catch (IOException) { /* 다음 주기에 다시 */ }
+            catch (IOException) { /* retry next cycle */ }
             return s;
         }
 

@@ -6,29 +6,29 @@ using UnityEngine.UI;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 시선 조준선(Y자, Godot gaze_reticle.gd 모양)을 구형 모니터 면 위에 직접 띄운다.
-    /// AR 큐브 면에 그리면 면 경계(±45°)에서 잘리거나 늘어나 각져 보이므로, 시선 방향의 모니터 구면에
-    /// 작은 캔버스(MonitorUiCanvas + 곡면 UI 셰이더)를 붙여 매 프레임 그 방향으로 옮긴다.
-    ///   · 조준 서클 = GazeTracker.AimDirection (락온 대상이 있으면 그 적에 붙음, 빨간 막대 · "HMD LOCK")
-    ///   · 붙어 있는 동안 실제 시선 위치 = 작은 점
-    ///   · 소형 HMD 계기 (HmdGauges): 좌우 수평 잔량 바(왼쪽 발칸 · 오른쪽 레일건, 쓸수록 안쪽으로 · 색 변화) + 지면 표시(중력 방향으로 돎)
-    /// CockpitDisplay가 콕핏 모드에서 자동으로 붙인다. 이게 있으면 TacticalHud는 AR 면에 Y자를 그리지 않음.
+    /// Shows the gaze reticle (Y shape, like Godot gaze_reticle.gd) directly on the spherical monitor surface.
+    /// Drawn on an AR cube face it gets clipped or stretched at face edges (±45°) and looks angular, so a small canvas
+    /// (MonitorUiCanvas + curved UI shader) on the monitor sphere in the gaze direction is moved to that direction every frame.
+    ///   · aim circle = GazeTracker.AimDirection (snaps to the lock target if there is one, red bars · "HMD LOCK")
+    ///   · actual gaze position while snapped = small dot
+    ///   · small HMD gauges (HmdGauges): left/right horizontal remaining bars (left Vulcan · right railgun, shrink inward as used · color change) + ground indicator (rotates with gravity)
+    /// CockpitDisplay attaches it automatically in cockpit mode. When present, TacticalHud does not draw the Y on the AR faces.
     /// </summary>
     [DefaultExecutionOrder(120)]
     public sealed class GazeReticleView : MonoBehaviour
     {
-        [Tooltip("Y자 반경 (°) — Godot 46 px @ 1080 px / 80°")]
+        [Tooltip("Y radius (°) — Godot 46 px @ 1080 px / 80°")]
         public float radiusDeg = 3.4f;
-        public float radius = CockpitPanelsFactory.UiRadius - 0.02f;   // UI 캔버스보다 살짝 앞
-        [Tooltip("원근감: 락온 대상에 붙으면 그 거리(m)까지 깊이를 맞춤 (보이는 크기는 그대로). 0이면 늘 모니터 면")]
+        public float radius = CockpitPanelsFactory.UiRadius - 0.02f;   // slightly in front of the UI canvases
+        [Tooltip("Perspective: when snapped to the lock target, match depth to its distance (m) (apparent size unchanged). 0 = always on the monitor surface")]
         public float maxDepth = 200f;
-        [Tooltip("조준선 옆 소형 계기 (잔량 바 · 지면 표시)")]
+        [Tooltip("Small gauges beside the reticle (remaining bars · ground indicator)")]
         public bool showGauges = true;
 
         static readonly Color Bar = new Color(0.94f, 0.97f, 1f, 0.7f), Tick = new Color(0.94f, 0.97f, 1f, 0.55f),
             BarLocked = new Color(1f, 0.18f, 0.18f, 0.55f), TickLocked = new Color(0.3f, 0.6f, 1f, 0.6f),
             BarInner = new Color(1f, 1f, 1f, 0.35f);
-        const float R = 100f;   // 캔버스 단위 반경
+        const float R = 100f;   // radius in canvas units
 
         GazeTracker gaze;
         CockpitDisplay display;
@@ -42,15 +42,15 @@ namespace DeltaAux.Hud
         Image gunImg, rifleImg;
         CanvasGroup downGroup;
 
-        /// <summary>지금 조준선이 보이는가.</summary>
+        /// <summary>Whether the reticle is currently visible.</summary>
         public bool Visible => reticle != null && reticle.gameObject.activeSelf;
         public MonitorUiCanvas Reticle => reticle;
-        /// <summary>왼쪽(발칸) · 오른쪽(레일건) 잔량 바 채움 — 왼쪽은 anchorMin.x = 1 - 잔량 (오른쪽 = 안쪽 끝 고정).</summary>
+        /// <summary>Left (Vulcan) · right (railgun) remaining bar fill — left uses anchorMin.x = 1 - remaining (anchored at the inner (right) end).</summary>
         public RectTransform GunFill => gunFill;
         public RectTransform RifleFill => rifleFill;
         public Graphic GunGraphic => gunImg;
         public Graphic RifleGraphic => rifleImg;
-        /// <summary>지면 표시 (localRotation · Vector3.down = 땅 방향) · 세기.</summary>
+        /// <summary>Ground indicator (localRotation · Vector3.down = ground direction) · intensity.</summary>
         public RectTransform DownMarker => downMarker;
         public CanvasGroup DownGroup => downGroup;
 
@@ -112,7 +112,7 @@ namespace DeltaAux.Hud
             dot.gameObject.SetActive(false);
         }
 
-        /// <summary>소형 HMD 계기 (HmdGauges 치수, R 배수).</summary>
+        /// <summary>Small HMD gauges (HmdGauges sizes, multiples of R).</summary>
         void BuildGauges(RectTransform rt)
         {
             gauges = Node(rt, "Gauges", Vector2.zero, Vector2.zero);
@@ -138,7 +138,7 @@ namespace DeltaAux.Hud
             downMarker = Node(gauges, "DownMarker", Vector2.zero, new Vector2(R * 3f, R * 3f));
             downGroup = downMarker.gameObject.AddComponent<CanvasGroup>();
             downGroup.interactable = downGroup.blocksRaycasts = false;
-            float ringR = R * HmdGauges.DownRadius / 1.04f, dr = ringR * 1.04f, span = HmdGauges.GroundSpan;   // 중앙 HUD 지면 표시와 같은 모양
+            float ringR = R * HmdGauges.DownRadius / 1.04f, dr = ringR * 1.04f, span = HmdGauges.GroundSpan;   // same shape as the central HUD ground indicator
             for (int i = 0; i < 10; i++)
             {
                 float a0 = (-90f - span + 2f * span * i / 10f) * Mathf.Deg2Rad, a1 = (-90f - span + 2f * span * (i + 1) / 10f) * Mathf.Deg2Rad;
@@ -186,10 +186,10 @@ namespace DeltaAux.Hud
                 float gun = Mathf.Clamp01(HmdGauges.Gun(weapons, Time.time, out Color gc));
                 float rifle = Mathf.Clamp01(HmdGauges.Rifle(weapons, out Color rc));
                 var a = gunFill.anchorMin;
-                a.x = 1f - gun;                   // 왼쪽 바: 안쪽(오른쪽) 끝 고정
+                a.x = 1f - gun;                   // left bar: anchored at the inner (right) end
                 gunFill.anchorMin = a;
                 var b = rifleFill.anchorMax;
-                b.x = rifle;                      // 오른쪽 바: 안쪽(왼쪽) 끝 고정
+                b.x = rifle;                      // right bar: anchored at the inner (left) end
                 rifleFill.anchorMax = b;
                 gunImg.color = cur == 0 ? gc : new Color(gc.r, gc.g, gc.b, gc.a * 0.4f);
                 rifleImg.color = cur == 1 || cur == (int)Weapon.Cannon ? rc : new Color(rc.r, rc.g, rc.b, rc.a * 0.4f);
@@ -218,7 +218,7 @@ namespace DeltaAux.Hud
             }
             Vector2 d = b - a;
             rt.anchoredPosition = (a + b) * 0.5f;
-            rt.sizeDelta = new Vector2(d.magnitude + w, w);   // 끝을 두께만큼 늘려 둥근 끝 느낌
+            rt.sizeDelta = new Vector2(d.magnitude + w, w);   // extend the ends by the width for a rounded-cap look
             rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
             return img;
         }
@@ -233,7 +233,7 @@ namespace DeltaAux.Hud
             if (dot.gameObject.activeSelf != locked) dot.gameObject.SetActive(locked);
             if (!show) return;
 
-            // 깊이: 대상에 붙어 있으면 그 거리, 아니면 모니터 면
+            // depth: the target distance if snapped, otherwise the monitor surface
             float depth = radius;
             var snap = locked ? gaze.SnapTarget?.Invoke() : null;
             if (snap.HasValue && maxDepth > radius) depth = Mathf.Clamp(Vector3.Distance(snap.Value, display.Pivot.position), radius, maxDepth);
@@ -250,14 +250,14 @@ namespace DeltaAux.Hud
             }
         }
 
-        /// <summary>월드 방향 → 모니터 구면 위 (모니터 원점 = 눈 기준 yaw · pitch).</summary>
+        /// <summary>World direction → on the monitor sphere (yaw · pitch relative to the monitor origin = eye).</summary>
         void Place(MonitorUiCanvas c, Vector3 worldDir, float depth)
         {
             if (!Mathf.Approximately(c.radius, depth))
             {
                 float k = depth / c.radius;
                 c.radius = depth;
-                c.transform.localScale *= k;   // 보이는 크기 그대로
+                c.transform.localScale *= k;   // keeps the apparent size
             }
             Vector3 d = display.Pivot.InverseTransformDirection(worldDir);
             if (d.sqrMagnitude < 1e-8f) return;

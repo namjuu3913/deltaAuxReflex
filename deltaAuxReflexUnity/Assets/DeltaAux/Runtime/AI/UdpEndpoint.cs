@@ -7,9 +7,9 @@ using UnityEngine;
 namespace DeltaAux.AI
 {
     /// <summary>
-    /// 논블로킹 UDP 소켓 (Godot PacketPeerUDP 자리). 메인 스레드에서 매 프레임 Poll로 밀린 패킷을 전부 비운다.
-    ///   Listen(port)       — 받기 전용 (BCI 상태 5007, OpenDecider 보조 4310)
-    ///   Connect(host,port) — 요청/응답 (NIL 4300): 임의 로컬 포트에서 보내고 그 포트로 답을 받음
+    /// Non-blocking UDP socket (the Godot PacketPeerUDP slot). Poll from the main thread every frame drains all queued packets.
+    ///   Listen(port)       — receive only (BCI state 5007, OpenDecider aux 4310)
+    ///   Connect(host,port) — request/response (NIL 4300): sends from an ephemeral local port and receives replies on it
     /// </summary>
     public sealed class UdpEndpoint : IDisposable
     {
@@ -44,9 +44,9 @@ namespace DeltaAux.AI
                 var addr = IPAddress.TryParse(host, out var ip) ? ip : Dns.GetHostAddresses(host)[0];
                 u.remote = new IPEndPoint(addr, port);
                 u.sock.Bind(new IPEndPoint(IPAddress.Any, 0));
-                // Windows: 상대 포트가 닫혀 있을 때 ICMP 때문에 이후 Receive가 예외로 끊기는 것 방지
+                // Windows: prevents later Receive calls from throwing due to ICMP when the remote port is closed
                 const int SIO_UDP_CONNRESET = -1744830452;
-                try { u.sock.IOControl(SIO_UDP_CONNRESET, new byte[] { 0 }, null); } catch { /* 비 Windows */ }
+                try { u.sock.IOControl(SIO_UDP_CONNRESET, new byte[] { 0 }, null); } catch { /* non-Windows */ }
             }
             catch (Exception e)
             {
@@ -76,7 +76,7 @@ namespace DeltaAux.AI
             }
         }
 
-        /// <summary>쌓인 패킷을 모두 꺼냄 (없으면 빈 목록).</summary>
+        /// <summary>Dequeues all pending packets (empty list if none).</summary>
         public List<byte[]> Poll()
         {
             var list = new List<byte[]>();
@@ -108,7 +108,7 @@ namespace DeltaAux.AI
 
         public static void Warn(string who, string what, UdpEndpoint u)
         {
-            if (!u.IsOpen) Debug.LogWarning($"[{who}] UDP {what} 실패 — {u.Error} (다른 프로그램이 쓰는 중?)");
+            if (!u.IsOpen) Debug.LogWarning($"[{who}] UDP {what} failed — {u.Error} (in use by another program?)");
         }
     }
 }

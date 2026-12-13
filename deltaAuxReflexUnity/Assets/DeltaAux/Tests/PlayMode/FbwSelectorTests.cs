@@ -7,13 +7,13 @@ using UnityEngine.TestTools;
 
 namespace DeltaAux.Tests
 {
-    /// <summary>수직 FBW 선택 메뉴 상태 기계 (FbwSelectorLogic) + FbwModeController 적용 + 상태 표시.</summary>
+    /// <summary>Vertical FBW selector menu state machine (FbwSelectorLogic) + applying via FbwModeController + status display.</summary>
     public sealed class FbwSelectorTests
     {
         static readonly Vector2 Up = Vector2.up, Down = Vector2.down, Left = Vector2.left, Right = Vector2.right, None = Vector2.zero;
         const float Dt = 0.01f;
 
-        /// <summary>햇을 한 번 눌렀다 뗌 (누름 1프레임 + 뗌 1프레임).</summary>
+        /// <summary>Presses the hat once and releases (1 frame pressed + 1 frame released).</summary>
         static SelectorResult Tap(FbwSelectorLogic m, Vector2 dir)
         {
             var r = m.Step(dir, Dt);
@@ -25,7 +25,7 @@ namespace DeltaAux.Tests
         {
             var m = new FbwSelectorLogic();
             m.Open(mode, layer);
-            m.Step(None, Dt);   // 열 때 눌려 있던 방향 무시 해제
+            m.Step(None, Dt);   // clears the ignore of the direction held when opening
             return m;
         }
 
@@ -44,18 +44,18 @@ namespace DeltaAux.Tests
         {
             var m = Opened(FlightMode.Normal, AssistLayer.L2_Coop);
             Assert.AreEqual(SelectorColumn.Mode, m.Column);
-            Assert.AreEqual(1, m.Focus, "지금 모드(Normal)에 포커스");
+            Assert.AreEqual(1, m.Focus, "focused on the current mode (Normal)");
 
-            Tap(m, Down);                                   // Normal → Extreme (아래 = 더 위험)
+            Tap(m, Down);                                   // Normal → Extreme (down = riskier)
             Assert.AreEqual(FlightMode.Extreme, FbwSelectorLogic.Modes[m.Focus]);
-            var r = Tap(m, Right);                          // Extreme 선택 → 레이어 열
+            var r = Tap(m, Right);                          // select Extreme → layer column
             Assert.IsFalse(r.Applies);
             Assert.AreEqual(SelectorColumn.Layer, m.Column);
             Assert.AreEqual(FlightMode.Extreme, m.PendingMode);
-            Assert.AreEqual(1, m.Focus, "지금 레이어(L2)에 포커스 — 레이어 열 가운데 행");
+            Assert.AreEqual(1, m.Focus, "focused on the current layer (L2) — middle row of the layer column");
 
-            Tap(m, Down);                                   // L2 → L1 (아래)
-            r = Tap(m, Right);                              // 확정
+            Tap(m, Down);                                   // L2 → L1 (down)
+            r = Tap(m, Right);                              // confirm
             Assert.AreEqual(FlightMode.Extreme, r.mode);
             Assert.AreEqual(AssistLayer.L1_Minimal, r.layer);
             Assert.IsTrue(r.closed);
@@ -67,9 +67,9 @@ namespace DeltaAux.Tests
         {
             var m = Opened(FlightMode.Cruise, AssistLayer.L3_ActiveAI);
             Tap(m, Up);
-            Assert.AreEqual(0, m.Focus, "맨 위(Cruise)에서 ▲ → 그대로 (순환 없음)");
+            Assert.AreEqual(0, m.Focus, "▲ at the top (Cruise) → unchanged (no wrap)");
             for (int i = 0; i < 6; i++) Tap(m, Down);
-            Assert.AreEqual(FlightMode.Barebone, FbwSelectorLogic.Modes[m.Focus], "맨 아래(Barebone)에서 멈춤");
+            Assert.AreEqual(FlightMode.Barebone, FbwSelectorLogic.Modes[m.Focus], "stops at the bottom (Barebone)");
         }
 
         [Test]
@@ -79,10 +79,10 @@ namespace DeltaAux.Tests
             Tap(m, Down);
             Tap(m, Down);
             Assert.AreEqual(FlightMode.Barebone, m.PreviewMode);
-            Assert.IsFalse(FbwSelectorLogic.HasLayers(m.PreviewMode), "레이어 열 미리보기 = AI OFF");
+            Assert.IsFalse(FbwSelectorLogic.HasLayers(m.PreviewMode), "layer column preview = AI OFF");
             var r = Tap(m, Right);
             Assert.AreEqual(FlightMode.Barebone, r.mode);
-            Assert.IsFalse(r.layer.HasValue, "Barebone은 레이어를 바꾸지 않음 (기억된 레이어 유지)");
+            Assert.IsFalse(r.layer.HasValue, "Barebone does not change the layer (the remembered layer is kept)");
             Assert.IsTrue(r.closed);
         }
 
@@ -92,14 +92,14 @@ namespace DeltaAux.Tests
             var m = Opened(FlightMode.Cruise, AssistLayer.L1_Minimal);
             Tap(m, Right);
             Assert.AreEqual(SelectorColumn.Layer, m.Column);
-            Assert.AreEqual(2, m.Focus, "L1 = 맨 아래 행");
+            Assert.AreEqual(2, m.Focus, "L1 = bottom row");
             var r = Tap(m, Left);
             Assert.IsFalse(r.Applies);
             Assert.AreEqual(SelectorColumn.Mode, m.Column);
-            Assert.AreEqual(FlightMode.Cruise, FbwSelectorLogic.Modes[m.Focus], "고른 모드에 포커스로 복귀");
+            Assert.AreEqual(FlightMode.Cruise, FbwSelectorLogic.Modes[m.Focus], "returns focused on the picked mode");
             r = Tap(m, Left);
             Assert.IsTrue(r.closed);
-            Assert.IsFalse(r.Applies, "취소 — 아무것도 적용 안 함");
+            Assert.IsFalse(r.Applies, "cancel — nothing applied");
             Assert.IsFalse(m.IsOpen);
         }
 
@@ -107,16 +107,16 @@ namespace DeltaAux.Tests
         public void UpDown_EdgeThenRepeatEvery022s_LeftRight_EdgeOnly()
         {
             var m = Opened(FlightMode.Cruise, AssistLayer.L1_Minimal);
-            m.Step(Down, Dt);                               // 누르는 순간 1칸
+            m.Step(Down, Dt);                               // one row on press
             Assert.AreEqual(1, m.Focus);
             for (float t = 0f; t < 0.21f; t += Dt) m.Step(Down, Dt);
-            Assert.AreEqual(1, m.Focus, "0.22 s 전엔 반복 없음");
+            Assert.AreEqual(1, m.Focus, "no repeat before 0.22 s");
             for (float t = 0f; t < 0.03f; t += Dt) m.Step(Down, Dt);
-            Assert.AreEqual(2, m.Focus, "0.22 s마다 반복");
+            Assert.AreEqual(2, m.Focus, "repeats every 0.22 s");
             m.Step(None, Dt);
-            m.Step(Right, Dt);                              // Extreme 선택 → 레이어 열
+            m.Step(Right, Dt);                              // select Extreme → layer column
             Assert.AreEqual(SelectorColumn.Layer, m.Column);
-            for (int i = 0; i < 30; i++) m.Step(Right, Dt); // 누르고 있어도 한 번만 (확정되지 않음)
+            for (int i = 0; i < 30; i++) m.Step(Right, Dt); // only once while held (not confirmed)
             Assert.IsTrue(m.IsOpen);
         }
 
@@ -127,7 +127,7 @@ namespace DeltaAux.Tests
             m.Open(FlightMode.Normal, AssistLayer.L3_ActiveAI);
             m.Step(Right, Dt);
             m.Step(Right, Dt);
-            Assert.AreEqual(SelectorColumn.Mode, m.Column, "열 때 눌려 있던 ▶는 무시");
+            Assert.AreEqual(SelectorColumn.Mode, m.Column, "▶ held when opening is ignored");
             m.Step(None, Dt);
             Tap(m, Right);
             Assert.AreEqual(SelectorColumn.Layer, m.Column);
@@ -142,7 +142,7 @@ namespace DeltaAux.Tests
             go.AddComponent<ShipFlight>();
             var modes = go.AddComponent<FbwModeController>();
             var menu = go.AddComponent<CockpitFbwSelector>();
-            yield return null;   // Start (UI 생성)
+            yield return null;   // Start (UI creation)
 
             menu.Logic.Open(modes.Mode, modes.BaseLayer);
             menu.Logic.Step(Vector2.zero, Dt);
@@ -152,18 +152,18 @@ namespace DeltaAux.Tests
             menu.Apply(menu.Logic.Right());
             Assert.AreEqual(FlightMode.Cruise, modes.Mode);
             Assert.AreEqual(AssistLayer.L1_Minimal, modes.BaseLayer);
-            Assert.IsTrue(modes.IsBlending, "모드 전환 보간으로");
+            Assert.IsTrue(modes.IsBlending, "via mode transition blending");
             StringAssert.Contains("CRUISE", CockpitFbwSelector.ActiveSummary(modes));
             StringAssert.Contains("L1 NONE", CockpitFbwSelector.ActiveSummary(modes));
-            StringAssert.Contains("N/A", CockpitFbwSelector.SkimSummary(modes), "Cruise는 Ground Skim 없음");
+            StringAssert.Contains("N/A", CockpitFbwSelector.SkimSummary(modes), "Cruise has no Ground Skim");
 
-            // Barebone: 레이어는 기억, 표시는 AI OFF
+            // Barebone: layer remembered, display shows AI OFF
             menu.Logic.Open(modes.Mode, modes.BaseLayer);
             menu.Logic.Step(Vector2.zero, Dt);
             menu.Logic.Move(3);
             menu.Apply(menu.Logic.Right());
             Assert.AreEqual(FlightMode.Barebone, modes.Mode);
-            Assert.AreEqual(AssistLayer.L1_Minimal, modes.BaseLayer, "Barebone 진입해도 조종사가 고른 레이어는 기억");
+            Assert.AreEqual(AssistLayer.L1_Minimal, modes.BaseLayer, "entering Barebone still remembers the pilot's chosen layer");
             StringAssert.Contains("AI OFF", CockpitFbwSelector.ActiveSummary(modes));
             Object.Destroy(go);
         }

@@ -1,9 +1,9 @@
-"""파이프라인 핵심 — ingest → dsp → gating → state → output (+ 기록, GUI 텔레메트리, 제어 명령).
+"""Pipeline core — ingest → dsp → gating → state → output (+ recording, GUI telemetry, control commands).
 
-  feed(chunk)  : 원신호 → 필터 → 링 버퍼 (+ 원신호 기록)
-  tick()       : hop_s 분량의 새 샘플이 쌓일 때마다 — 밴드파워 · 품질 · 게이트 · 상태 · 송신
-  run()        : 수신 스레드(소스 읽기) + 처리 루프 (실시간). 테스트는 feed/tick을 직접 부른다.
-구조를 바꾸는 설정(필터 · 채널 · 소스)이 바뀌면 해당 부분만 다시 만든다.
+  feed(chunk)  : raw signal → filters → ring buffer (+ raw recording)
+  tick()       : whenever hop_s worth of new samples has accumulated — band power · quality · gates · state · send
+  run()        : receiver thread (reads the source) + processing loop (real time). Tests call feed/tick directly.
+When structural settings (filters, channels, source) change, only that part is rebuilt.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from .state import Baseline, StateEstimator, extract
 from .telemetry import TelemetryServer
 from .types import N_CHANNELS, EEGChunk, StateEstimate
 
-BUFFER_S = 10.0   # 링 버퍼 길이 (GUI 파형 표시 + 밴드파워 창)
+BUFFER_S = 10.0   # ring buffer length (GUI waveform display + band power window)
 
 
 class Pipeline:
@@ -45,8 +45,8 @@ class Pipeline:
         self.last: StateEstimate | None = None
         self.last_bands: dict | None = None
         self.last_quality: dict = {}
-        self.segments = (0, 0)                # 밴드파워에 쓴 세그먼트 / 전체 (아티팩트 제외)
-        self.events: list[str] = []           # 사람이 읽을 알림 (콘솔 · GUI)
+        self.segments = (0, 0)                # segments used for band power / total (artifacts excluded)
+        self.events: list[str] = []           # human-readable notifications (console · GUI)
         self._build_dsp()
         self._since_tick = 0
         self._wave_pending: list[tuple[np.ndarray, np.ndarray]] = []
@@ -54,13 +54,13 @@ class Pipeline:
         self._stop = threading.Event()
         self._source_lock = threading.Lock()
 
-    # ─── 구성 ───
+    # ─── Build ───
     def _build_dsp(self) -> None:
         c = self.cfg
         self.fs = float(self.source.fs if self.source else c.get("source.fs", 250))
         self.filter = StreamFilter(self.fs, N_CHANNELS, tuple(c.get("dsp.bandpass_hz", [1, 30])),
                                    float(c.get("dsp.notch_hz", 60)), float(c.get("dsp.notch_q", 30)))
-        # 근전도(EMG) 대역 — 1~30 Hz 필터가 지운 고주파를 따로 본다 (찡그림 감지)
+        # EMG band — looks separately at the high frequencies the 1–30 Hz filter removes (frown detection)
         self.emg_filter = StreamFilter(self.fs, N_CHANNELS, tuple(c.get("gating.emg.band_hz", [30, 95])),
                                        float(c.get("dsp.notch_hz", 60)), float(c.get("dsp.notch_q", 30)))
         cap = int(self.fs * BUFFER_S)
@@ -75,7 +75,7 @@ class Pipeline:
                 self.cfg.get("source.replay_file"))
 
     def baseline_path(self):
-        """실제 보드 기준값 파일. mock/replay로 만든 기준은 따로 저장 (실제 보드가 가상 기준을 불러오지 않게)."""
+        """Real-board baseline file. Baselines made from mock/replay are stored separately (so the real board never loads a synthetic baseline)."""
         p = self.cfg.resolve(self.cfg.get("calibration.file", "baseline.json"))
         kind = self.cfg.get("source.type", "")
         return p if kind in ("cyton_wifi", "raw_udp") else p.with_name(f"{p.stem}_{kind}{p.suffix}")
@@ -85,7 +85,7 @@ class Pipeline:
         del self.events[:-50]
         print(f"[pipeline] {msg}", flush=True)
 
-    # ─── 데이터 ───
+    # ─── Data ───
     def feed(self, chunk: EEGChunk) -> None:
         if len(chunk) == 0:
             return
@@ -128,7 +128,7 @@ class Pipeline:
                                       float(c.get("dsp.segment_max_ptp_uv", 250)),
                                       emg[:, cols] if emg_lim is not None else None, emg_lim)
         self.segments = (used, total)
-        if bp is None:                         # 창 전체가 아티팩트 → 이번 갱신 동결
+        if bp is None:                         # the whole window is artifact → freeze this update
             gate.blocked = True
             gate.reasons.append("artifact_window")
             feats = {}
@@ -156,7 +156,7 @@ class Pipeline:
             self.recorder.state(est)
         return est
 
-    # ─── 제어 (GUI · CLI) ───
+    # ─── Control (GUI · CLI) ───
     def start_calibration(self, seconds: float | None = None) -> None:
         secs = float(seconds or self.cfg.get("calibration.seconds", 10))
         t, _ = self.filt_buf.latest(1)
@@ -190,7 +190,7 @@ class Pipeline:
         self._build_dsp()
         self._note("DSP rebuilt (filter/channel change)")
 
-    # ─── 실시간 실행 ───
+    # ─── Real-time run ───
     def _restart_source(self) -> None:
         with self._source_lock:
             if self.source:
@@ -201,7 +201,7 @@ class Pipeline:
                 src.start()
                 self.source = src
                 self._note(f"source {src.name} started ({src.fs:.0f} Hz)")
-            except Exception as e:      # 보드 접속 실패 등 — 계속 돌면서 GUI에서 다른 소스로 바꿀 수 있게
+            except Exception as e:      # board connection failure etc. — keep running so the GUI can switch to another source
                 self._note(f"source start FAILED: {e}")
 
     def _ingest_loop(self) -> None:

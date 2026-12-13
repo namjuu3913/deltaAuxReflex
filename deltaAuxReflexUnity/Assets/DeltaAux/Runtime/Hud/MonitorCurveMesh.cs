@@ -5,16 +5,16 @@ using UnityEngine.UI;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 모니터 구면 UI용 메시 쪼개기 — 큰 삼각형(배경 · 게이지 · 긴 선)을 잘게 나눠 MonitorUI 셰이더가 구면으로 휠 때
-    /// 곡면이 매끈하게 (정점 4개짜리 사각형은 휘어도 직선 현이 됨). 글자처럼 작은 조각은 그대로.
-    /// 모양은 바꾸지 않고(평면 위에서 나누기만) 휘는 건 셰이더가 한다. MonitorUiCanvas가 캔버스 안 Graphic에 자동으로 붙인다.
+    /// Mesh subdivision for spherical monitor UI — splits large triangles (backgrounds · gauges · long lines) so the curve stays smooth
+    /// when the MonitorUI shader bends them onto the sphere (a 4-vertex quad stays a straight chord when bent). Small pieces like glyphs are left alone.
+    /// The shape is unchanged (only split on the plane); the shader does the bending. MonitorUiCanvas attaches it automatically to Graphics in its canvas.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class MonitorCurveMesh : BaseMeshEffect
     {
-        [Tooltip("조각 최대 크기 (°, 구면 기준)")]
+        [Tooltip("Max piece size (°, on the sphere)")]
         [Range(0.5f, 10f)] public float segmentDeg = 2f;
-        [Tooltip("UI 구 반경 (m) — 조각 크기 계산용")]
+        [Tooltip("UI sphere radius (m) — for piece size")]
         public float radius = 3.4f;
 
         static readonly List<UIVertex> src = new List<UIVertex>(), dst = new List<UIVertex>();
@@ -24,11 +24,11 @@ namespace DeltaAux.Hud
             if (!IsActive() || vh.currentVertCount == 0) return;
             float scale = Mathf.Abs(transform.lossyScale.x);
             if (scale < 1e-7f) return;
-            float rad = radius;   // 캔버스가 다른 거리로 옮겨지면(깊이 있는 마커) 그 거리 기준
+            float rad = radius;   // if the canvas moves to another distance (depth markers), use that distance
             var cv = graphic != null ? graphic.canvas : null;
             var ui = cv != null ? cv.GetComponent<MonitorUiCanvas>() : null;
             if (ui != null) rad = ui.radius;
-            float maxLen = rad * segmentDeg * Mathf.Deg2Rad / scale;   // 로컬 단위
+            float maxLen = rad * segmentDeg * Mathf.Deg2Rad / scale;   // local units
             float max2 = maxLen * maxLen;
 
             src.Clear();
@@ -44,7 +44,7 @@ namespace DeltaAux.Hud
                 UIVertex a = src[i], b = src[i + 1], c = src[i + 2];
                 int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(MaxEdge2(a.position, b.position, c.position)) / maxLen), 1, 64);
                 if (n == 1) { dst.Add(a); dst.Add(b); dst.Add(c); continue; }
-                // 무게중심 격자: (i, j) → a + (b - a)·i/n + (c - a)·j/n
+                // barycentric grid: (i, j) → a + (b - a)·i/n + (c - a)·j/n
                 for (int r = 0; r < n; r++)
                     for (int q = 0; q < n - r; q++)
                     {

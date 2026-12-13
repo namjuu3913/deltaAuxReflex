@@ -7,7 +7,7 @@ using UnityEngine;
 namespace DeltaAux.Network
 {
     /// Connects Edge TACTICAL_ACTIONs to the real game systems and reports ACTION_RESULT back,
-    /// so the radio only says "발사" when a missile actually left the rail.
+    /// so the radio only says "Fox" when a missile actually left the rail.
     ///
     /// launch_missile target_type -> candidates (radar-visible, inside missile lock range, line of sight):
     ///   enemy_missile : enemy missiles (ones homing on us first)
@@ -118,7 +118,7 @@ namespace DeltaAux.Network
 
         void HandleMapLayer(string layer, bool enabled)
         {
-            // 레이어는 전방위 디스플레이(TacticalHud AR 층)에 뜬다 — 무릎 위 구형 맵은 늘 근접 맵 + 지형
+            // layers appear on the all-around display (TacticalHud AR layer) — the spherical lap map always shows the close-range map + terrain
             ResolveShip();
             var hud = weapons != null ? weapons.GetComponent<TacticalHud>() : null;
             if (hud == null) hud = FindAnyObjectByType<TacticalHud>(FindObjectsInactive.Include);

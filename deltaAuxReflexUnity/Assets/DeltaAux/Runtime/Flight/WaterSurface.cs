@@ -4,8 +4,8 @@ using UnityEngine;
 namespace DeltaAux.Flight
 {
     /// <summary>
-    /// 물 표면 (수평 평면). GroundProbe가 지형과 함께 봄 — 물 위에서는 수면이 "지면" (고도 · 레이더 · 적 배치).
-    /// 범위 = 자식 Renderer의 수평 범위, 수면 높이 = 이 오브젝트의 y.
+    /// Water surface (horizontal plane). GroundProbe checks it together with terrain — over water, the surface is the "ground" (altitude · radar · enemy placement).
+    /// Extent = horizontal bounds of child Renderers, surface height = this object's y.
     /// </summary>
     [ExecuteAlways]
     public class WaterSurface : MonoBehaviour
@@ -24,7 +24,7 @@ namespace DeltaAux.Flight
 
         public float Level => transform.position.y;
 
-        /// <summary>수평으로 world가 수면 범위 안이면 true.</summary>
+        /// <summary>True if world lies horizontally within the water surface bounds.</summary>
         public bool Covers(Vector3 world)
         {
             if (_renderer == null) _renderer = GetComponentInChildren<Renderer>(true);

@@ -3,10 +3,10 @@ using UnityEngine;
 
 namespace DeltaAux.Hud
 {
-    /// <summary>FBW 선택 메뉴의 열 (닫힘 / 모드 열 / 레이어 열).</summary>
+    /// <summary>Column of the FBW selector menu (closed / mode column / layer column).</summary>
     public enum SelectorColumn { Closed, Mode, Layer }
 
-    /// <summary>선택 메뉴 한 번의 결과 — 적용할 모드 · 레이어 (null = 그대로), 메뉴 닫힘 여부.</summary>
+    /// <summary>Result of one selector menu step — mode · layer to apply (null = unchanged), whether the menu closed.</summary>
     public struct SelectorResult
     {
         public FlightMode? mode;
@@ -16,39 +16,39 @@ namespace DeltaAux.Hud
     }
 
     /// <summary>
-    /// 수직 FBW 선택 메뉴 상태 기계 (UI · 입력과 분리 — 테스트 가능). 위 → 아래 = 안전 · 고보조 → 수동 · 고위험.
-    ///   모드 열  : CRUISE · NORMAL · EXTREME · BAREBONE. 열 때 지금 모드에 포커스.
-    ///             ▲▼ 한 칸 (끝에서 멈춤), ▶ 선택 → 레이어 열 (BAREBONE은 레이어가 없어 바로 적용 · 닫힘), ◀ 취소 · 닫힘
-    ///   레이어 열: L3 LLM+NIL · L2 LLM · L1 NONE. 들어갈 때 지금 레이어에 포커스.
-    ///             ▲▼ 한 칸, ▶ 확정 (모드 + 레이어 적용 후 닫힘), ◀ 변경 없이 모드 열로
-    /// 햇 입력: ▲▼ 누르는 순간 1칸 + 누르고 있으면 repeatInterval(0.22 s)마다 1칸, ◀▶ 누르는 순간 1번만.
-    /// 열 때 이미 눌려 있던 햇은 한 번 놓아야 먹음 (토글 버튼과 햇이 같은 엄지라서).
+    /// Vertical FBW selector menu state machine (separate from UI · input — testable). Top → bottom = safe · high assist → manual · high risk.
+    ///   mode column : CRUISE · NORMAL · EXTREME · BAREBONE. Opens focused on the current mode.
+    ///             ▲▼ one row (stops at the ends), ▶ select → layer column (BAREBONE has no layers, so it applies · closes immediately), ◀ cancel · close
+    ///   layer column: L3 LLM+NIL · L2 LLM · L1 NONE. Enters focused on the current layer.
+    ///             ▲▼ one row, ▶ confirm (applies mode + layer, then closes), ◀ back to the mode column without changes
+    /// Hat input: ▲▼ one row on press + one row every repeatInterval (0.22 s) while held, ◀▶ once on press only.
+    /// A hat already held when the menu opens must be released once first (the toggle button and the hat share the same thumb).
     /// </summary>
     public sealed class FbwSelectorLogic
     {
-        /// <summary>모드 열 (위 → 아래).</summary>
+        /// <summary>Mode column (top → bottom).</summary>
         public static readonly FlightMode[] Modes = { FlightMode.Cruise, FlightMode.Normal, FlightMode.Extreme, FlightMode.Barebone };
-        /// <summary>레이어 열 (위 → 아래: 고보조 → 수동).</summary>
+        /// <summary>Layer column (top → bottom: high assist → manual).</summary>
         public static readonly AssistLayer[] Layers = { AssistLayer.L3_ActiveAI, AssistLayer.L2_Coop, AssistLayer.L1_Minimal };
 
-        /// <summary>이 모드가 AI 레이어를 고르는가 (Barebone = AI 꺼짐이라 아님).</summary>
+        /// <summary>Whether this mode selects an AI layer (not Barebone, where AI is off).</summary>
         public static bool HasLayers(FlightMode m) => m != FlightMode.Barebone;
 
         public float repeatInterval = 0.22f;
-        /// <summary>햇을 이 크기 넘게 눌러야 방향으로 봄.</summary>
+        /// <summary>The hat must exceed this magnitude to count as a direction.</summary>
         public float threshold = 0.5f;
 
         public SelectorColumn Column { get; private set; } = SelectorColumn.Closed;
         public bool IsOpen => Column != SelectorColumn.Closed;
-        /// <summary>지금 열에서 포커스된 행 (Modes 또는 Layers 번호).</summary>
+        /// <summary>Focused row in the current column (index into Modes or Layers).</summary>
         public int Focus { get; private set; }
-        /// <summary>모드 열에서 고른 모드 (레이어 열 동안).</summary>
+        /// <summary>Mode picked in the mode column (while in the layer column).</summary>
         public FlightMode PendingMode { get; private set; }
-        /// <summary>열 때의 실제 모드 · 레이어 (UI의 '적용 중' 표시).</summary>
+        /// <summary>Actual mode · layer when opened (the UI's 'active' marker).</summary>
         public FlightMode ActiveMode { get; private set; }
         public AssistLayer ActiveLayer { get; private set; }
         public int ItemCount => Column == SelectorColumn.Layer ? Layers.Length : Modes.Length;
-        /// <summary>모드 열에서 포커스(또는 레이어 열이면 고른) 모드 — 레이어 열 미리보기용.</summary>
+        /// <summary>Mode focused in the mode column (or picked, in the layer column) — for the layer column preview.</summary>
         public FlightMode PreviewMode => Column == SelectorColumn.Layer ? PendingMode : Modes[Mathf.Clamp(Focus, 0, Modes.Length - 1)];
 
         Vector2Int held;
@@ -75,7 +75,7 @@ namespace DeltaAux.Hud
             held = Vector2Int.zero;
         }
 
-        /// <summary>햇 한 프레임 (값 -1..1). 결과에 적용할 모드 · 레이어 / 닫힘이 담김.</summary>
+        /// <summary>One hat frame (values -1..1). The result holds the mode · layer to apply / whether it closed.</summary>
         public SelectorResult Step(Vector2 hat, float dt)
         {
             var r = new SelectorResult();
@@ -92,7 +92,7 @@ namespace DeltaAux.Hud
 
             if (dir.y != 0)
             {
-                // ▲ = 위 행(-1), ▼ = 아래 행(+1): 누르는 순간 + 반복
+                // ▲ = row above (-1), ▼ = row below (+1): on press + repeat
                 int delta = dir.y > 0 ? -1 : 1;
                 if (edge)
                 {
@@ -110,11 +110,11 @@ namespace DeltaAux.Hud
                 }
                 return r;
             }
-            if (!edge) return r;   // ◀▶: 누르는 순간 1번만
+            if (!edge) return r;   // ◀▶: once on press only
             return dir.x > 0 ? Right() : Left();
         }
 
-        /// <summary>▲ = 위(-1), ▼ = 아래(+1). 수직 목록이라 끝에서 순환하지 않고 멈춤.</summary>
+        /// <summary>▲ = up (-1), ▼ = down (+1). A vertical list, so it stops at the ends instead of wrapping.</summary>
         public void Move(int delta)
         {
             if (!IsOpen) return;
@@ -129,7 +129,7 @@ namespace DeltaAux.Hud
                 PendingMode = Modes[Focus];
                 if (!HasLayers(PendingMode))
                 {
-                    // Barebone: AI 레이어 없음 → 모드만 바로 적용 (조종사가 고른 레이어는 그대로 기억)
+                    // Barebone: no AI layers → apply only the mode immediately (the pilot's chosen layer is still remembered)
                     r.mode = PendingMode;
                     r.closed = true;
                     Close();
@@ -160,7 +160,7 @@ namespace DeltaAux.Hud
             }
             if (Column == SelectorColumn.Mode)
             {
-                r.closed = true;   // 취소
+                r.closed = true;   // cancel
                 Close();
             }
             return r;

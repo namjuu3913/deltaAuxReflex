@@ -1,4 +1,4 @@
-// C# 이식본 FbwCore에 parity_cpp.cpp와 같은 입력 시퀀스를 넣고 출력을 CSV로 찍는다.
+// Feeds the C# port FbwCore the same input sequence as parity_cpp.cpp and writes the output as CSV.
 using System;
 using DeltaAux.Flight.Fbw;
 

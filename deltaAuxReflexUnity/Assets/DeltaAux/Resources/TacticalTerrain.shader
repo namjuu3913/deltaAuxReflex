@@ -1,7 +1,7 @@
-// 전술 지형 (Terrain 레이어) — Godot main.tscn 지형 셰이더와 같은 모양: 실제 텍스처 대신
-//   어두운 회색(골짜기 0.22 → 능선 0.42, 고도 비율) + 20 m 월드 격자 + 10 m 등고선, 선은 어둡게 + 푸른 발광.
-//   격자는 실제 좌표(지금 좌표 + _FloatingOriginOffset) → 월드를 옮겨도 무늬가 튀지 않음.
-//   Unity Terrain.materialTemplate용 (drawInstanced 끔 상태에서 패치 메시를 그대로 그림). DepthOnly 패스 포함.
+// Tactical terrain (Terrain layer) — same look as the Godot main.tscn terrain shader: instead of real textures,
+//   dark gray (valley 0.22 → ridge 0.42, by height ratio) + 20 m world grid + 10 m contours, dark lines + blue glow.
+//   The grid uses true coordinates (current position + _FloatingOriginOffset) → the pattern does not jump when the world shifts.
+//   For Unity Terrain.materialTemplate (draws patch meshes as-is with drawInstanced off). Includes a DepthOnly pass.
 Shader "DeltaAux/TacticalTerrain"
 {
     Properties

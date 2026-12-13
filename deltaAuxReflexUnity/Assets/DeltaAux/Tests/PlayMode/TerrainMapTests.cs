@@ -7,7 +7,7 @@ using UnityEngine.TestTools;
 
 namespace DeltaAux.Tests
 {
-    /// <summary>랩 콘솔 전체 지형 지도: 범위(모든 Terrain 합) · 북쪽 위 좌표 · 월드 이동에도 같은 자리 · 굽기(지형 밖 투명).</summary>
+    /// <summary>Lap console full terrain map: extent (union of all Terrains) · north-up coordinates · same spot after world shifts · baking (transparent outside terrain).</summary>
     public sealed class TerrainMapTests
     {
         readonly List<Object> trash = new List<Object>();
@@ -44,11 +44,11 @@ namespace DeltaAux.Tests
             var layout = TerrainMapLayout.From(new[] { a, b });
             Assert.AreEqual(new Vector2(-1000f, -1000f), layout.Min);
             Assert.AreEqual(new Vector2(2000f, 2000f), layout.Size);
-            Assert.AreEqual(new Vector2(0f, 0f), layout.ToUv(new Vector3(-1000f, 50f, -1000f)), "남서쪽 끝 = (0,0)");
-            Assert.AreEqual(new Vector2(0.5f, 1f), layout.ToUv(new Vector3(0f, 0f, 1000f)), "북쪽 = 위 (v = 1)");
-            Assert.AreEqual(new Vector2(1f, 0.5f), layout.ToUv(new Vector3(1000f, 0f, 0f)), "동쪽 = 오른쪽");
+            Assert.AreEqual(new Vector2(0f, 0f), layout.ToUv(new Vector3(-1000f, 50f, -1000f)), "southwest corner = (0,0)");
+            Assert.AreEqual(new Vector2(0.5f, 1f), layout.ToUv(new Vector3(0f, 0f, 1000f)), "north = up (v = 1)");
+            Assert.AreEqual(new Vector2(1f, 0.5f), layout.ToUv(new Vector3(1000f, 0f, 0f)), "east = right");
 
-            // Floating Origin처럼 월드 전체가 옮겨져도 같은 지형 지점은 같은 UV
+            // even if the whole world moves like Floating Origin, the same terrain point keeps the same UV
             Vector3 shift = new Vector3(1500f, 0f, -700f);
             a.transform.position += shift;
             b.transform.position += shift;
@@ -59,25 +59,25 @@ namespace DeltaAux.Tests
         [UnityTest]
         public IEnumerator Bake_AspectFromBounds_TransparentOutsideTerrain_BrighterUphill()
         {
-            // 대각선 두 칸 (남서 · 북동) → 북서 · 남동 칸은 지형 없음, 북동 칸은 북쪽으로 오르막
+            // two diagonal tiles (southwest · northeast) → the northwest · southeast tiles have no terrain; the northeast tile slopes up to the north
             var sw = MakeTerrain(new Vector3(0f, 0f, 0f), 1000f, 400f, false);
             var ne = MakeTerrain(new Vector3(1000f, 0f, 1000f), 1000f, 400f, true);
             yield return null;
             var terrains = new[] { sw, ne };
             var layout = TerrainMapLayout.From(terrains);
             Texture2D tex = null;
-            var it = TerrainMapBaker.Bake(layout, terrains, 64, 100000f, t => tex = t, rowsPerFrame: 0);   // 등고선 없이 (색 비교용)
+            var it = TerrainMapBaker.Bake(layout, terrains, 64, 100000f, t => tex = t, rowsPerFrame: 0);   // no contours (for color comparison)
             while (it.MoveNext()) { }
             Assert.IsNotNull(tex);
             trash.Add(tex);
             Assert.AreEqual(64, tex.width);
-            Assert.AreEqual(64, tex.height, "정사각 범위 → 정사각 지도");
-            Assert.Less(tex.GetPixel(10, 54).a, 0.01f, "북서 칸 = 지형 없음 → 투명");
-            Assert.Less(tex.GetPixel(54, 10).a, 0.01f, "남동 칸 = 투명");
-            Assert.Greater(tex.GetPixel(10, 10).a, 0.5f, "남서 칸 = 지형");
-            // 북동 칸: 남쪽(낮음)보다 북쪽(높음)이 밝음 (고도 색)
+            Assert.AreEqual(64, tex.height, "square extent → square map");
+            Assert.Less(tex.GetPixel(10, 54).a, 0.01f, "northwest tile = no terrain → transparent");
+            Assert.Less(tex.GetPixel(54, 10).a, 0.01f, "southeast tile = transparent");
+            Assert.Greater(tex.GetPixel(10, 10).a, 0.5f, "southwest tile = terrain");
+            // northeast tile: north (high) is brighter than south (low) (height color)
             Color low = tex.GetPixel(48, 36), high = tex.GetPixel(48, 61);
-            Assert.Greater(high.grayscale, low.grayscale, "높을수록 밝음");
+            Assert.Greater(high.grayscale, low.grayscale, "higher is brighter");
         }
 
         [Test]
@@ -86,7 +86,7 @@ namespace DeltaAux.Tests
             Assert.AreEqual(100f, TerrainMapBaker.AutoContour(1200f));
             Assert.AreEqual(20f, TerrainMapBaker.AutoContour(300f));
             Assert.AreEqual(500f, TerrainMapBaker.AutoContour(6000f));
-            Assert.AreEqual(1f, TerrainMapBaker.AutoContour(3f), "최소 1 m");
+            Assert.AreEqual(1f, TerrainMapBaker.AutoContour(3f), "minimum 1 m");
         }
 
         [Test]
@@ -95,7 +95,7 @@ namespace DeltaAux.Tests
             var t = MakeTerrain(Vector3.zero, 1000f, 10f, false);
             var u = MakeTerrain(new Vector3(1000f, 0f, 0f), 1000f, 10f, false);
             var layout = TerrainMapLayout.From(new[] { t, u });
-            Assert.AreEqual(new Vector2Int(512, 256), TerrainMapBaker.TextureSize(layout, 512), "가로 2 : 세로 1");
+            Assert.AreEqual(new Vector2Int(512, 256), TerrainMapBaker.TextureSize(layout, 512), "width 2 : height 1");
         }
     }
 }

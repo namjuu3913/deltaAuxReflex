@@ -1,14 +1,14 @@
-// FbwCore.cs — godotextension/fbw_core (C++17)를 그대로 옮긴 C# 이식본. 엔진 독립 (UnityEngine 참조 없음).
+// FbwCore.cs — a C# port of godotextension/fbw_core (C++17), unchanged. Engine independent (no UnityEngine references).
 //
-// 제어 법칙 · 변수 이름 · 계산 순서를 C++과 똑같이 유지한다 → Tools/fbw_parity에서 C++ 원본과 출력 비교.
-// 고칠 때는 C++ 쪽도 같이 고치고 비교 테스트를 다시 돌릴 것.
+// The control law · variable names · computation order are kept identical to the C++ → outputs compared against the C++ original in Tools/fbw_parity.
+// When changing it, change the C++ side too and rerun the parity test.
 //
-// 기체 좌표계 (C++ 원본 = Godot, 오른손 좌표계)
-//   +X = 오른쪽 날개, +Y = 위, -Z = 기수 방향
-//   회전 성분: x = 피치(+ 기수 올림), y = 요(+ 좌회전), z = 롤(+ 좌측 롤)
-// Unity(왼손, +Z 기수) ↔ 이 좌표계 변환은 FbwFrame이 한다.
+// Body frame (C++ original = Godot, right-handed)
+//   +X = right wing, +Y = up, -Z = nose direction
+//   rotation components: x = pitch (+ nose up), y = yaw (+ left turn), z = roll (+ left roll)
+// Conversion between Unity (left-handed, +Z nose) and this frame is done by FbwFrame.
 //
-// 제어 구조 · 파라미터 설명은 godotextension/fbw_core/fbw_core.h 참고.
+// See godotextension/fbw_core/fbw_core.h for the control structure · parameter descriptions.
 using System;
 
 namespace DeltaAux.Flight.Fbw
@@ -20,7 +20,7 @@ namespace DeltaAux.Flight.Fbw
         public override string ToString() => $"({x:0.####}, {y:0.####}, {z:0.####})";
     }
 
-    /// <summary>단위 쿼터니언, body → world 회전.</summary>
+    /// <summary>Unit quaternion, body → world rotation.</summary>
     public struct Quat
     {
         public float x, y, z, w;
@@ -31,46 +31,46 @@ namespace DeltaAux.Flight.Fbw
     [Serializable]
     public sealed class FbwParams
     {
-        public Vec3 max_rate = new Vec3(3.4f, 3.5f, 4.1f);     // 스틱 최대일 때 목표 회전 속도 (rad/s)
-        public Vec3 max_accel = new Vec3(40f, 35f, 60f);       // 축별 최대 각가속도 (rad/s²)
-        public Vec3 rate_kp = new Vec3(16f, 16f, 16f);         // 회전 속도 루프 비례 (1/s)
-        public Vec3 rate_ki = new Vec3(20f, 20f, 20f);         // 회전 속도 루프 적분 (1/s²)
-        public float rate_ff = 1f;                             // 목표 각가속도 피드포워드 (0~1)
-        public float attitude_kp = 6f;                         // 자세 오차(rad) → 목표 회전 속도 (1/s)
-        public float hold_max_rate = 1.5f;                     // 자세 유지 복귀 회전 속도 상한 (rad/s)
-        public float hold_engage_rate = 0.25f;                 // 이 각속도 아래로 떨어지면 자세 기억
-        public float recapture_angle = 0.6f;                   // 자세 오차가 이보다 크면 새로 기억 (rad)
+        public Vec3 max_rate = new Vec3(3.4f, 3.5f, 4.1f);     // target rotation rate at full stick (rad/s)
+        public Vec3 max_accel = new Vec3(40f, 35f, 60f);       // max angular acceleration per axis (rad/s²)
+        public Vec3 rate_kp = new Vec3(16f, 16f, 16f);         // rate loop proportional (1/s)
+        public Vec3 rate_ki = new Vec3(20f, 20f, 20f);         // rate loop integral (1/s²)
+        public float rate_ff = 1f;                             // target angular acceleration feed-forward (0~1)
+        public float attitude_kp = 6f;                         // attitude error (rad) → target rotation rate (1/s)
+        public float hold_max_rate = 1.5f;                     // attitude hold return rate cap (rad/s)
+        public float hold_engage_rate = 0.25f;                 // remember attitude once angular velocity drops below this
+        public float recapture_angle = 0.6f;                   // re-capture attitude if the error exceeds this (rad)
         public float stick_deadzone = 0.03f;
-        public float cmd_tau = 0.04f;                          // 명령 필터 시정수 (s)
-        public float integrator_limit = 1.0f;                  // 적분 상태 한계 (rad)
-        public float authority = 1f;                           // 최대 회전 속도 배율
+        public float cmd_tau = 0.04f;                          // command filter time constant (s)
+        public float integrator_limit = 1.0f;                  // integrator state limit (rad)
+        public float authority = 1f;                           // max rotation rate multiplier
 
-        public Vec3 thrust_pos = new Vec3(50f, 50f, 50f);      // +방향 최대 추력 (N): sway, heave, surge
-        public Vec3 thrust_neg = new Vec3(50f, 50f, 50f);      // -방향 최대 추력 (N)
-        public float lin_drag = 1.5f;                          // 기본 항력 (1/s)
-        public float sas_lin_gain = 4f;                        // 이동 SAS (1/s), 명령 0인 측면/수직 축
-        public float sas_damping_ratio = 0.8f;                 // SAS 강도 0..1
+        public Vec3 thrust_pos = new Vec3(50f, 50f, 50f);      // max thrust in + direction (N): sway, heave, surge
+        public Vec3 thrust_neg = new Vec3(50f, 50f, 50f);      // max thrust in - direction (N)
+        public float lin_drag = 1.5f;                          // base drag (1/s)
+        public float sas_lin_gain = 4f;                        // translation SAS (1/s), on lateral/vertical axes with 0 command
+        public float sas_damping_ratio = 0.8f;                 // SAS strength 0..1
     }
 
     public struct FbwInput
     {
-        public float dt;          // 제어 주기 (s)
-        public Vec3 stick;        // 조종사 명령 -1..1 (x 피치, y 요, z 롤)
-        public Vec3 omega_body;   // 측정 각속도, 기체 좌표계 (rad/s)
-        public Quat attitude;     // 측정 자세 (body → world)
-        public Vec3 inertia;      // 주관성 모멘트 (kg·m²)
-        // step6 전용
-        public Vec3 translate;    // 이동 명령 -1..1: x sway(+오른쪽), y heave(+위), z surge(+전진)
-        public Vec3 vel_body;     // 측정 선속도, 기체 좌표계 (m/s) — 전진은 -Z
+        public float dt;          // control period (s)
+        public Vec3 stick;        // pilot command -1..1 (x pitch, y yaw, z roll)
+        public Vec3 omega_body;   // measured angular velocity, body frame (rad/s)
+        public Quat attitude;     // measured attitude (body → world)
+        public Vec3 inertia;      // principal moments of inertia (kg·m²)
+        // step6 only
+        public Vec3 translate;    // translation command -1..1: x sway (+right), y heave (+up), z surge (+forward)
+        public Vec3 vel_body;     // measured linear velocity, body frame (m/s) — forward is -Z
         public float mass;        // kg
     }
 
     public struct FbwOutput
     {
-        public Vec3 torque_body;     // 기체 좌표계 토크 (N·m)
-        public Vec3 force_body;      // 기체 좌표계 힘 (N) — Step6에서만
-        public Vec3 rate_cmd;        // 이번 주기 목표 회전 속도 (rad/s)
-        public Vec3 attitude_error;  // 자세 유지 오차 (rad)
+        public Vec3 torque_body;     // body frame torque (N·m)
+        public Vec3 force_body;      // body frame force (N) — Step6 only
+        public Vec3 rate_cmd;        // target rotation rate this period (rad/s)
+        public Vec3 attitude_error;  // attitude hold error (rad)
         public bool holding;
         public bool saturated;
     }
@@ -116,7 +116,7 @@ namespace DeltaAux.Flight.Fbw
             return new Quat(q.x / n, q.y / n, q.z / n, q.w / n);
         }
 
-        /// <summary>현재 자세에서 목표 자세로 가는 회전 (기체 좌표계 회전 벡터, rad).</summary>
+        /// <summary>Rotation from the current attitude to the target attitude (body frame rotation vector, rad).</summary>
         static Vec3 rotation_to(Quat cur, Quat target)
         {
             Quat e = normalized(mul(conj(cur), target));
@@ -128,7 +128,7 @@ namespace DeltaAux.Flight.Fbw
             return new Vec3(e.x * k, e.y * k, e.z * k);
         }
 
-        /// <summary>상태 초기화 (리스폰/모드 전환). attitude를 기억하고 자세 유지로 시작.</summary>
+        /// <summary>State reset (respawn/mode change). Remembers attitude and starts in attitude hold.</summary>
         public void Reset(Quat attitude)
         {
             hold_att_ = normalized(attitude);
@@ -140,25 +140,25 @@ namespace DeltaAux.Flight.Fbw
             initialized_ = true;
         }
 
-        // ── Unity 전용 보조 (C++ 원본엔 없음 — 제어 법칙은 그대로, FbwModeController의 회전 보조 보간용) ──
-        /// <summary>자세 유지 목표만 지금 자세로 (명령 필터 · 상태는 그대로).</summary>
+        // ── Unity-only helpers (not in the C++ original — control law unchanged, used for FbwModeController rotation assist blending) ──
+        /// <summary>Moves only the attitude hold target to the current attitude (command filter · state unchanged).</summary>
         public void Recapture(Quat attitude)
         {
             hold_att_ = normalized(attitude);
             initialized_ = true;
         }
 
-        /// <summary>회전 속도 루프 적분 초기화 (FBW 토크를 안 쓰는 동안 windup 방지).</summary>
+        /// <summary>Resets the rate loop integrator (prevents windup while FBW torque is unused).</summary>
         public void ClearIntegrator() => integ_ = default;
 
-        /// <summary>회전만 한 주기.</summary>
+        /// <summary>One period, rotation only.</summary>
         public FbwOutput Step(in FbwInput inp)
         {
             var o = new FbwOutput();
             float dt = inp.dt > 1e-5f ? inp.dt : 1e-5f;
             if (!initialized_) Reset(inp.attitude);
 
-            // 1) 조종사 명령 → 목표 회전 속도
+            // 1) pilot command → target rotation rate
             var s = new Vec3(deadzone(clampf(inp.stick.x, -1f, 1f), p.stick_deadzone),
                              deadzone(clampf(inp.stick.y, -1f, 1f), p.stick_deadzone),
                              deadzone(clampf(inp.stick.z, -1f, 1f), p.stick_deadzone));
@@ -168,7 +168,7 @@ namespace DeltaAux.Flight.Fbw
 
             float sas = 0.25f + 0.75f * clampf(p.sas_damping_ratio, 0f, 1f);
 
-            // 2) 자세 유지 상태 전환
+            // 2) attitude hold state transitions
             if (pilot_active)
             {
                 holding_ = false;
@@ -198,7 +198,7 @@ namespace DeltaAux.Flight.Fbw
                                   clampf(e.z * akp, -p.hold_max_rate, p.hold_max_rate));
             }
 
-            // 3) 명령 필터 (1차) + 목표 각가속도
+            // 3) command filter (first order) + target angular acceleration
             float a = p.cmd_tau > 1e-4f ? 1f - MathF.Exp(-dt / p.cmd_tau) : 1f;
             cmd_filt_.x += a * (demand.x - cmd_filt_.x);
             cmd_filt_.y += a * (demand.y - cmd_filt_.y);
@@ -208,7 +208,7 @@ namespace DeltaAux.Flight.Fbw
             prev_cmd_ = cmd_filt_;
             o.rate_cmd = cmd_filt_;
 
-            // 4) 회전 속도 루프 (축별 PI + 피드포워드) → 토크
+            // 4) rate loop (per-axis PI + feed-forward) → torque
             float ks = pilot_active ? 1f : sas;
             float t0 = Axis(cmd_filt_.x, inp.omega_body.x, cmd_rate_dot.x, inp.inertia.x, p.rate_kp.x * ks, p.rate_ki.x, p.max_accel.x, dt, ref integ_.x, ref o.saturated);
             float t1 = Axis(cmd_filt_.y, inp.omega_body.y, cmd_rate_dot.y, inp.inertia.y, p.rate_kp.y * ks, p.rate_ki.y, p.max_accel.y, dt, ref integ_.y, ref o.saturated);
@@ -227,14 +227,14 @@ namespace DeltaAux.Flight.Fbw
             float acc = kp * err + ki * integ + p.rate_ff * ff;
             if (acc > amax || acc < -amax)
             {
-                integ = prev_integ;   // 포화: 이번 프레임 적분 취소 (windup 방지)
+                integ = prev_integ;   // saturated: undo this frame's integration (prevents windup)
                 acc = clampf(acc, -amax, amax);
                 saturated = true;
             }
             return (inertia > 0f ? inertia : 1f) * acc;
         }
 
-        /// <summary>6DoF 한 주기 (회전 + 이동). 물리 주기마다 정확히 한 번.</summary>
+        /// <summary>One 6DoF period (rotation + translation). Exactly once per physics period.</summary>
         public FbwOutput Step6(in FbwInput inp)
         {
             FbwOutput o = Step(inp);
@@ -246,10 +246,10 @@ namespace DeltaAux.Flight.Fbw
             float th1 = c1 * (c1 >= 0f ? p.thrust_pos.y : p.thrust_neg.y);
             float th2 = c2 * (c2 >= 0f ? p.thrust_pos.z : p.thrust_neg.z);
 
-            // 측정 속도를 같은 축 순서로 (sway = x, heave = y, surge = -z)
+            // measured velocity in the same axis order (sway = x, heave = y, surge = -z)
             float v0 = inp.vel_body.x, v1 = inp.vel_body.y, v2 = -inp.vel_body.z;
-            float k0 = p.lin_drag, k1 = p.lin_drag, k2 = p.lin_drag;   // 기본 항력
-            if (MathF.Abs(c0) < 1e-3f) k0 += p.sas_lin_gain * ratio;   // 측면/수직만 SAS (전진은 관성 유지)
+            float k0 = p.lin_drag, k1 = p.lin_drag, k2 = p.lin_drag;   // base drag
+            if (MathF.Abs(c0) < 1e-3f) k0 += p.sas_lin_gain * ratio;   // SAS only on lateral/vertical (forward keeps its inertia)
             if (MathF.Abs(c1) < 1e-3f) k1 += p.sas_lin_gain * ratio;
             float f0 = th0 - m * k0 * v0, f1 = th1 - m * k1 * v1, f2 = th2 - m * k2 * v2;
             o.force_body = new Vec3(f0, f1, -f2);   // surge → -Z

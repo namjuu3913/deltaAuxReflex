@@ -4,98 +4,98 @@ using UnityEngine;
 
 namespace DeltaAux.Combat
 {
-    /// <summary>SPAAG 사격 통제 상태.</summary>
+    /// <summary>SPAAG fire control state.</summary>
     public enum SpaagMode
     {
-        /// <summary>탐색 레이더로 표적을 찾는 중 (레이더 송신 — RWR에 "AAA" 탐색).</summary>
+        /// <summary>Searching for a target with the search radar (radar emitting — RWR "AAA" search).</summary>
         Search,
-        /// <summary>레이더 락온 · 레이더 조준 사격 (RWR "AAA" 락온).</summary>
+        /// <summary>Radar lock · radar-aimed fire (RWR "AAA" lock).</summary>
         Radar,
-        /// <summary>레이더가 노치 · 클러터 · 채프로 끊겨 광학 조준으로 전환 — 레이더 침묵, RWR 경보 없음, 사거리 · 정확도 ↓.</summary>
+        /// <summary>Radar broken by notch · clutter · chaff, switched to optical aiming — radar silent, no RWR warning, range · accuracy ↓.</summary>
         Optical,
     }
 
     /// <summary>
-    /// 자주 대공포 (SPAAG). 메뉴 DeltaAux → Place Enemy → SPAAG.
-    ///   레이더 모드: 사격 통제 레이더(RadarSensor) STT 락 → 추적 위치 · 속도로 1차 선형 리드(LeadSolver, 가속도 0) → 쌍열포 점사.
-    ///   광학 모드: 노치 · 클러터 · 채프로 레이더 락이 깨지면 레이더를 끄고(송신 중지 → RWR 무경보) 광학 추적.
-    ///             사거리 opticalRange로 줄고, 속도를 위치 차분으로 늦게 추정 + 분산 ↑ → 정확도 약간 ↓.
-    ///   탄: BallisticWeapon 두 문 (900~1100 m/s, 예광탄 · 근접 탄 이벤트). 채프 · 플레어로 기만되지 않음 —
-    ///       피하려면 측면 요동(Jink — 탄 비행 시간 동안 위치를 바꿈) 또는 지형 차폐.
-    ///   ThreatManager가 레이더 락 · 사격을 AAA_Radar, 광학 사격(근접 탄을 본 뒤)을 AAA_Optical로 읽는다.
-    /// 플레이어 무기로 파괴 가능 (Targetable Launcher · Enemy 레이어).
+    /// Self-propelled anti-aircraft gun (SPAAG). Menu DeltaAux → Place Enemy → SPAAG.
+    ///   Radar mode: fire control radar (RadarSensor) STT lock → first-order linear lead from tracked position · velocity (LeadSolver, accel 0) → twin-gun bursts.
+    ///   Optical mode: when notch · clutter · chaff breaks the radar lock, the radar goes off (emission stops → no RWR warning) and tracking is optical.
+    ///             Range shrinks to opticalRange, velocity is estimated late from position differences + dispersion ↑ → accuracy slightly ↓.
+    ///   Rounds: two BallisticWeapon guns (900~1100 m/s, tracer · near-miss events). Not fooled by chaff · flares —
+    ///       to avoid them, jink laterally (change position during the round flight time) or use terrain masking.
+    ///   ThreatManager reads radar lock · fire as AAA_Radar and optical fire (after seeing near-miss rounds) as AAA_Optical.
+    /// Destructible by player weapons (Targetable Launcher · Enemy layer).
     /// </summary>
     public sealed class SpaagSite : MonoBehaviour, IDamageable
     {
         [Header("Engagement")]
-        [Tooltip("레이더 모드 교전(사격) 거리 (m)")]
+        [Tooltip("Radar mode engagement (firing) range (m)")]
         public float engagementRange = 2000f;
-        [Tooltip("탐색 레이더 거리 (m) — 이 안이면 RWR에 탐색으로 보이고 락온 시도, 사격은 engagementRange 안에서만")]
+        [Tooltip("Search radar range (m) — inside this it shows as search on RWR and tries to lock, fires only within engagementRange")]
         public float radarSearchRange = 4000f;
-        [Tooltip("광학 모드 교전 거리 (m)")]
+        [Tooltip("Optical mode engagement range (m)")]
         public float opticalRange = 1200f;
-        [Tooltip("포신 최저 · 최고 고각 (°)")]
+        [Tooltip("Barrel min · max elevation (°)")]
         public float minElevationDeg = -3f, maxElevationDeg = 85f;
-        [Tooltip("포탑 선회 속도 (°/s)")]
+        [Tooltip("Turret traverse rate (°/s)")]
         public float traverseRateDeg = 80f;
-        [Tooltip("포신 고각 속도 (°/s)")]
+        [Tooltip("Barrel elevation rate (°/s)")]
         public float elevationRateDeg = 60f;
-        [Tooltip("겨눔 오차가 이 각도(°) 안이면 사격")]
+        [Tooltip("Fire when the aiming error is within this angle (°)")]
         public float fireConeDeg = 2f;
 
-        [Header("Gun (쌍열)")]
+        [Header("Gun (twin)")]
         [Range(900f, 1100f)] public float muzzleVelocity = 1000f;
-        [Tooltip("포신 하나의 분당 발사 수")]
+        [Tooltip("Rounds per minute per barrel")]
         public float roundsPerMinutePerBarrel = 900f;
-        [Tooltip("점사 시간 (s)")]
+        [Tooltip("Burst duration (s)")]
         public float burstTime = 1.2f;
-        [Tooltip("점사 뒤 냉각 (s)")]
+        [Tooltip("Cooldown after a burst (s)")]
         public float burstCooldown = 1.5f;
         public float damage = 3f;
-        [Tooltip("레이더 모드 분산 (MOA)")]
+        [Tooltip("Radar mode dispersion (MOA)")]
         public float dispersionMoa = 4f;
-        [Tooltip("탄 항력 계수 k (1/m)")]
+        [Tooltip("Round drag coefficient k (1/m)")]
         public float bulletDragK = 0.00035f;
         public float roundLifetime = 4.5f;
-        [Tooltip("예광탄 간격 (발)")]
+        [Tooltip("Tracer interval (rounds)")]
         public int tracerEvery = 2;
         public Color tracerColor = new Color(1f, 0.82f, 0.3f, 1f);
         public float tracerLength = 22f, tracerWidth = 0.5f;
-        [Tooltip("표적 곁을 이 거리(m) 안으로 스치면 근접 탄 (충격파 · 섬광)")]
+        [Tooltip("A near miss when a round passes within this distance (m) of the target (shockwave · flash)")]
         public float nearMissRadius = 30f;
 
-        [Header("Radar (사격 통제)")]
-        [Tooltip("도플러 노치 — 시선 속도가 이 값(m/s) 아래면 레이더가 놓침")]
+        [Header("Radar (fire control)")]
+        [Tooltip("Doppler notch — the radar loses the target when line-of-sight speed is below this (m/s)")]
         public float radarNotchSpeed = 30f;
-        [Tooltip("락을 잃으면 다시 시도하는 간격 (s)")]
+        [Tooltip("Interval for retrying after losing the lock (s)")]
         public float relockInterval = 0.5f;
-        [Tooltip("락온 뒤 사격 해 계산까지 (s)")]
+        [Tooltip("Time from lock to firing solution (s)")]
         public float radarSettleTime = 0.5f;
 
         [Header("Optical backup")]
         public bool opticalBackup = true;
-        [Tooltip("광학 전환 후 첫 사격까지 (s)")]
+        [Tooltip("Time from switching to optical until the first shot (s)")]
         public float opticalAcquireTime = 0.8f;
-        [Tooltip("광학 모드 분산 배율")]
+        [Tooltip("Optical mode dispersion multiplier")]
         public float opticalDispersionMultiplier = 1.8f;
-        [Tooltip("광학 추적 속도 추정 평활 (작을수록 늦게 따라감 → 기동 중 리드 오차)")]
+        [Tooltip("Optical tracking velocity estimate smoothing (smaller = follows later → lead error while maneuvering)")]
         [Range(0.02f, 1f)] public float opticalVelocitySmoothing = 0.12f;
-        [Tooltip("광학 모드 중 레이더 재락 시도 간격 (s)")]
+        [Tooltip("Radar re-lock attempt interval during optical mode (s)")]
         public float radarRetryInterval = 3f;
 
         [Header("Hull")]
         public float maxHealth = 25f;
         public bool buildModel = true;
-        [Tooltip("선회 포탑 (Y축) — BuildModel이 채움")]
+        [Tooltip("Traversing turret (Y axis) — filled by BuildModel")]
         public Transform turret;
-        [Tooltip("포가 (로컬 X축 고각) — BuildModel이 채움")]
+        [Tooltip("Gun mount (local X axis elevation) — filled by BuildModel")]
         public Transform mount;
-        [Tooltip("총구 (mount 자식) — BuildModel이 채움")]
+        [Tooltip("Muzzles (mount children) — filled by BuildModel")]
         public Transform[] muzzles;
 
         static readonly List<SpaagSite> active = new List<SpaagSite>();
         public static IReadOnlyList<SpaagSite> Active => active;
-        /// <summary>근접 탄 (사수, 표적, 위치, 거리 m) — 콕핏 음향 · 연출.</summary>
+        /// <summary>Near-miss round (shooter, target, position, distance m) — cockpit audio · effects.</summary>
         public static event Action<SpaagSite, Targetable, Vector3, float> NearMissed;
 
         public event Action<SpaagMode, SpaagMode> ModeChanged;
@@ -107,20 +107,20 @@ namespace DeltaAux.Combat
         public RadarSensor Radar => radar;
         public IReadOnlyList<BallisticWeapon> Guns => guns;
         public LeadSolution LastLead { get; private set; }
-        /// <summary>지금 리드 계산에 쓰는 표적 위치 · 속도 (레이더 추적 또는 광학 추정).</summary>
+        /// <summary>Target position · velocity currently used for the lead (radar track or optical estimate).</summary>
         public Vector3 TrackPosition { get; private set; }
         public Vector3 TrackVelocity { get; private set; }
         public bool Firing { get; private set; }
         public bool InBurstCooldown => coolLeft > 0f;
-        /// <summary>마지막 근접 탄 시각 (Time.time, 없으면 -∞).</summary>
+        /// <summary>Time of the last near miss (Time.time, -∞ if none).</summary>
         public float LastNearMissTime { get; private set; } = float.NegativeInfinity;
         public Targetable LastNearMissTarget { get; private set; }
-        /// <summary>지금 사거리 (모드별).</summary>
+        /// <summary>Current range (per mode).</summary>
         public float CurrentRange => Mode == SpaagMode.Optical ? opticalRange : engagementRange;
 
-        /// <summary>최근 0.6 s 안에 t를 향해 쏨.</summary>
+        /// <summary>Fired at t within the last 0.6 s.</summary>
         public bool IsEngaging(Targetable t) => t != null && Target == t && Time.time - lastFire < 0.6f;
-        /// <summary>사격 통제 레이더가 t를 락온하고 송신 중 (RWR "AAA").</summary>
+        /// <summary>The fire control radar has t locked and is emitting (RWR "AAA").</summary>
         public bool RadarLocking(Targetable t) => radar != null && Mode == SpaagMode.Radar && radar.IsLocking(t);
 
         public string Status
@@ -204,7 +204,7 @@ namespace DeltaAux.Combat
             if (Application.isPlaying && guns.Count > 0) ApplyGunSettings();
         }
 
-        /// <summary>인스펙터 값 → 포신 (광학 모드 분산 배율 포함).</summary>
+        /// <summary>Inspector values → guns (including the optical mode dispersion multiplier).</summary>
         void ApplyGunSettings()
         {
             float disp = dispersionMoa * (Mode == SpaagMode.Optical ? opticalDispersionMultiplier : 1f);
@@ -246,13 +246,13 @@ namespace DeltaAux.Combat
         }
 
         // ─────────────────────────────────────────────
-        //  모드별
+        //  Per mode
         // ─────────────────────────────────────────────
 
         void UpdateSearch(float dt)
         {
             radar.Emitting = true;
-            if (turret != transform) turret.Rotate(0f, 30f * dt, 0f, Space.World);   // 탐색 중 천천히 둘러봄
+            if (turret != transform) turret.Rotate(0f, 30f * dt, 0f, Space.World);   // slowly scans around while searching
             relockLeft -= dt;
             if (relockLeft > 0f) return;
             relockLeft = relockInterval;
@@ -270,7 +270,7 @@ namespace DeltaAux.Combat
                 EnterRadar(best);
                 return;
             }
-            // 레이더로 못 봄: 노치 · 클러터 때문이고 광학으로 보이면 바로 광학 사격
+            // not seen by radar: if due to notch · clutter and visible optically, switch to optical fire immediately
             if (!opticalBackup) return;
             var c = ClosestOpposing(opticalRange);
             if (c == null) return;
@@ -286,7 +286,7 @@ namespace DeltaAux.Combat
                 var why = radar.LockedTarget == null && radar.SeducedBy != null ? RadarLoss.Chaff : radar.LastLoss;
                 radar.Unlock();
                 if (opticalBackup && Targetable.Valid(lost) && IsRadarDefeat(why) && OpticalVisible(lost))
-                    EnterOptical(lost);   // 대공포는 채프 · 노치에 안 속음 — 눈으로 계속
+                    EnterOptical(lost);   // AAA isn't fooled by chaff · notching — keeps going by eye
                 else
                     SetMode(SpaagMode.Search, null);
                 return;
@@ -305,7 +305,7 @@ namespace DeltaAux.Combat
                 SetMode(SpaagMode.Search, null);
                 return;
             }
-            // 광학 추적: 위치는 보이지만 속도는 위치 차분을 평활해 늦게 추정 → 급기동하면 리드가 늦음
+            // optical tracking: position is visible but velocity is estimated late by smoothing position differences → lead lags during hard maneuvers
             Vector3 p = t.Position;
             if (haveSeen && dt > 0f)
                 TrackVelocity = Vector3.Lerp(TrackVelocity, (p - lastSeenPos) / dt, opticalVelocitySmoothing);
@@ -318,7 +318,7 @@ namespace DeltaAux.Combat
             if (retryLeft <= 0f)
             {
                 retryLeft = radarRetryInterval;
-                radar.Emitting = true;   // 순간 송신으로 재락 시도
+                radar.Emitting = true;   // brief emission to try a re-lock
                 if (radar.Lock(t)) { EnterRadar(t); return; }
                 radar.Emitting = false;
             }
@@ -336,13 +336,13 @@ namespace DeltaAux.Combat
         void EnterOptical(Targetable t)
         {
             radar.Unlock();
-            radar.Emitting = false;   // 레이더 침묵 → RWR 무경보
+            radar.Emitting = false;   // radar silent → no RWR warning
             opticalHeld = 0f;
             retryLeft = radarRetryInterval;
             haveSeen = true;
             lastSeenPos = t.Position;
             TrackPosition = t.Position;
-            TrackVelocity = t.Velocity * 0.5f;   // 첫 추정은 대충 (곧 위치 차분으로 수렴)
+            TrackVelocity = t.Velocity * 0.5f;   // rough first estimate (soon converges via position differences)
             SetMode(SpaagMode.Optical, t);
             CombatLog.Post($"<color=#ffaa55>AAA OPTICAL TRACK</color>  {self.Designation}");
         }
@@ -365,10 +365,10 @@ namespace DeltaAux.Combat
         static bool IsRadarDefeat(RadarLoss r) => r == RadarLoss.Notched || r == RadarLoss.Clutter || r == RadarLoss.Chaff;
 
         // ─────────────────────────────────────────────
-        //  조준 · 사격
+        //  Aiming · firing
         // ─────────────────────────────────────────────
 
-        /// <summary>1차 선형 리드 (표적 가속도 0) — 탄 비행 시간 동안 지금 속도로 직진한다고 봄.</summary>
+        /// <summary>First-order linear lead (target accel 0) — assumes it flies straight at the current velocity during the round flight time.</summary>
         public static LeadSolution FirstOrderLead(Vector3 muzzle, Vector3 targetPos, Vector3 targetVel, float muzzleSpeed, float dragK, float gravity)
             => LeadSolver.Solve(muzzle, Vector3.zero, targetPos, targetVel, Vector3.zero, muzzleSpeed, dragK, gravity);
 
@@ -406,7 +406,7 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>2축: 포탑 Y 선회 (traverseRate) + 포가 고각 (elevationRate, 최저 · 최고 고각 제한).</summary>
+        /// <summary>2 axes: turret Y traverse (traverseRate) + mount elevation (elevationRate, limited to min · max elevation).</summary>
         void Slew(Vector3 worldDir, float dt)
         {
             Vector3 flat = Vector3.ProjectOnPlane(worldDir, Vector3.up);
@@ -431,15 +431,15 @@ namespace DeltaAux.Combat
         {
             LastNearMissTime = Time.time;
             LastNearMissTarget = Target;
-            CombatFx.Explosion(pos, new Color(1f, 0.85f, 0.55f, 0.55f), 1.6f, 0.12f, sound: false);   // 스치는 탄의 섬광 · 충격파 (소리는 near_miss)
+            CombatFx.Explosion(pos, new Color(1f, 0.85f, 0.55f, 0.55f), 1.6f, 0.12f, sound: false);   // flash · shockwave of a passing round (sound is near_miss)
             NearMissed?.Invoke(this, Target, pos, dist);
         }
 
         // ─────────────────────────────────────────────
-        //  광학 시야
+        //  Optical sight
         // ─────────────────────────────────────────────
 
-        /// <summary>광학으로 보임: opticalRange 안 · 최저 고각 이상 · 지형에 안 가림.</summary>
+        /// <summary>Optically visible: within opticalRange · above min elevation · not masked by terrain.</summary>
         public bool OpticalVisible(Targetable t)
         {
             if (!Targetable.Valid(t)) return false;
@@ -480,16 +480,16 @@ namespace DeltaAux.Combat
         }
 
         // ─────────────────────────────────────────────
-        //  임시 도형 모양 (외부 에셋 없음 — 에디터 프리팹 빌더도 씀)
+        //  Placeholder primitive model (no external assets — also used by the editor prefab builder)
         // ─────────────────────────────────────────────
 
-        /// <summary>차체 + 2축 포탑(선회 turret · 고각 mount) + 쌍열 포신 + 레이더 안테나.</summary>
+        /// <summary>Hull + 2-axis turret (traverse turret · elevation mount) + twin barrels + radar antennas.</summary>
         public void BuildModel(Material mat, Material dark = null)
         {
             if (dark == null) dark = mat != null ? mat : CombatFx.MakeUnlit(new Color(0.23f, 0.24f, 0.21f), false);
             if (mat == null) mat = CombatFx.MakeUnlit(new Color(0.4f, 0.43f, 0.35f), false);
-            Part(PrimitiveType.Cube, new Vector3(0f, 1f, 0f), new Vector3(3.2f, 1.3f, 6.4f), mat, transform);           // 차체
-            Part(PrimitiveType.Cube, new Vector3(-1.5f, 0.45f, 0f), new Vector3(0.6f, 0.9f, 6.6f), dark, transform);    // 궤도
+            Part(PrimitiveType.Cube, new Vector3(0f, 1f, 0f), new Vector3(3.2f, 1.3f, 6.4f), mat, transform);           // hull
+            Part(PrimitiveType.Cube, new Vector3(-1.5f, 0.45f, 0f), new Vector3(0.6f, 0.9f, 6.6f), dark, transform);    // tracks
             Part(PrimitiveType.Cube, new Vector3(1.5f, 0.45f, 0f), new Vector3(0.6f, 0.9f, 6.6f), dark, transform);
 
             var tu = new GameObject("Turret").transform;
@@ -497,9 +497,9 @@ namespace DeltaAux.Combat
             tu.localPosition = new Vector3(0f, 1.65f, -0.3f);
             Part(PrimitiveType.Cube, new Vector3(0f, 0.55f, 0f), new Vector3(2.6f, 1.1f, 2.8f), mat, tu);
             var mast = Part(PrimitiveType.Cylinder, new Vector3(0f, 1.4f, -1f), new Vector3(0.18f, 0.35f, 0.18f), mat, tu);
-            Part(PrimitiveType.Cube, new Vector3(0f, 1.85f, -1f), new Vector3(1.6f, 0.6f, 0.12f), mat, tu);           // 탐색 레이더
+            Part(PrimitiveType.Cube, new Vector3(0f, 1.85f, -1f), new Vector3(1.6f, 0.6f, 0.12f), mat, tu);           // search radar
             _ = mast;
-            Part(PrimitiveType.Sphere, new Vector3(0f, 0.9f, 1.3f), new Vector3(0.7f, 0.7f, 0.7f), dark, tu);         // 추적 레이더 · 광학 조준경
+            Part(PrimitiveType.Sphere, new Vector3(0f, 0.9f, 1.3f), new Vector3(0.7f, 0.7f, 0.7f), dark, tu);         // tracking radar · optical sight
 
             var mo = new GameObject("Mount").transform;
             mo.SetParent(tu, false);
@@ -507,9 +507,9 @@ namespace DeltaAux.Combat
             var ms = new List<Transform>();
             foreach (float x in new[] { -1.55f, 1.55f })
             {
-                Part(PrimitiveType.Cube, new Vector3(x, 0f, 0.2f), new Vector3(0.5f, 0.6f, 1.2f), mat, mo);            // 포 몸체
+                Part(PrimitiveType.Cube, new Vector3(x, 0f, 0.2f), new Vector3(0.5f, 0.6f, 1.2f), mat, mo);            // gun body
                 var b = Part(PrimitiveType.Cylinder, new Vector3(x, 0f, 2.1f), new Vector3(0.12f, 1.6f, 0.12f), dark, mo);
-                b.localRotation = Quaternion.Euler(90f, 0f, 0f);                                                       // 포신
+                b.localRotation = Quaternion.Euler(90f, 0f, 0f);                                                       // barrel
                 var mz = new GameObject("Muzzle").transform;
                 mz.SetParent(mo, false);
                 mz.localPosition = new Vector3(x, 0f, 3.75f);

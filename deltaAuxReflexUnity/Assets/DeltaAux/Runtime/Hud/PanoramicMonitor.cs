@@ -3,13 +3,13 @@ using UnityEngine;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 360° 전방위 모니터 — 조종사를 감싸는 반경 radius(기본 3.5 m) 구, 안쪽 면에 PanoramicMonitor 셰이더.
-    /// 이 오브젝트의 원점 = 조종사 눈, +Z = 기수 (콕핏에 고정).
+    /// 360° all-around monitor — a sphere of radius (default 3.5 m) around the pilot with the PanoramicMonitor shader on its inner face.
+    /// This object's origin = the pilot's eye, +Z = nose (fixed to the cockpit).
     ///
-    /// 씬 오브젝트로 두면 에디터에서도 보인다 ([ExecuteAlways]) → 모니터 위 UI 캔버스를 배치할 때 기준 화면.
-    /// 모양(세로 패널 경계 선 · 돔 · 각도계 · 색 · 창 유리 등)은 재질(material)에서 고친다.
-    /// 실행 중에 바뀌는 값(터널비전 · 피격 · 글리치 · 경고 파동 · UI 텍스처)은 MaterialPropertyBlock으로 넣어
-    /// 재질 에셋은 건드리지 않는다 (재생 중 바뀐 값이 에셋에 저장되지 않음).
+    /// As a scene object it is visible in the editor too ([ExecuteAlways]) → the reference screen for placing UI canvases on the monitor.
+    /// The look (vertical panel edge lines · dome · angle gauges · color · window glass etc.) is edited in the material.
+    /// Runtime values (tunnel vision · hit · glitch · warning ripple · UI textures) go through a MaterialPropertyBlock,
+    /// so the material asset is never touched (values changed during play are not saved to the asset).
     /// </summary>
     [ExecuteAlways]
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
@@ -20,35 +20,35 @@ namespace DeltaAux.Hud
         [Min(0.5f)] public float radius = 3.5f;
         [Range(8, 128)] public int longitudeSegments = 64;
         [Range(4, 64)] public int latitudeSegments = 32;
-        [Tooltip("모니터 모양 재질 (비우면 셰이더로 임시 재질)")]
+        [Tooltip("Monitor look material (empty = temporary material from the shader)")]
         public Material material;
-        [Tooltip("모니터 위 씬 UI 캔버스보다 나중에 그림 (피격 효과 · AR 마커가 UI 위로)")]
+        [Tooltip("Drawn after the scene UI canvases on the monitor (hit effects · AR markers over the UI)")]
         public int sortingOrder = 10;
 
-        [Tooltip("모니터 위 모든 UI 밝기 (야간 눈부심 방지) — 계기판 · 각도계 · 마커 · 조준선 공통")]
+        [Tooltip("Brightness of all UI on the monitor (prevents night glare) — shared by instruments · angle gauges · markers · reticle")]
         [Range(0.05f, 1.5f)] public float uiBrightness = 0.5f;
 
         public static readonly int HudBrightnessId = Shader.PropertyToID("_HudBrightness");
 
-        [Header("Live (CockpitDisplay가 채움)")]
+        [Header("Live (filled by CockpitDisplay)")]
         [Range(0f, 1f)] public float warnWave;
         [Range(0f, 1f)] public float glitch;
-        [Tooltip("피격 파동 감쇠 (1/s)")]
+        [Tooltip("Hit ripple decay (1/s)")]
         public float hitDecay = 0.9f;
-        [Tooltip("피격 순간 글리치 감쇠 (1/s)")]
+        [Tooltip("Hit glitch decay (1/s)")]
         public float hitGlitchDecay = 2.2f;
 
         public static readonly int HitId = Shader.PropertyToID("_Hit");
         public static readonly int GlitchId = Shader.PropertyToID("_Glitch");
         public static readonly int WarnWaveId = Shader.PropertyToID("_WarnWave");
 
-        /// <summary>피격 파동 (1 → 0).</summary>
+        /// <summary>Hit ripple (1 → 0).</summary>
         public float HitPulse { get; private set; }
-        /// <summary>피격 순간 글리치 (1 → 0) — glitch와 큰 쪽이 실제 값.</summary>
+        /// <summary>Momentary hit glitch (1 → 0) — the larger of this and glitch is used.</summary>
         public float HitGlitch { get; private set; }
-        /// <summary>셰이더에 실제로 넣은 글리치.</summary>
+        /// <summary>Glitch actually sent to the shader.</summary>
         public float EffectiveGlitch => Mathf.Max(glitch, HitGlitch);
-        /// <summary>실행 중 값 (텍스처 · 창 위치 · 효과) — 재질 대신 여기에.</summary>
+        /// <summary>Runtime values (textures · window positions · effects) — here instead of the material.</summary>
         public MaterialPropertyBlock Block => block ??= new MaterialPropertyBlock();
         public Material Material => mr != null ? mr.sharedMaterial : null;
 
@@ -81,7 +81,7 @@ namespace DeltaAux.Hud
             {
                 if (mesh != null) DestroyImmediate(mesh);
                 mesh = BuildSphere(radius, longitudeSegments, latitudeSegments);
-                mesh.hideFlags = HideFlags.DontSave;   // 매번 만들어 씀 (씬에 저장 안 함)
+                mesh.hideFlags = HideFlags.DontSave;   // rebuilt every time (not saved in the scene)
                 builtRadius = radius;
             }
             GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -92,7 +92,7 @@ namespace DeltaAux.Hud
                 {
                     var sh = Shader.Find(ShaderName);
                     if (sh != null) tempMat = new Material(sh) { name = "PanoramicMonitor (temp)", hideFlags = HideFlags.DontSave };
-                    else Debug.LogWarning($"[PanoramicMonitor] {ShaderName} 셰이더 없음 — 모니터 효과 꺼짐");
+                    else Debug.LogWarning($"[PanoramicMonitor] {ShaderName} shader not found — monitor effects off");
                 }
                 m = tempMat;
             }
@@ -103,7 +103,7 @@ namespace DeltaAux.Hud
             mr.enabled = m != null;
         }
 
-        /// <summary>피격 — strength 0..1 (파동 · 순간 글리치).</summary>
+        /// <summary>Hit — strength 0..1 (ripple · momentary glitch).</summary>
         public void Hit(float strength)
         {
             strength = Mathf.Clamp01(strength);
@@ -119,7 +119,7 @@ namespace DeltaAux.Hud
                 HitPulse = Mathf.Max(HitPulse - dt * hitDecay, 0f);
                 HitGlitch = Mathf.Max(HitGlitch - dt * hitGlitchDecay, 0f);
             }
-            Shader.SetGlobalFloat(HudBrightnessId, uiBrightness);   // MonitorUI 셰이더(씬 UI · 마커)도 같은 값
+            Shader.SetGlobalFloat(HudBrightnessId, uiBrightness);   // the MonitorUI shader (scene UI · markers) uses the same value
             if (mr == null) return;
             var b = Block;
             b.SetFloat(HitId, HitPulse);
@@ -128,7 +128,7 @@ namespace DeltaAux.Hud
             mr.SetPropertyBlock(b);
         }
 
-        /// <summary>UV 구 (바깥쪽 법선). 눈이 안에 있으므로 보이는 건 늘 안쪽 면.</summary>
+        /// <summary>UV sphere (outward normals). The eye is inside, so the inner face is always what is visible.</summary>
         public static Mesh BuildSphere(float r, int lonSeg, int latSeg)
         {
             var m = new Mesh { name = "PanoramicSphere" };

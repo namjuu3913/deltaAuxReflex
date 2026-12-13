@@ -7,10 +7,10 @@ using UnityEngine.Rendering;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 물 (DeltaAux > Map > Water). CanyonEnvironment의 물(SM_Water 평면 + M_Water 셰이더, 불투명 · 1패스라 가벼움)을 씀.
-    ///   · Add Canyon Water: 데모 씬과 같은 수위로 캐니언 전체에 (캐니언 아래 자식 → 캐니언을 옮기면 같이)
-    ///   · Add Water Plane (whole map): 모든 지형을 덮는 수면 한 장 — y를 올리고 내려 하이트맵 지도에도 호수 · 바다
-    ///   · 수면은 지면 취급 (WaterSurface → GroundProbe 고도 · 레이더, 얇은 BoxCollider → 충돌 · 탄 · 미사일)
+    /// Water (DeltaAux > Map > Water). Uses CanyonEnvironment's water (SM_Water plane + M_Water shader, opaque · single pass, so cheap).
+    ///   · Add Canyon Water: across the whole canyon at the same level as the demo scene (child of the canyon → moves with it)
+    ///   · Add Water Plane (whole map): one water sheet covering all terrain — raise/lower y for lakes · seas on heightmap maps too
+    ///   · the water surface counts as ground (WaterSurface → GroundProbe altitude · radar, thin BoxCollider → collisions · rounds · missiles)
     /// </summary>
     public static class WaterMenu
     {
@@ -18,22 +18,22 @@ namespace DeltaAux.EditorTools
         const string CanyonRoot = "Canyon Map";
         const string CanyonWaterName = "Canyon Water";
         const string PlaneName = "Water Level";
-        // 데모 씬(OpenWorldCanyonDemo)의 수면 위치 — 캐니언 남서 모서리(WC_Terrain_0_0) 기준
+        // water position in the demo scene (OpenWorldCanyonDemo) — relative to the canyon's southwest corner (WC_Terrain_0_0)
         static readonly Vector3 DemoOffset = new Vector3(4059.5f, 2.1404f, 4066.5f);
 
         [MenuItem("DeltaAux/Map/Water/Add Canyon Water")]
         static void AddCanyonWaterMenu()
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Water", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Water", "Stop play mode first.", "OK"); return; }
             var canyon = CanyonMapMenu.FindInactive(CanyonRoot);
-            if (canyon == null) { EditorUtility.DisplayDialog("Water", "씬에 'Canyon Map'이 없습니다 (DeltaAux > Map > Use Canyon Map).", "확인"); return; }
+            if (canyon == null) { EditorUtility.DisplayDialog("Water", "No 'Canyon Map' in the scene (DeltaAux > Map > Use Canyon Map).", "OK"); return; }
             var w = AddCanyonWater(canyon);
             if (w == null) return;
             Selection.activeGameObject = w;
-            Debug.Log($"[DeltaAux] 캐니언 물 — 수면 {w.transform.position.y:0.0} m (데모와 같은 수위). 수위는 '{CanyonWaterName}' y로 조절. 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] Canyon water — surface {w.transform.position.y:0.0} m (same level as the demo). Adjust the level via the y of '{CanyonWaterName}'. Save the scene (Ctrl+S).");
         }
 
-        /// <summary>캐니언 루트 아래에 데모 수위로 물을 (다시) 만듦. Use Canyon Map에서도 부름.</summary>
+        /// <summary>(Re)creates water at the demo level under the canyon root. Also called from Use Canyon Map.</summary>
         public static GameObject AddCanyonWater(GameObject canyon)
         {
             var prev = canyon.transform.Find(CanyonWaterName);
@@ -55,16 +55,16 @@ namespace DeltaAux.EditorTools
         [MenuItem("DeltaAux/Map/Water/Add Water Plane (whole map)")]
         static void AddPlane()
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Water", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Water", "Stop play mode first.", "OK"); return; }
             var ts = Object.FindObjectsByType<Terrain>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            if (ts.Length == 0) { EditorUtility.DisplayDialog("Water", "씬에 켜진 지형이 없습니다.", "확인"); return; }
+            if (ts.Length == 0) { EditorUtility.DisplayDialog("Water", "No enabled terrain in the scene.", "OK"); return; }
             var b = new Bounds(ts[0].GetPosition(), Vector3.zero);
             foreach (var t in ts)
             {
                 b.Encapsulate(t.GetPosition());
                 b.Encapsulate(t.GetPosition() + t.terrainData.size);
             }
-            // 기본 수위: 캐니언 물이 있으면 같은 높이, 없으면 지형 높이 범위 아래쪽 10 %
+            // default level: same height as the canyon water if present, otherwise the lower 10 % of the terrain height range
             float level = b.min.y + b.size.y * 0.1f;
             var cw = GameObject.Find(CanyonWaterName);
             if (cw != null) level = cw.transform.position.y;
@@ -75,8 +75,8 @@ namespace DeltaAux.EditorTools
             if (go == null) return;
             go.transform.position = new Vector3(b.center.x, level, b.center.z);
             Selection.activeGameObject = go;
-            Debug.Log($"[DeltaAux] 수면 {b.size.x / 1000f:0.0} × {b.size.z / 1000f:0.0} km, 높이 {level:0} m — '{PlaneName}'의 y를 움직여 수위 조절 " +
-                      "(Scene 뷰에서 위아래로 끌면 낮은 곳부터 물이 참). 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] Water surface {b.size.x / 1000f:0.0} × {b.size.z / 1000f:0.0} km, height {level:0} m — move the y of '{PlaneName}' to adjust the level " +
+                      "(dragging it up/down in the Scene view fills from the lowest areas). Save the scene (Ctrl+S).");
         }
 
         const string MatPath = "Assets/DeltaAux/Terrain/Water.mat";
@@ -84,15 +84,15 @@ namespace DeltaAux.EditorTools
         const string FoamTex = "Assets/CanyonEnvironment/Textures/Water/T_Water_Wave_Noise_01.png";
 
         /// <summary>
-        /// DeltaAux/Water 셰이더 재질 (Assets/DeltaAux/Terrain/Water.mat — 없으면 만듦, 색 · 물결은 이 재질에서 조절).
-        /// 캐니언의 M_Water는 언리얼 변환 셰이더라 Unity에서 거의 검게 나옴 → 쓰지 않음.
+        /// DeltaAux/Water shader material (Assets/DeltaAux/Terrain/Water.mat — created if missing; color · ripples are adjusted in this material).
+        /// The canyon's M_Water is an Unreal-converted shader and renders almost black in Unity → not used.
         /// </summary>
         static Material WaterMaterial()
         {
             var mat = AssetDatabase.LoadAssetAtPath<Material>(MatPath);
             if (mat != null) return mat;
             var shader = Shader.Find("DeltaAux/Water");
-            if (shader == null) { Debug.LogError("[DeltaAux] DeltaAux/Water 셰이더 없음"); return null; }
+            if (shader == null) { Debug.LogError("[DeltaAux] DeltaAux/Water shader not found"); return null; }
             mat = new Material(shader) { name = "Water" };
             var n = AssetDatabase.LoadAssetAtPath<Texture2D>(NormalTex);
             var f = AssetDatabase.LoadAssetAtPath<Texture2D>(FoamTex);
@@ -118,7 +118,7 @@ namespace DeltaAux.EditorTools
                 }
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Selection.activeObject = mat;
-            Debug.Log($"[DeltaAux] 물 {n}개에 DeltaAux/Water 재질 — 색 · 깊이 · 물결은 {MatPath}에서 조절. 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] DeltaAux/Water material on {n} water object(s) — adjust color · depth · ripples in {MatPath}. Save the scene (Ctrl+S).");
         }
 
         [MenuItem("DeltaAux/Map/Water/Remove All Water")]
@@ -131,19 +131,19 @@ namespace DeltaAux.EditorTools
                 n++;
             }
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-            Debug.Log($"[DeltaAux] 물 {n}개 지움. 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] Removed {n} water object(s). Save the scene (Ctrl+S).");
         }
 
         /// <summary>
-        /// 수면 오브젝트: 루트(WaterSurface + 얇은 BoxCollider, 크기 1) 아래 SM_Water 메시(size만큼 늘림).
-        /// 그림자는 드리우지 않음 (8 km 평면 그림자는 의미 없이 비쌈).
+        /// Water object: an SM_Water mesh (stretched by size) under a root (WaterSurface + thin BoxCollider, size 1).
+        /// Casts no shadows (an 8 km plane shadow is pointlessly expensive).
         /// </summary>
         static GameObject Create(string name, Vector2 size, Transform parent)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
             if (prefab == null)
             {
-                EditorUtility.DisplayDialog("Water", $"{PrefabPath}이 없습니다. CanyonEnvironment 에셋을 임포트하세요.", "확인");
+                EditorUtility.DisplayDialog("Water", $"{PrefabPath} not found. Import the CanyonEnvironment asset.", "OK");
                 return null;
             }
             var srcMf = prefab.GetComponentInChildren<MeshFilter>(true);
@@ -174,7 +174,7 @@ namespace DeltaAux.EditorTools
             col.center = new Vector3(0f, -0.5f, 0f);
             root.AddComponent<WaterSurface>();
             int world = LayerMask.NameToLayer(WorldLayer.Name);
-            if (world >= 0) root.layer = surf.layer = world;   // 충돌 회피 · 탄이 수면을 봄
+            if (world >= 0) root.layer = surf.layer = world;   // collision avoidance · rounds see the water surface
 
             EditorSceneManager.MarkSceneDirty(root.scene);
             return root;

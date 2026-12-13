@@ -5,40 +5,40 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 지대공 포대 (테스트용 — 씬에 놓으면 혼자 동작). 메뉴 DeltaAux → Place Enemy → SAM Site.
-    ///   탐색 레이더(전방위)로 상대 진영 기체를 찾아 STT 락온 → lockTimeBeforeLaunch 동안 유지되면 대형 SAM 발사.
-    ///   SAM은 지령 유도(끝까지 이 레이더 추적점) → 저공 협곡 비행(지형 마스킹 · 클러터) · 빔(노치) · 채프로 회피.
-    ///   선택: 근접 방어 CIWS (ciws = true).
-    /// 플레이어 무기로 파괴 가능 (Targetable Launcher · Enemy 레이어).
+    /// SAM site (for testing — works on its own when placed in a scene). Menu DeltaAux → Place Enemy → SAM Site.
+    ///   Search radar (all-around) finds opposing craft and goes to STT lock → fires a large SAM once the lock holds for lockTimeBeforeLaunch.
+    ///   The SAM is command guided (tracks this radar's point to the end) → evade by low canyon flight (terrain masking · clutter) · beaming (notch) · chaff.
+    ///   Optional: close-in CIWS (ciws = true).
+    /// Destructible by player weapons (Targetable Launcher · Enemy layer).
     /// </summary>
     public sealed class SamSite : MonoBehaviour, IDamageable
     {
         [Header("Missile")]
-        [Tooltip("비우면 코드 기본 대형 SAM (MissileData.CreateHeavySam)")]
+        [Tooltip("Leave empty for the code default large SAM (MissileData.CreateHeavySam)")]
         public MissileData missile;
         public int missilesLeft = 8;
         public int maxInFlight = 2;
         public float launchInterval = 8f;
-        [Tooltip("락온을 이 시간(s) 유지해야 발사")]
+        [Tooltip("Lock must be held this long (s) before launch")]
         public float lockTimeBeforeLaunch = 3f;
         public float minLaunchRange = 1500f;
         public float maxLaunchRange = 18000f;
-        [Tooltip("발사 각 (° 위로) — 대형 SAM은 높게 쏘아 올린 뒤 꺾음")]
+        [Tooltip("Launch angle (° up) — the large SAM is lofted high and then turns")]
         public float launchElevationDeg = 55f;
-        [Tooltip("발사대 위치 (로컬)")]
+        [Tooltip("Launcher position (local)")]
         public Vector3 launchPoint = new Vector3(0f, 4f, 0f);
 
         [Header("Radar")]
-        [Tooltip("레이더 탐지 거리 (m, RCS 5 m² 기준) — 시작할 때 레이더(RadarSensor.maxRange)에 그대로 적용")]
+        [Tooltip("Radar detection range (m, for RCS 5 m²) — applied as-is to the radar (RadarSensor.maxRange) at start")]
         public float radarRange = 18000f;
-        [Tooltip("락을 잃으면 다시 시도하는 간격 (s)")]
+        [Tooltip("Retry interval after losing the lock (s)")]
         public float relockInterval = 1f;
 
         [Header("Hull")]
         public float maxHealth = 30f;
         public bool ciws = true;
         public bool buildModel = true;
-        [Tooltip("회전하는 레이더 안테나 모양 (BuildModel이 채움)")]
+        [Tooltip("Rotating radar antenna shape (filled by BuildModel)")]
         public Transform dish;
 
         public Faction Faction => Faction.Enemy;
@@ -46,12 +46,12 @@ namespace DeltaAux.Combat
         public RadarSensor Radar => radar;
         public float LockHeld { get; private set; }
         public IReadOnlyList<MissileController> InFlight => inFlight;
-        /// <summary>마지막으로 락을 못 건 이유 (탐색 실패 시 플레이어 기준 판정 — 진단용).</summary>
+        /// <summary>Last reason a lock could not be made (judged relative to the player on search failure — for diagnostics).</summary>
         public RadarLoss LastReason { get; private set; } = RadarLoss.None;
-        /// <summary>진단: 마지막 판정 때 플레이어까지 거리 (m).</summary>
+        /// <summary>Diagnostics: distance to the player at the last check (m).</summary>
         public float LastTargetDistance { get; private set; }
 
-        /// <summary>한 줄 상태 (테스트 오버레이용).</summary>
+        /// <summary>One-line status (for the test overlay).</summary>
         public string Status
         {
             get
@@ -110,7 +110,7 @@ namespace DeltaAux.Combat
                 radar.searchInterval = 1f;
             }
             radar.faction = Faction.Enemy;
-            radar.maxRange = radarRange;   // 프리팹 · 씬에 저장된 레이더 값보다 radarRange가 우선
+            radar.maxRange = radarRange;   // radarRange takes precedence over radar values saved in the prefab · scene
             if (ciws && GetComponentInChildren<CiwsTurret>() == null)
             {
                 var cg = new GameObject("CIWS");
@@ -152,7 +152,7 @@ namespace DeltaAux.Combat
             }
             if (dish != null) dish.rotation = Quaternion.LookRotation(Flat(radar.TrackPosition - dish.position), Vector3.up);
             LockHeld += dt;
-            if (radar.LockedTarget == null) return;   // 채프 추적 중이면 새로 쏘지 않음
+            if (radar.LockedTarget == null) return;   // do not fire again while tracking chaff
             float d = Vector3.Distance(transform.position, radar.TrackPosition);
             if (LockHeld >= lockTimeBeforeLaunch && cooldown <= 0f && missilesLeft > 0 && inFlight.Count < maxInFlight
                 && d >= minLaunchRange && d <= maxLaunchRange)
@@ -172,7 +172,7 @@ namespace DeltaAux.Combat
                 float d = Vector3.Distance(transform.position, t.Position);
                 if (d < bestD) { bestD = d; best = t; }
             }
-            // 진단: 아무것도 못 찾았으면 플레이어를 왜 못 보는지 기록
+            // diagnostics: if nothing was found, record why the player is not seen
             var p = best != null ? best : FindPlayer();
             if (p != null)
             {
@@ -188,7 +188,7 @@ namespace DeltaAux.Combat
             return null;
         }
 
-        /// <summary>지금 락온한 표적에 한 발 (조건 무시 — 테스트 트리거용). 락이 없으면 가장 가까운 상대 기체를 먼저 락온.</summary>
+        /// <summary>One shot at the currently locked target (ignores conditions — for the test trigger). Without a lock, first locks the nearest opposing craft.</summary>
         public MissileController ForceLaunch()
         {
             if (!IsAlive || missilesLeft <= 0) return null;
@@ -197,7 +197,7 @@ namespace DeltaAux.Combat
                 var t = PickTarget();
                 if (t == null) t = FindPlayer();
                 if (t == null) return null;
-                radar.Lock(t);   // 실패해도 발사 (기억 유도 후 상실)
+                radar.Lock(t);   // fire even if the lock fails (memory guidance, then lost)
                 if (!radar.IsTracking) return LaunchAt(t);
             }
             return Launch();
@@ -236,10 +236,10 @@ namespace DeltaAux.Combat
         }
 
         // ─────────────────────────────────────────────
-        //  간단한 모양 (외부 에셋 없음)
+        //  Simple shape (no external assets)
         // ─────────────────────────────────────────────
 
-        /// <summary>임시 도형 모양 (에디터 프리팹 빌더도 씀 — mat = 재질 에셋, null이면 코드로).</summary>
+        /// <summary>Placeholder shape (also used by the editor prefab builder — mat = material asset, null = built in code).</summary>
         public void BuildModel(Material mat)
         {
             if (mat == null) mat = CombatFx.MakeUnlit(new Color(0.42f, 0.44f, 0.38f), false);

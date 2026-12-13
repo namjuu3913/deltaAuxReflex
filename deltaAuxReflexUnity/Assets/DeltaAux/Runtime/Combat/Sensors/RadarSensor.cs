@@ -5,132 +5,132 @@ using UnityEngine;
 
 namespace DeltaAux.Combat
 {
-    /// <summary>탐지 실패 · 락 해제 이유 (HUD · 로그 · 테스트).</summary>
+    /// <summary>Reason for a detection failure · lock release (HUD · log · tests).</summary>
     public enum RadarLoss { None, OutOfRange, OutOfCone, TerrainMasked, Clutter, Notched, Chaff, TargetDestroyed, Released }
 
-    /// <summary>도플러 노치 기준 속도.</summary>
+    /// <summary>Doppler notch reference speed.</summary>
     public enum NotchReference
     {
-        /// <summary>표적의 지면 기준 시선 속도 (실제 펄스 도플러: 지면 클러터와 속도가 같아지면 노치) — 레이더가 움직여도 맞음.</summary>
+        /// <summary>Target's ground-referenced line-of-sight speed (real pulse Doppler: notched when it matches ground clutter speed) — correct even when the radar moves.</summary>
         GroundReferenced,
-        /// <summary>레이더 대비 상대 접근 속도 (Dot(targetVel − radarVel, LOS)) — 정지 레이더에서는 위와 같음.</summary>
+        /// <summary>Closing speed relative to the radar (Dot(targetVel − radarVel, LOS)) — same as above for a stationary radar.</summary>
         RelativeToRadar,
     }
 
-    /// <summary>한 번의 탐지 판정 결과.</summary>
+    /// <summary>Result of one detection check.</summary>
     public struct RadarReturn
     {
         public bool detected;
         public RadarLoss reason;
         public float distance;
-        /// <summary>상대 접근 속도 (m/s, +는 가까워짐) = −Dot(targetVel − radarVel, LOS).</summary>
+        /// <summary>Relative closing speed (m/s, + = approaching) = −Dot(targetVel − radarVel, LOS).</summary>
         public float closingSpeed;
-        /// <summary>노치 판정에 쓴 시선 속도 크기 (m/s).</summary>
+        /// <summary>Magnitude of the line-of-sight speed used for the notch check (m/s).</summary>
         public float notchVelocity;
-        /// <summary>지면 클러터 세기 0..1 (내려다봄 × 저고도 · 배경 지면).</summary>
+        /// <summary>Ground clutter strength 0..1 (look-down × low altitude · ground background).</summary>
         public float clutter;
-        /// <summary>배경이 지면 (시선 연장선이 지면에 닿거나 내려다보는 중).</summary>
+        /// <summary>Background is the ground (the LOS extension hits the ground or looking down).</summary>
         public bool groundBackdrop;
-        /// <summary>이 표적에 대한 유효 탐지 거리 (RCS · 클러터 반영, m).</summary>
+        /// <summary>Effective detection range against this target (RCS · clutter included, m).</summary>
         public float effectiveRange;
     }
 
     /// <summary>
-    /// 펄스 도플러 레이더 — 적 전투기 · SAM 포대 · ARH 미사일 탐색기가 공통으로 쓴다.
+    /// Pulse-Doppler radar — shared by enemy fighters · SAM sites · ARH missile seekers.
     ///
-    ///   탐색(Search): searchInterval마다 상대 진영 표적을 훑어 Contacts 갱신.
-    ///   추적(STT 락온): Lock(t) 후 매 물리 스텝 판정 — 실패하면 즉시(지형 · 노치) 또는 확률적으로(클러터) 락 해제.
+    ///   Search: every searchInterval it sweeps opposing-side targets and updates Contacts.
+    ///   Track (STT lock): after Lock(t), checked every physics step — on failure the lock drops immediately (terrain · notch) or probabilistically (clutter).
     ///
-    ///   판정 순서:
-    ///     1) 거리: 유효 거리 = maxRange × (RCS / 5 m²)^¼ × 클러터 감소
-    ///     2) 스캔 콘: 방위각 · 고각 반각 안
-    ///     3) 지형 마스킹: 레이더 → 표적 Linecast가 지형 · 장애물에 걸리면 즉시 탐지 불가 · 락 해제
-    ///     4) 지면 클러터: 내려다보는 각도(look-down) × 표적 AGL이 낮을수록(≤ clutterAgl) 거리 · 락 유지 확률 급감.
-    ///        배경 지면 = 내려다보거나, 시선 연장선이 지면(산 등)에 닿음
-    ///     5) 도플러 노치: 배경이 지면이고 |시선 속도| ≤ notchSpeed (≈ 빔 기동 90° ± 10°) → 도플러 필터에 걸려 탐지 상실
-    ///     6) 채프: 추적 중 채프가 같은 분해능 셀(각도 · 거리)에 있고 도플러가 겹치면 확률적으로 락이 채프로 넘어감
+    ///   Check order:
+    ///     1) range: effective range = maxRange × (RCS / 5 m²)^¼ × clutter reduction
+    ///     2) scan cone: within azimuth · elevation half angles
+    ///     3) terrain masking: if the radar → target Linecast hits terrain · obstacles, immediately undetectable · lock released
+    ///     4) ground clutter: the steeper the look-down angle × the lower the target AGL (≤ clutterAgl), the sharper the drop in range · lock hold probability.
+    ///        ground background = looking down, or the LOS extension hits the ground (mountains etc.)
+    ///     5) Doppler notch: ground background and |LOS speed| ≤ notchSpeed (≈ beam maneuver 90° ± 10°) → caught in the Doppler filter, detection lost
+    ///     6) chaff: while tracking, if chaff is in the same resolution cell (angle · range) with overlapping Doppler, the lock probabilistically moves to the chaff
     /// </summary>
-    [DefaultExecutionOrder(-50)]   // ThreatManager(-45) · 미사일보다 먼저 추적 갱신
+    [DefaultExecutionOrder(-50)]   // updates tracks before ThreatManager (-45) · missiles
     public sealed class RadarSensor : MonoBehaviour
     {
         [Header("Coverage")]
         public Faction faction = Faction.Enemy;
-        [Tooltip("RCS 5 m² 표적 기준 최대 탐지 거리 (m)")]
+        [Tooltip("Max detection range for an RCS 5 m² target (m)")]
         public float maxRange = 20000f;
-        [Tooltip("방위각 스캔 반각 (°, 180 = 전방위)")]
+        [Tooltip("Azimuth scan half angle (°, 180 = all-around)")]
         [Range(1f, 180f)] public float azimuthHalfDeg = 60f;
-        [Tooltip("고각 스캔 반각 (°, 90 = 위아래 전부)")]
+        [Tooltip("Elevation scan half angle (°, 90 = fully up and down)")]
         [Range(1f, 90f)] public float elevationHalfDeg = 60f;
-        [Tooltip("스캔 콘 기준 방향 (비우면 이 오브젝트). 회전하는 안테나 등")]
+        [Tooltip("Scan cone reference direction (empty = this object). For rotating antennas etc.")]
         public Transform antenna;
-        [Tooltip("탐색 갱신 간격 (s)")]
+        [Tooltip("Search update interval (s)")]
         public float searchInterval = 0.5f;
-        [Tooltip("탐색 모드 사용 (미사일 탐색기는 끔 — 락온만)")]
+        [Tooltip("Use search mode (off for missile seekers — lock only)")]
         public bool search = true;
 
         [Header("Terrain masking")]
-        [Tooltip("지형 · 장애물 레이어 (비우면 Default + World)")]
+        [Tooltip("Terrain · obstacle layers (empty = Default + World)")]
         public LayerMask terrainMask;
 
         [Header("Ground clutter (look-down)")]
-        [Tooltip("이 AGL(m) 이하 표적은 클러터 최대")]
+        [Tooltip("Targets at or below this AGL (m) get max clutter")]
         public float clutterAgl = 150f;
-        [Tooltip("이 AGL(m) 이상이면 클러터 없음")]
+        [Tooltip("No clutter at or above this AGL (m)")]
         public float clutterFadeAgl = 600f;
-        [Tooltip("이 내려다봄 각도(°)에서 클러터 최대 (0° = 수평)")]
+        [Tooltip("Max clutter at this look-down angle (°) (0° = horizontal)")]
         public float lookDownFullDeg = 3f;
-        [Tooltip("클러터 최대일 때 탐지 거리 배율")]
+        [Tooltip("Detection range multiplier at max clutter")]
         [Range(0.05f, 1f)] public float clutterRangeFactor = 0.3f;
-        [Tooltip("클러터 최대일 때 1초 동안 락이 유지될 확률")]
+        [Tooltip("Probability the lock holds for 1 second at max clutter")]
         [Range(0f, 1f)] public float clutterHoldPerSecond = 0.55f;
-        [Tooltip("시선 연장선이 이 거리(m) 안에서 지면에 닿으면 배경 지면")]
+        [Tooltip("Ground background if the LOS extension hits the ground within this distance (m)")]
         public float backdropRange = 15000f;
-        [Tooltip("지형이 없을 때 지면 높이 (m)")]
+        [Tooltip("Ground height when there is no terrain (m)")]
         public float fallbackGroundY = 0f;
 
         [Header("Doppler notch")]
         public NotchReference notchReference = NotchReference.GroundReferenced;
-        [Tooltip("|시선 속도|가 이 값(m/s) 이하이고 배경이 지면이면 노치")]
+        [Tooltip("Notched when |LOS speed| is at or below this (m/s) and the background is the ground")]
         public float notchSpeed = 40f;
 
         [Header("Chaff")]
-        [Tooltip("각도 분해능 (°) — 채프와 표적이 이 안이면 같은 셀")]
+        [Tooltip("Angular resolution (°) — chaff and target within this share a cell")]
         public float chaffAngleDeg = 2.5f;
-        [Tooltip("거리 게이트 (m)")]
+        [Tooltip("Range gate (m)")]
         public float chaffRangeGate = 300f;
-        [Tooltip("도플러 게이트 (m/s) — 채프와 표적의 시선 속도 차가 이 안이어야 넘어감")]
+        [Tooltip("Doppler gate (m/s) — the LOS speed difference between chaff and target must be within this to transfer")]
         public float chaffDopplerGate = 60f;
-        [Tooltip("조건이 맞은 채프 하나당 기본 전이 확률")]
+        [Tooltip("Base transfer probability per qualifying chaff")]
         [Range(0f, 1f)] public float chaffSeduceChance = 0.6f;
-        [Tooltip("채프 저항 (ECCM) 0..1")]
+        [Tooltip("Chaff resistance (ECCM) 0..1")]
         [Range(0f, 1f)] public float chaffResistance = 0f;
 
-        [Tooltip("판정용 난수 시드 (0 = 무작위)")]
+        [Tooltip("Random seed for checks (0 = random)")]
         public int seed;
 
         static readonly List<RadarSensor> active = new List<RadarSensor>();
         public static IReadOnlyList<RadarSensor> Active => active;
 
-        /// <summary>지금 추적 중인 진짜 표적 (채프로 넘어갔으면 null).</summary>
+        /// <summary>The real target currently tracked (null if transferred to chaff).</summary>
         public Targetable LockedTarget { get; private set; }
-        /// <summary>채프로 넘어가 추적 중인 기만체.</summary>
+        /// <summary>Decoy tracked after transferring to chaff.</summary>
         public Countermeasure SeducedBy { get; private set; }
         public bool IsTracking => LockedTarget != null || SeducedBy != null;
-        /// <summary>추적점 (표적 또는 채프) — 미사일 데이터링크 · 탐색기가 쫓는 곳.</summary>
+        /// <summary>Track point (target or chaff) — where the missile datalink · seeker heads.</summary>
         public Vector3 TrackPosition { get; private set; }
         public Vector3 TrackVelocity { get; private set; }
         public float TrackAge { get; private set; }
         public RadarReturn LastReturn { get; private set; }
         public RadarLoss LastLoss { get; private set; }
-        /// <summary>전원 · 송신 중 (RWR이 감지). 미사일 탐색기는 Pitbull 전까지 꺼져 있음.</summary>
+        /// <summary>Powered · emitting (detected by RWR). Missile seekers stay off until Pitbull.</summary>
         public bool Emitting { get; set; } = true;
-        /// <summary>이 레이더를 단 미사일 (ARH 탐색기). ThreatManager가 레이더 락이 아니라 미사일 위협으로 분류.</summary>
+        /// <summary>Missile carrying this radar (ARH seeker). ThreatManager classifies it as a missile threat, not a radar lock.</summary>
         public MissileBase HostMissile { get; set; }
 
-        /// <summary>탐색 모드에서 보이는 표적.</summary>
+        /// <summary>Targets visible in search mode.</summary>
         public IReadOnlyList<Targetable> Contacts => contacts;
 
-        /// <summary>레이더 자신의 속도 (비우면 Rigidbody / 위치 변화로).</summary>
+        /// <summary>The radar's own velocity (empty = from Rigidbody / position change).</summary>
         public Func<Vector3> VelocityProvider { get; set; }
 
         public event Action<Targetable> Locked;
@@ -200,10 +200,10 @@ namespace DeltaAux.Combat
         }
 
         // ─────────────────────────────────────────────
-        //  탐색 · 락온
+        //  Search · lock
         // ─────────────────────────────────────────────
 
-        /// <summary>지금 보이는 상대 진영 표적 목록 갱신 (확률 없음 — 탐지 여부만).</summary>
+        /// <summary>Updates the list of currently visible opposing targets (no randomness — detection only).</summary>
         public void Scan()
         {
             contacts.Clear();
@@ -215,7 +215,7 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>표적 락온 시도. 지금 탐지되면 true.</summary>
+        /// <summary>Tries to lock a target. true if detected right now.</summary>
         public bool Lock(Targetable t)
         {
             if (!Targetable.Valid(t) || !Emitting) return false;
@@ -243,7 +243,7 @@ namespace DeltaAux.Combat
             if (IsTracking) Drop(RadarLoss.Released);
         }
 
-        /// <summary>이 레이더가 t를 락온(STT)하고 송신 중 — RWR "SPIKE".</summary>
+        /// <summary>This radar has t locked (STT) and is emitting — RWR "SPIKE".</summary>
         public bool IsLocking(Targetable t) => Emitting && t != null && LockedTarget == t;
 
         void UpdateTrack(float dt)
@@ -252,7 +252,7 @@ namespace DeltaAux.Combat
             if (!Emitting) { Drop(RadarLoss.Released); return; }
             if (SeducedBy != null)
             {
-                // 채프를 쫓는 중: 채프가 레이더에 보이는 동안 유지, 다 퍼지면 상실
+                // chasing chaff: held while the chaff is visible to the radar, lost once it disperses
                 if (!SeducedBy.Alive || SeducedBy.RadarStrength < 1f) { Drop(RadarLoss.Chaff); return; }
                 var rc = EvaluatePoint(SeducedBy.Position, SeducedBy.Velocity, SeducedBy.RadarStrength, null);
                 if (!rc.detected) { Drop(rc.reason); return; }
@@ -265,7 +265,7 @@ namespace DeltaAux.Combat
             var r = Evaluate(LockedTarget);
             LastReturn = r;
             if (!r.detected) { Drop(r.reason); return; }
-            // 클러터: 락 유지 확률 (1초당 hold → 스텝당 hold^dt)
+            // clutter: lock hold probability (hold per second → hold^dt per step)
             if (r.clutter > 0f)
             {
                 float holdPerSec = Mathf.Lerp(1f, clutterHoldPerSecond, r.clutter);
@@ -276,7 +276,7 @@ namespace DeltaAux.Combat
             CheckChaff(r);
         }
 
-        /// <summary>추적 셀에 채프가 겹치면 확률적으로 채프로 락 전이 (채프 하나당 한 번만 판정).</summary>
+        /// <summary>If chaff overlaps the track cell, probabilistically transfers the lock to the chaff (checked only once per chaff).</summary>
         void CheckChaff(in RadarReturn tr)
         {
             var cms = Countermeasure.All;
@@ -294,11 +294,11 @@ namespace DeltaAux.Combat
                 float cDist = toC.magnitude;
                 if (Mathf.Abs(cDist - tDist) > chaffRangeGate) continue;
                 if (Vector3.Angle(toT, toC) > chaffAngleDeg) continue;
-                // 같은 셀 — 반사 면적이 피는 동안 판정 (bloom 후 한 번)
+                // same cell — checked while the reflective area blooms (once after bloom)
                 if (c.Age < 0.2f) continue;
                 rolledChaff.Add(c);
                 float cRadial = Vector3.Dot(c.Velocity - NotchFrameVelocity, toC / Mathf.Max(cDist, 0.01f));
-                if (Mathf.Abs(cRadial - tRadial) > chaffDopplerGate) continue;   // 도플러가 달라 구분됨
+                if (Mathf.Abs(cRadial - tRadial) > chaffDopplerGate) continue;   // Doppler differs, so it's distinguishable
                 float rcsT = SignatureProfile.RcsOf(LockedTarget);
                 float ratio = c.RadarStrength / (c.RadarStrength + rcsT);
                 float p = chaffSeduceChance * (1f - chaffResistance) * Mathf.Clamp01(ratio * 1.25f);
@@ -329,19 +329,19 @@ namespace DeltaAux.Combat
         }
 
         // ─────────────────────────────────────────────
-        //  판정
+        //  Checks
         // ─────────────────────────────────────────────
 
         Vector3 NotchFrameVelocity => notchReference == NotchReference.RelativeToRadar ? OwnVelocity : Vector3.zero;
 
-        /// <summary>표적 하나 판정 (확률 요소 없음).</summary>
+        /// <summary>Checks one target (no random factor).</summary>
         public RadarReturn Evaluate(Targetable t)
         {
             if (!Targetable.Valid(t)) return new RadarReturn { reason = RadarLoss.TargetDestroyed };
             return EvaluatePoint(t.Position, t.Velocity, SignatureProfile.RcsOf(t), t);
         }
 
-        /// <summary>임의 점 판정 (rcs m², self = 지형 레이에서 무시할 표적).</summary>
+        /// <summary>Checks an arbitrary point (rcs m², self = target ignored by the terrain ray).</summary>
         public RadarReturn EvaluatePoint(Vector3 pos, Vector3 vel, float rcs, Targetable self)
         {
             var r = new RadarReturn();
@@ -353,30 +353,30 @@ namespace DeltaAux.Combat
             Vector3 los = d / dist;
             r.closingSpeed = -Vector3.Dot(vel - OwnVelocity, los);
 
-            // 2) 스캔 콘 (레이더 좌표: +Z 정면)
+            // 2) scan cone (radar coordinates: +Z ahead)
             Vector3 l = Frame.InverseTransformDirection(los);
             float az = Mathf.Atan2(l.x, l.z) * Mathf.Rad2Deg;
             float el = Mathf.Atan2(l.y, new Vector2(l.x, l.z).magnitude) * Mathf.Rad2Deg;
             if (Mathf.Abs(az) > azimuthHalfDeg || Mathf.Abs(el) > elevationHalfDeg) { r.reason = RadarLoss.OutOfCone; return r; }
 
-            // 4) 클러터: 내려다봄 × 저고도, 또는 시선 연장선 뒤에 지면
+            // 4) clutter: look-down × low altitude, or ground behind the LOS extension
             float agl = Agl(pos);
             float lowAlt = 1f - Mathf.Clamp01((agl - clutterAgl) / Mathf.Max(clutterFadeAgl - clutterAgl, 1f));
-            float lookDownDeg = -Mathf.Asin(Mathf.Clamp(los.y, -1f, 1f)) * Mathf.Rad2Deg;   // + = 아래를 봄
+            float lookDownDeg = -Mathf.Asin(Mathf.Clamp(los.y, -1f, 1f)) * Mathf.Rad2Deg;   // + = looking down
             float lookDown = Mathf.Clamp01(lookDownDeg / Mathf.Max(lookDownFullDeg, 0.01f));
             bool backdrop = lookDownDeg > 0.25f || BackdropIsGround(pos, los);
             r.groundBackdrop = backdrop;
             r.clutter = backdrop ? Mathf.Max(lookDown, 0.5f) * lowAlt : 0f;
 
-            // 1) 거리 (레이더 방정식: R ∝ RCS^¼)
+            // 1) range (radar equation: R ∝ RCS^¼)
             float rcsScale = Mathf.Pow(Mathf.Max(rcs, 0.01f) / SignatureProfile.DefaultRcs, 0.25f);
             r.effectiveRange = maxRange * rcsScale * Mathf.Lerp(1f, clutterRangeFactor, r.clutter);
             if (dist > r.effectiveRange) { r.reason = r.clutter > 0.01f && dist <= maxRange * rcsScale ? RadarLoss.Clutter : RadarLoss.OutOfRange; return r; }
 
-            // 3) 지형 마스킹
+            // 3) terrain masking
             if (Masked(o, pos, self)) { r.reason = RadarLoss.TerrainMasked; return r; }
 
-            // 5) 도플러 노치 (배경이 지면일 때만 — 하늘 배경이면 클러터가 없어 0 도플러도 보임)
+            // 5) Doppler notch (only with a ground background — against the sky there's no clutter so even 0 Doppler is visible)
             r.notchVelocity = Mathf.Abs(Vector3.Dot(vel - NotchFrameVelocity, los));
             if (backdrop && r.notchVelocity <= notchSpeed) { r.reason = RadarLoss.Notched; return r; }
 
@@ -388,7 +388,7 @@ namespace DeltaAux.Combat
         {
             if (!Physics.Linecast(from, to, out var hit, Mask, QueryTriggerInteraction.Ignore)) return false;
             if (self != null && hit.collider.GetComponentInParent<Targetable>() == self) return false;
-            // 레이더 자신(포대 몸체 등)에 걸린 경우: 그 너머로 다시
+            // hit the radar itself (site body etc.): retry beyond it
             if (hit.collider.transform.IsChildOf(transform.root))
             {
                 Vector3 dir = (to - from).normalized;
@@ -399,20 +399,20 @@ namespace DeltaAux.Combat
 
         bool BackdropIsGround(Vector3 pos, Vector3 los)
         {
-            if (los.y >= 0f && Terrain.activeTerrains.Length == 0) return false;   // 평평한 바닥만: 올려다보면 하늘
+            if (los.y >= 0f && Terrain.activeTerrains.Length == 0) return false;   // flat floor only: looking up is sky
             if (Physics.Raycast(pos + los * 2f, los, backdropRange, Mask, QueryTriggerInteraction.Ignore)) return true;
-            if (los.y < 0f) return true;   // 지형 밖이어도 아래를 보면 지면
+            if (los.y < 0f) return true;   // looking down is ground even outside the terrain
             return false;
         }
 
-        /// <summary>지형 기준 고도 (지형이 없으면 fallbackGroundY 기준).</summary>
+        /// <summary>Altitude above terrain (relative to fallbackGroundY without terrain).</summary>
         public float Agl(Vector3 p)
         {
             var a = GroundProbe.AltitudeAgl(p);
             return a ?? p.y - fallbackGroundY;
         }
 
-        // 테스트용
+        // for tests
         public void ReseedForTest(int s) => rng = new System.Random(s);
     }
 }

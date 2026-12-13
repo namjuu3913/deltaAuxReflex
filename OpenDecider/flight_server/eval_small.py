@@ -1,13 +1,13 @@
-"""opendecider-small: FP8 서버 경로 검증 (정확도 · 지연)
+"""opendecider-small: FP8 server path validation (accuracy · latency)
 
-  # 1) 기준: 패키지의 정확한 경로 (bf16, 질문 하나씩) — VRAM ~9 GB 필요 → GPU 0 (4080 SUPER)
+  # 1) reference: the package's exact path (bf16, one question at a time) — needs ~9 GB VRAM → GPU 0 (4080 SUPER)
   python eval_small.py run --mode reference --gpu 0 --out ref.json
-  # 2) 서버 경로 (세트별 배치 + CUDA Graph), FP8 on GPU 1 (5060)
+  # 2) server path (batched per set + CUDA Graph), FP8 on GPU 1 (5060)
   python eval_small.py run --mode server --quant fp8 --gpu 1 --out fp8.json
-  # 3) 비교: 최상위 답 일치율, 확률 차이, 게임 문턱(evade 0.55) 판정 일치
+  # 3) compare: top-answer agreement, probability difference, agreement on the game threshold (evade 0.55)
   python eval_small.py compare ref.json fp8.json
 
-케이스는 게임(Unity ThreatAdvisor / TargetPriority)이 실제로 만드는 문장 형식 그대로.
+Cases use exactly the sentence format the game (Unity ThreatAdvisor / TargetPriority) actually produces.
 """
 from __future__ import annotations
 

@@ -1,24 +1,24 @@
-// 360° 전방위 모니터 — 조종사를 감싸는 구의 안쪽 면. 모든 UI는 이 화면 위에만 뜬다.
-// 눈이 구 안에 있어 시선마다 면을 정확히 한 번 지나므로 Cull Off = 안쪽 면만 그리는 것과 같음 (감김 방향과 무관).
-// 기체 기준 방향은 오브젝트 공간 (구가 콕핏과 함께 돌므로 +Z = 기수, +Y = 기체 위).
+// 360° all-around monitor — the inner surface of a sphere surrounding the pilot. All UI appears only on this screen.
+// The eye is inside the sphere, so each view ray crosses the surface exactly once; Cull Off = drawing only the inner face (independent of winding).
+// Body-relative directions are in object space (the sphere rotates with the cockpit, so +Z = nose, +Y = hull up).
 //
-// 층 (아래 → 위, 프리멀티플라이 합성):
-//   ① 바깥 전장 (투과)
-//   ② 디스플레이 면: 가운데 띠는 세로로 긴 직사각형 패널(_Columns장, 위아래 ±_BandDeg)이 둘러싸고
-//      띠 위 · 아래는 이음매 없는 반구 (돔). 화면 효과 없음 — 패널 경계에 가는 빛 선만. 터널비전 암전 · 피격 파동 · 경고 파동 · 글리치
-//   ②' 각도계 (기존 HUD 스타일 그대로, 모니터 위에 월드 기준으로):
-//      헤딩 레일 1줄 — 이중 선 + 기울어진 눈금(5°) + 글자(10°, N E S W), 늘 실제 수평에 고정, 좌우 피치 밴드 바깥쪽 (밴드 사이 앞쪽은 비움)
-//      피치 테이프 2줄 — 기수 좌우 _TapeOffsetDeg에 구를 두르는 밴드(극점에서 모이지 않음): 척추 + 안쪽 눈금(2° · 10°)
-//                       + 글자(10°), 머리 위를 넘어 등 뒤까지 이어짐, 늘 실제 수직 + 현재 피치 포인터(마름모)
-//      정면 메인 패널 안에는 헤딩 레일 없음 (_HideOnMainPanel, 피치 밴드는 보임). 색은 모두 흰색
-//   ③ 계기 창 (_PanelC/_PanelL/_PanelR — 각도 사각형 _RectC/L/R = 중심 yaw, 중심 pitch, 가로°, 세로°; _WindowMask로 창별 켬)
-//      기본: 좌 · 우 창만. 중앙 HUD는 ④ AR 앞면에 실제 각도 1:1로 그림
-//   ④ AR 층 (_Ar0.._Ar5 — 기체 고정 큐브 6면을 찍은 텍스처, 방향으로 샘플 → 중앙 HUD · 표적 마커가 실제 방향에)
+// Layers (bottom → top, premultiplied compositing):
+//   ① outside battlefield (pass-through)
+//   ② display surface: the middle band is surrounded by tall rectangular panels (_Columns panels, ±_BandDeg up/down),
+//      above/below the band is a seamless dome. No screen effects — only thin light lines at panel edges. Tunnel-vision blackout · hit ripple · warning ripple · glitch
+//   ②' angle gauges (same as the existing HUD style, world-fixed on the monitor):
+//      1 heading rail — double line + slanted ticks (5°) + labels (10°, N E S W), always locked to the true horizon, outside the left/right pitch bands (the front between the bands stays empty)
+//      2 pitch tapes — bands wrapping the sphere at _TapeOffsetDeg left/right of the nose (do not converge at the poles): spine + inner ticks (2° · 10°)
+//                       + labels (10°), continuing over the head to behind the back, always truly vertical + current pitch pointer (diamond)
+//      no heading rail inside the front main panel (_HideOnMainPanel; pitch bands stay visible). All white
+//   ③ instrument windows (_PanelC/_PanelL/_PanelR — angle rects _RectC/L/R = center yaw, center pitch, width°, height°; _WindowMask enables per window)
+//      default: left · right windows only. The central HUD is drawn 1:1 at true angles on the ④ AR front face
+//   ④ AR layer (_Ar0.._Ar5 — textures captured from the 6 faces of a hull-fixed cube, sampled by direction → central HUD · target markers in their true directions)
 //
-// 스크립트가 움직이는 파라미터:
-//   _Hit       0..1  피격 파동 — 1에서 0으로 줄며 기수 → 뒤쪽으로 빨간 고리 + 순간 번쩍
-//   _Glitch    0..1  노이즈 · 글리치 띠 (피격 순간 · 패닉 지속) — UI도 띠마다 옆으로 밀림
-//   _WarnWave  0..1  외곽 경고 테두리 파동 (패닉)
+// Parameters driven by scripts:
+//   _Hit       0..1  hit ripple — as it falls from 1 to 0, a red ring travels nose → rear + a flash
+//   _Glitch    0..1  noise · glitch bands (on hit · during panic) — UI also shifts sideways per band
+//   _WarnWave  0..1  outer warning border ripple (panic)
 Shader "DeltaAux/PanoramicMonitor"
 {
     Properties
@@ -97,7 +97,7 @@ Shader "DeltaAux/PanoramicMonitor"
             TEXTURE2D(_PanelC); TEXTURE2D(_PanelL); TEXTURE2D(_PanelR);
             TEXTURE2D(_Ar0); TEXTURE2D(_Ar1); TEXTURE2D(_Ar2); TEXTURE2D(_Ar3); TEXTURE2D(_Ar4); TEXTURE2D(_Ar5);
             SamplerState hud_linear_clamp_sampler;
-            float _HudBrightness;   // 전역 (PanoramicMonitor.uiBrightness) — 0(미설정)이면 1   // 인라인 샘플러 (텍스처 9장이 한 샘플러 공유)
+            float _HudBrightness;   // global (PanoramicMonitor.uiBrightness) — 1 if 0 (unset)   // inline sampler (9 textures share one sampler)
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _Tint;
@@ -166,7 +166,7 @@ Shader "DeltaAux/PanoramicMonitor"
                 return frac(p.x * p.y);
             }
 
-            // 선 하나의 덮임 (dist, 폭, 픽셀 크기 모두 °)
+            // coverage of one line (dist, width, pixel size all in °)
             float LineA(float dist, float width, float px)
             {
                 return 1.0 - smoothstep(width * 0.5 - px * 0.5, width * 0.5 + px, abs(dist));
@@ -174,21 +174,21 @@ Shader "DeltaAux/PanoramicMonitor"
 
             float WrapDeg(float x) { return x - 360.0 * round(x / 360.0); }
 
-            // 3 × 5 픽셀 글자: 0-9, 10 N, 11 E, 12 S, 13 W, 14 '-', 15 빈칸
+            // 3 × 5 pixel glyphs: 0-9, 10 N, 11 E, 12 S, 13 W, 14 '-', 15 blank
             static const int kFont[16] = { 31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695,
                                            24573, 31207, 31183, 23549, 448, 0 };
 
             float GlyphBit(int c, int col, int row)
             {
                 if (col < 0 || col > 2 || row < 0 || row > 4) return 0.0;
-                int bit = (4 - row) * 3 + (2 - col);   // row 0 = 맨 아래
+                int bit = (4 - row) * 3 + (2 - col);   // row 0 = bottom
                 return (float)((kFont[clamp(c, 0, 15)] >> bit) & 1);
             }
 
-            // 글자 3개짜리 라벨: q = 라벨 중심 기준 (°, x 오른쪽 · y 위), h = 글자 높이(°). 4점 슈퍼샘플로 부드럽게
+            // 3-character label: q = relative to the label center (°, x right · y up), h = glyph height (°). Smoothed with 4-point supersampling
             float Label3(float2 q, float h, int c0, int c1, int c2, int count, float px)
             {
-                float s = h / 5.0;                       // 픽셀 한 칸
+                float s = h / 5.0;                       // one pixel cell
                 float wPx = count * 4.0 - 1.0;
                 if (abs(q.x) > (wPx * 0.5 + 1.0) * s || abs(q.y) > 3.5 * s) return 0.0;
                 float acc = 0.0;
@@ -205,7 +205,7 @@ Shader "DeltaAux/PanoramicMonitor"
                 return acc * 0.25;
             }
 
-            // 숫자 라벨 (음수면 '-' 붙임, 0..999)
+            // number label (prefixed with '-' if negative, 0..999)
             float Number(float2 q, float h, int v, float px)
             {
                 int a = abs(v);
@@ -222,7 +222,7 @@ Shader "DeltaAux/PanoramicMonitor"
                 return (n * 4.0 - 1.0) * h / 5.0;
             }
 
-            // 각도계 (기존 HUD 스타일) — w = 월드 방향, nose = 기수 월드 방향, railVis = 헤딩 레일 보임(메인 패널 가림). 프리멀티플라이 색
+            // angle gauges (existing HUD style) — w = world direction, nose = nose world direction, railVis = heading rail visible (main panel hides it). Premultiplied color
             half4 Gauges(float3 w, float3 nose, float px, float railVis)
             {
                 float H = degrees(atan2(w.x, w.z));
@@ -233,13 +233,13 @@ Shader "DeltaAux/PanoramicMonitor"
                 float lw = _GaugeLineDeg;
                 float lineA = 0.0, labelA = 0.0, fill = 0.0;
 
-                // 기수 수평 방향 F와 월드 위가 이루는 세로면 기준 좌표 (피치 밴드 · 레일 끝 공용)
+                // coordinates relative to the vertical plane spanned by the nose's horizontal direction F and world up (shared by pitch bands and rail ends)
                 float3 F = normalize(float3(nose.x, 0.0, nose.z) + float3(0.0, 0.0, 1e-5));
-                float3 Rt = float3(F.z, 0.0, -F.x);                             // 오른쪽 (Unity: up × forward)
-                float lat = degrees(asin(clamp(dot(w, Rt), -1.0, 1.0)));       // 세로면에서 옆으로 (°)
-                float th = degrees(atan2(w.y, dot(w, F)));                      // 고리 위 각도 (-180..180)
+                float3 Rt = float3(F.z, 0.0, -F.x);                             // right (Unity: up × forward)
+                float lat = degrees(asin(clamp(dot(w, Rt), -1.0, 1.0)));       // sideways from the vertical plane (°)
+                float th = degrees(atan2(w.y, dot(w, F)));                      // angle on the ring (-180..180)
 
-                // ── 헤딩 레일 1줄 (월드 수평, 좌우 피치 밴드 바깥쪽) ──
+                // ── 1 heading rail (world horizontal, outside the left/right pitch bands) ──
                 float lineR = 0.0, labelR = 0.0;
                 float dN = WrapDeg(H - nH);
                 float side = dN >= 0.0 ? 1.0 : -1.0;
@@ -247,9 +247,9 @@ Shader "DeltaAux/PanoramicMonitor"
                 if (abs(dN) >= _RailGapDeg && abs(E) < g + hl + 1.0)
                 {
                     lineR = max(lineR, max(LineA(E - g, lw, px), LineA(E + g, lw, px)) * _RailOpacity);
-                    // 눈금 (5°마다, 기수 쪽으로 기울어짐 — Godot 레일과 같은 모양)
+                    // ticks (every 5°, slanted toward the nose — same shape as the Godot rail)
                     float lean = -0.6 * hl * side;
-                    float k = 1.0 / sqrt(1.0 + 0.36);   // 기울어진 선까지 수직 거리 보정
+                    float k = 1.0 / sqrt(1.0 + 0.36);   // perpendicular distance correction for slanted lines
                     if (E > g && E < g + hl)
                     {
                         float xl = lean * (E - g) / hl;
@@ -262,7 +262,7 @@ Shader "DeltaAux/PanoramicMonitor"
                         float hc = round((H - xl / cE) / 5.0) * 5.0;
                         lineR = max(lineR, LineA((WrapDeg(H - hc) * cE - xl) * k, lw, px) * _RailOpacity * 0.5);
                     }
-                    // 글자 (10°마다, 두 선 사이)
+                    // labels (every 10°, between the two lines)
                     if (abs(E) < g)
                     {
                         float h10 = round(H / 10.0) * 10.0;
@@ -277,27 +277,27 @@ Shader "DeltaAux/PanoramicMonitor"
                         labelR = max(labelR, lab);
                     }
                 }
-                // 좌우 피치 밴드 바깥쪽만 (밴드에서 시작해 옆 · 뒤로 둘러감, 두 밴드 사이 앞쪽은 비움)
+                // only outside the left/right pitch bands (starting at the bands and wrapping to the sides/back; the front between them stays empty)
                 float span = 1.0 - (1.0 - smoothstep(_TapeOffsetDeg, _TapeOffsetDeg + px, abs(lat))) * step(0.0, dot(w, F));
                 lineA = max(lineA, lineR * span * railVis);
                 labelA = max(labelA, labelR * span * railVis);
 
-                // ── 피치 테이프 2줄 = 구를 두르는 밴드 (극점에서 모이지 않음) ──
-                // 세로면에서 옆으로 ±_TapeOffsetDeg 떨어진 고리 두 개. 고리 위 θ = 피치 각
-                // (머리 위 90°를 넘어 등 뒤까지 이어짐, 등 뒤는 180 - θ로 표시). 메인 패널에 가려지지 않음
+                // ── 2 pitch tapes = bands wrapping the sphere (do not converge at the poles) ──
+                // two rings offset ±_TapeOffsetDeg sideways from the vertical plane. θ on the ring = pitch angle
+                // (continues over the head past 90° to the back, shown as 180 - θ behind). Not hidden by the main panel
                 [unroll] for (int t = 0; t < 2; t++)
                 {
                     float s = t == 0 ? -1.0 : 1.0;
-                    float dx = lat - s * _TapeOffsetDeg;                         // 밴드 척추까지 (°, 폭 일정)
+                    float dx = lat - s * _TapeOffsetDeg;                         // to the band spine (°, constant width)
                     if (abs(dx) > 8.0) continue;
-                    float dIn = -s * dx;                                         // 안쪽(기수 쪽) +
-                    lineA = max(lineA, LineA(dx, lw * 0.5, px) * 0.2 * _TapeOpacity);   // 척추
+                    float dIn = -s * dx;                                         // inward (toward the nose) +
+                    lineA = max(lineA, LineA(dx, lw * 0.5, px) * 0.2 * _TapeOpacity);   // spine
                     float e2 = round(th / 2.0) * 2.0;
                     bool major = abs(fmod(abs(e2), 10.0)) < 0.5;
                     float len = major ? 2.5 : 1.15;
                     if (dIn >= -lw * 0.5 && dIn <= len)
                         lineA = max(lineA, LineA(th - e2, major ? lw : lw * 0.6, px) * (major ? 0.31 : 0.2) * _TapeOpacity);
-                    // 글자 (10°마다, 바깥쪽). 머리 위를 넘은 쪽은 뒤돌아 봤을 때 바로 읽히게 뒤집음
+                    // labels (every 10°, outside). Flipped past the overhead point so they read correctly when looking back
                     float e10 = round(th / 10.0) * 10.0;
                     bool back = abs(e10) > 90.0;
                     int v = (int)(back ? (e10 > 0.0 ? 180.0 - e10 : -180.0 - e10) : e10);
@@ -305,7 +305,7 @@ Shader "DeltaAux/PanoramicMonitor"
                     float2 q = float2(dx - s * (0.5 + wl * 0.5), th - e10);
                     if (back) q = float2(dx + s * (0.5 + wl * 0.5), th - e10) * -1.0;
                     labelA = max(labelA, Number(q, _LabelDeg, v, px) * _TapeOpacity);
-                    // 현재 피치 포인터 (45° 돌린 사각형 = 마름모, 어두운 바탕 + 테두리)
+                    // current pitch pointer (square rotated 45° = diamond, dark fill + outline)
                     float r = _PointerDeg * 0.7071;
                     float dd = abs(dx) + abs(th - nE);
                     lineA = max(lineA, LineA((dd - r) * 0.7071, lw, px) * 0.62 * _TapeOpacity);
@@ -314,16 +314,16 @@ Shader "DeltaAux/PanoramicMonitor"
 
                 half a = saturate(max(lineA, labelA * _LabelOpacity));
                 half4 c = half4(_GaugeColor.rgb * a, a);
-                half4 b = half4(0.02 * fill, 0.03 * fill, 0.05 * fill, fill);   // 포인터 바탕
+                half4 b = half4(0.02 * fill, 0.03 * fill, 0.05 * fill, fill);   // pointer fill
                 return half4(c.rgb + b.rgb * (1.0 - c.a), c.a + b.a * (1.0 - c.a));
             }
 
-            half4 Over(half4 top, half4 bottom)   // 프리멀티플라이 합성
+            half4 Over(half4 top, half4 bottom)   // premultiplied compositing
             {
                 return half4(top.rgb + bottom.rgb * (1.0 - top.a), top.a + bottom.a * (1.0 - top.a));
             }
 
-            // 계기 창 하나: (경도°, 위도°)가 사각형 안이면 프리멀티플라이 색 (유리 바탕 + 테두리 + UI)
+            // one instrument window: premultiplied color if (lon°, lat°) is inside the rect (glass background + border + UI)
             half4 Window(TEXTURE2D_PARAM(tex, smp), float4 rect, float lonDeg, float latDeg, float shift)
             {
                 float dl = lonDeg - rect.x;
@@ -347,7 +347,7 @@ Shader "DeltaAux/PanoramicMonitor"
                 return SAMPLE_TEXTURE2D_LOD(_Ar5, hud_linear_clamp_sampler, uv, 0);
             }
 
-            // AR 층: 방향 → 큐브 면 · 면 좌표 (면 오른쪽, 면 위, 면 앞) — CockpitDisplay.FaceRotations와 같은 규약
+            // AR layer: direction → cube face · face coordinates (face right, face up, face forward) — same convention as CockpitDisplay.FaceRotations
             half4 ArLayer(float3 d, float shift)
             {
                 float3 ad = abs(d);
@@ -377,28 +377,28 @@ Shader "DeltaAux/PanoramicMonitor"
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 d = normalize(i.dirOS);
-                float lon = atan2(d.x, d.z);                     // -π..π, 0 = 기수
+                float lon = atan2(d.x, d.z);                     // -π..π, 0 = nose
                 float lat = asin(clamp(d.y, -1.0, 1.0));         // -π/2..π/2
                 float t = _Time.y;
 
-                // ── ② 모니터 자체 ──
-                // 디스플레이 패널: 가운데 띠 = 세로 직사각형 패널(이음매 = 자오선), 띠 위아래 = 이음매 없는 돔
-                float px = max(degrees(length(fwidth(d))), 1e-4);   // 픽셀 하나의 각도
+                // ── ② the monitor itself ──
+                // display panels: middle band = tall rectangular panels (seams = meridians), above/below = seamless dome
+                float px = max(degrees(length(fwidth(d))), 1e-4);   // angle of one pixel
                 float lonDegM = degrees(lon), latDegM = degrees(lat);
                 float colW = 360.0 / max(round(_Columns), 1.0);
-                float cl = lonDegM - _ColumnOffsetDeg + colW * 0.5;           // 패널 경계 = colW의 배수
-                float toSeam = abs(cl - colW * round(cl / colW)) * cos(lat);   // 가장 가까운 세로 이음매까지 (°)
-                float toBand = abs(abs(latDegM) - _BandDeg);                   // 띠 가장자리까지
+                float cl = lonDegM - _ColumnOffsetDeg + colW * 0.5;           // panel edges = multiples of colW
+                float toSeam = abs(cl - colW * round(cl / colW)) * cos(lat);   // to the nearest vertical seam (°)
+                float toBand = abs(abs(latDegM) - _BandDeg);                   // to the band edge
                 bool inBand = abs(latDegM) <= _BandDeg;
-                // 패널 경계 = 살짝 떠 있는 가는 빛 선 (어두운 베젤 · 화면 효과 없음)
+                // panel edges = thin, slightly floating light lines (no dark bezel · no screen effect)
                 half seamA = 0.0;
                 if (inBand) seamA = LineA(toSeam, _SeamDeg, px);
                 seamA = max(seamA, LineA(toBand, _SeamDeg, px)) * _SeamOpacity;
 
-                float ang = degrees(acos(clamp(d.z, -1.0, 1.0)));   // 기수에서 떨어진 각도
+                float ang = degrees(acos(clamp(d.z, -1.0, 1.0)));   // angle away from the nose
 
                 float front = (1.0 - _Hit) * 200.0;
-                float hr = (ang - front) / 14.0;                 // pow(음수)는 HLSL에서 정의 안 됨 → 직접 제곱
+                float hr = (ang - front) / 14.0;                 // pow(negative) is undefined in HLSL → square manually
                 half hitRing = exp(-hr * hr) * _Hit;
                 half hitFlash = _Hit * _Hit * 0.25;
 
@@ -421,14 +421,14 @@ Shader "DeltaAux/PanoramicMonitor"
                 half a = saturate(seamA * 0.6 + hitRing * 0.35 + hitFlash * 0.5 + warnA * 0.25 + glitchA * 0.6);
                 half4 col = half4(rgb, a);
 
-                // ── ③ ④ UI (글리치 띠에서는 옆으로 밀림) ──
+                // ── ③ ④ UI (shifted sideways in glitch bands) ──
                 float shift = bandOn * (Hash(float2(band, frame + 11.0)) - 0.5) * 0.06 * _Glitch;
-                half uiDim = B;   // 야간 밝기 (PanoramicMonitor.uiBrightness)
+                half uiDim = B;   // night brightness (PanoramicMonitor.uiBrightness)
                 if (_GaugeOn > 0.5)
                 {
-                    float3 w = normalize(mul((float3x3)UNITY_MATRIX_M, d));                // 월드 방향 (실제 수평 기준)
-                    float3 nose = normalize(mul((float3x3)UNITY_MATRIX_M, float3(0, 0, 1)));  // 기수
-                    // 정면 메인 패널 안에는 헤딩 레일을 그리지 않음 (패널 경계에서 부드럽게, 피치 밴드는 그대로)
+                    float3 w = normalize(mul((float3x3)UNITY_MATRIX_M, d));                // world direction (relative to true horizontal)
+                    float3 nose = normalize(mul((float3x3)UNITY_MATRIX_M, float3(0, 0, 1)));  // nose
+                    // no heading rail inside the front main panel (fades at the panel edge; pitch bands unchanged)
                     float mainX = colW * 0.5 - abs(WrapDeg(lonDegM - _ColumnOffsetDeg)) * cos(lat);
                     float mainY = _BandDeg - abs(latDegM);
                     float inMain = smoothstep(-px, px, min(mainX, mainY));

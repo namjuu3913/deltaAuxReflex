@@ -9,13 +9,13 @@ using UnityEngine.Rendering.Universal;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 비행용 화면 개선 (DeltaAux > Lighting > Flight Visuals). 지금 씬 + 사용 중인 URP 설정에 적용 · 씬 저장 필요.
-    ///   · 포스트 프로세싱: MainCamera에서 켜고 전역 Volume(Assets/DeltaAux/Settings/FlightPost.asset)
-    ///       ACES 톤매핑 (HDR 하늘 · 해가 하얗게 날아가지 않게) + 약한 블룸 + 대비 · 채도 조금
-    ///       VR 멀미 요소(비네트 · 모션 블러 · 색수차 · 렌즈 왜곡 · 피사계 심도)는 넣지 않음
-    ///   · 그림자: 거리 50 m → 2.5 km, 4단계 캐스케이드 (협곡 벽 · 바위 그림자가 비행 고도에서 보이게)
-    ///   · 지형도 그림자를 드리움 (TerrainPerformance)
-    /// Enviro가 있으면 구름 끄기는 DeltaAux > Lighting > Enviro Clouds Off.
+    /// Visual improvements for flight (DeltaAux > Lighting > Flight Visuals). Applies to the current scene + the active URP settings · save the scene afterwards.
+    ///   · post-processing: enabled on MainCamera with a global Volume (Assets/DeltaAux/Settings/FlightPost.asset)
+    ///       ACES tonemapping (so the HDR sky · sun do not blow out white) + mild bloom + a little contrast · saturation
+    ///       VR motion-sickness effects (vignette · motion blur · chromatic aberration · lens distortion · depth of field) are left out
+    ///   · shadows: distance 50 m → 2.5 km, 4 cascades (so canyon wall · rock shadows show at flight altitude)
+    ///   · terrain casts shadows too (TerrainPerformance)
+    /// If Enviro is installed, turn clouds off with DeltaAux > Lighting > Enviro Clouds Off.
     /// </summary>
     public static class FlightVisualsMenu
     {
@@ -26,11 +26,11 @@ namespace DeltaAux.EditorTools
         [MenuItem("DeltaAux/Lighting/Flight Visuals")]
         static void Apply()
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Flight Visuals", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Flight Visuals", "Stop play mode first.", "OK"); return; }
 
             var profile = Profile();
 
-            // 전역 Volume
+            // global Volume
             GameObject volGo = null;
             foreach (var v in Object.FindObjectsByType<Volume>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (v.name == VolumeName) volGo = v.gameObject;
@@ -44,7 +44,7 @@ namespace DeltaAux.EditorTools
             }
             volGo.GetComponent<Volume>().sharedProfile = profile;
 
-            // 바깥 풍경 카메라에 포스트 프로세싱
+            // post-processing on the outside scenery camera
             int cams = 0;
             foreach (var c in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
@@ -52,7 +52,7 @@ namespace DeltaAux.EditorTools
                 var data = c.GetUniversalAdditionalCameraData();
                 Undo.RecordObject(data, "Flight Visuals");
                 data.renderPostProcessing = true;
-                data.antialiasing = AntialiasingMode.None;   // VR은 MSAA 쪽이 선명 (SMAA · FXAA는 흐림)
+                data.antialiasing = AntialiasingMode.None;   // MSAA is sharper in VR (SMAA · FXAA blur)
                 Undo.RecordObject(c, "Flight Visuals");
                 c.allowHDR = true;
                 EditorUtility.SetDirty(data);
@@ -61,7 +61,7 @@ namespace DeltaAux.EditorTools
 
             int rp = ApplyShadows();
 
-            // 지형 그림자
+            // terrain shadows
             foreach (var tp in Object.FindObjectsByType<TerrainPerformance>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 Undo.RecordObject(tp, "Flight Visuals");
@@ -71,8 +71,8 @@ namespace DeltaAux.EditorTools
 
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             Selection.activeObject = profile;
-            Debug.Log($"[DeltaAux] Flight Visuals — 포스트 프로세싱 카메라 {cams}개, 그림자 설정 {rp}개 URP 에셋. " +
-                      $"Volume 값은 {ProfilePath}에서 조절. 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] Flight Visuals — post-processing on {cams} camera(s), shadow settings on {rp} URP asset(s). " +
+                      $"Adjust Volume values in {ProfilePath}. Save the scene (Ctrl+S).");
         }
 
         static VolumeProfile Profile()
@@ -97,7 +97,7 @@ namespace DeltaAux.EditorTools
             color.contrast.Override(12f);
             color.saturation.Override(8f);
 
-            var smh = Add<ShadowsMidtonesHighlights>(profile);   // 그림자 쪽을 약간 푸르게 → 입체감
+            var smh = Add<ShadowsMidtonesHighlights>(profile);   // slightly bluish shadows → more depth
             smh.shadows.Override(new Vector4(0.96f, 0.98f, 1.05f, 0f));
             smh.highlights.Override(new Vector4(1.03f, 1.01f, 0.97f, 0f));
 
@@ -115,7 +115,7 @@ namespace DeltaAux.EditorTools
             return c;
         }
 
-        /// <summary>사용 중인 URP 에셋들 그림자: 비행 거리용.</summary>
+        /// <summary>Shadows of the URP assets in use: for flight distances.</summary>
         static int ApplyShadows()
         {
             var assets = new HashSet<RenderPipelineAsset>();
@@ -132,7 +132,7 @@ namespace DeltaAux.EditorTools
                 var so = new SerializedObject(a);
                 Set(so, "m_ShadowDistance", p => p.floatValue = 2500f);
                 Set(so, "m_ShadowCascadeCount", p => p.intValue = 4);
-                // 가까운 쪽에 해상도를 몰아줌: 0~50 m · 50~250 m · 250~900 m · 900~2500 m
+                // concentrate resolution near the camera: 0–50 m · 50–250 m · 250–900 m · 900–2500 m
                 Set(so, "m_Cascade4Split", p => p.vector3Value = new Vector3(0.02f, 0.1f, 0.36f));
                 Set(so, "m_MainLightShadowmapResolution", p => p.intValue = 4096);
                 Set(so, "m_ShadowDepthBias", p => p.floatValue = 1f);

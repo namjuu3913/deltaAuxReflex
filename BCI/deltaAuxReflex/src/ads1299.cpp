@@ -1,8 +1,8 @@
 #include "ads1299.h"
 
-// 레지스터 접근: 멀티바이트 명령 디코드 4 tCLK(~2us @2.048MHz) 확보를 위해 1MHz
+// Register access: 1 MHz, to guarantee 4 tCLK (~2us @2.048MHz) for multi-byte command decode
 static const SPISettings REG_SPI(1000000, MSBFIRST, SPI_MODE1);
-// RDATAC 데이터 읽기: 27바이트 @4MHz ≈ 54us (1000SPS 주기 1ms 대비 여유)
+// RDATAC data read: 27 bytes @4MHz ≈ 54us (plenty of margin within the 1 ms period at 1000 SPS)
 static const SPISettings DATA_SPI(4000000, MSBFIRST, SPI_MODE1);
 
 TaskHandle_t ADS1299::notify_task_ = nullptr;
@@ -23,10 +23,10 @@ bool ADS1299::begin(const ADS1299Pins& pins) {
     pinMode(pins_.drdy, INPUT);
     if (pins_.pwdn >= 0) { pinMode(pins_.pwdn, OUTPUT); digitalWrite(pins_.pwdn, HIGH); }
 
-    // 전원 안정 + tPOR(2^18 tCLK ≈ 128ms) 대기
+    // wait for power to settle + tPOR (2^18 tCLK ≈ 128ms)
     delay(150);
 
-    // 하드웨어 리셋: LOW >= 2 tCLK, 이후 18 tCLK 대기
+    // hardware reset: LOW >= 2 tCLK, then wait 18 tCLK
     digitalWrite(pins_.reset, LOW);
     delayMicroseconds(10);
     digitalWrite(pins_.reset, HIGH);
@@ -34,10 +34,10 @@ bool ADS1299::begin(const ADS1299Pins& pins) {
 
     if (!spi_) {
         spi_ = new SPIClass(FSPI);
-        spi_->begin(pins_.sclk, pins_.miso, pins_.mosi, -1);  // CS는 수동 제어
+        spi_->begin(pins_.sclk, pins_.miso, pins_.mosi, -1);  // CS is driven manually
     }
 
-    // 리셋 직후 RDATAC 모드라서 레지스터 접근 전에 SDATAC 필수
+    // the chip is in RDATAC mode right after reset, so SDATAC is required before register access
     sendCmd(SDATAC);
     delay(1);
 
@@ -72,18 +72,18 @@ bool ADS1299::readRaw(uint8_t rx[27]) {
     spi_->beginTransaction(DATA_SPI);
     digitalWrite(pins_.cs, LOW);
     spi_->transferBytes(tx, rx, 27);
-    delayMicroseconds(2);  // 마지막 SCLK 이후 CS 해제까지 4 tCLK
+    delayMicroseconds(2);  // 4 tCLK between the last SCLK and releasing CS
     digitalWrite(pins_.cs, HIGH);
     spi_->endTransaction();
 
-    return (rx[0] >> 4) == 0xC;  // 상태 워드 상위 4bit는 항상 1100
+    return (rx[0] >> 4) == 0xC;  // the top 4 bits of the status word are always 1100
 }
 
 uint8_t ADS1299::readReg(uint8_t reg) {
     spi_->beginTransaction(REG_SPI);
     digitalWrite(pins_.cs, LOW);
     spi_->transfer(RREG | reg);
-    spi_->transfer(0x00);  // 읽을 레지스터 수 - 1
+    spi_->transfer(0x00);  // number of registers to read - 1
     uint8_t val = spi_->transfer(0x00);
     delayMicroseconds(2);
     digitalWrite(pins_.cs, HIGH);
@@ -95,7 +95,7 @@ void ADS1299::writeReg(uint8_t reg, uint8_t val) {
     spi_->beginTransaction(REG_SPI);
     digitalWrite(pins_.cs, LOW);
     spi_->transfer(WREG | reg);
-    spi_->transfer(0x00);  // 쓸 레지스터 수 - 1
+    spi_->transfer(0x00);  // number of registers to write - 1
     spi_->transfer(val);
     delayMicroseconds(2);
     digitalWrite(pins_.cs, HIGH);

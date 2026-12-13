@@ -7,17 +7,17 @@ using UnityEngine.UI;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 수동 FBW 조정 — 왼손 조이스틱 위 수직 선택 메뉴 (World-Space). 예전 원형 메뉴를 대체 (같은 토글 버튼 · 햇).
-    ///   왼쪽 열 MODE     CRUISE → NORMAL → EXTREME → BAREBONE   (위 = 안전 · 고보조, 아래 = 수동 · 고위험)
-    ///   오른쪽 열 AI LAYER L3 LLM+NIL → L2 LLM → L1 NONE        (BAREBONE이면 AI OFF로 비활성)
-    ///   아래 상태줄      지금 적용 중인 모드 · 레이어 · GROUND SKIM(AGL) · PANIC 자동 회피
-    /// 토글 버튼(왼손 버튼 3 / Tab) 한 번 = 열기 · 닫기, 햇(방향키)으로 선택 — 규칙은 FbwSelectorLogic.
-    /// 비행 축은 전혀 막지 않음. 열려 있는 동안 왼손 햇의 다른 동작(속도 ± · 채프 · 플레어)만 쉼 (HosasBindings.RadialMenuOpen).
+    /// Manual FBW adjustment — a vertical selector menu above the left-hand joystick (World-Space). Replaces the old radial menu (same toggle button · hat).
+    ///   left column MODE      CRUISE → NORMAL → EXTREME → BAREBONE   (top = safe · high assist, bottom = manual · high risk)
+    ///   right column AI LAYER L3 LLM+NIL → L2 LLM → L1 NONE         (disabled as AI OFF in BAREBONE)
+    ///   bottom status line    currently applied mode · layer · GROUND SKIM (AGL) · PANIC auto-evade
+    /// One press of the toggle button (left-hand button 3 / Tab) = open · close, select with the hat (arrow keys) — rules in FbwSelectorLogic.
+    /// Never blocks flight axes. While open, only the left hat's other functions (speed ± · chaff · flares) pause (HosasBindings.RadialMenuOpen).
     ///
-    /// 위치: 움직이는 그립이 아니라 왼손 베이스(고정 앵커) 위 → 스틱을 기울여도 흔들리지 않음. 조종사 눈 쪽을 부드럽게 바라봄.
-    /// VR이 아닐 때(데스크톱 테스트)는 시야 왼쪽 아래에 띄움 (desktopFallbackInView).
-    /// UI는 코드로 만들고, 열고 닫을 때 0.15 s 스케일 · 알파 애니메이션.
-    /// (씬 호환: 예전 CockpitRadialMenu 스크립트 GUID를 그대로 씀 — 저장된 씬의 컴포넌트가 이 메뉴로 바뀜.)
+    /// Position: above the left-hand base (fixed anchor), not the moving grip → does not shake when the stick tilts. Smoothly faces the pilot's eye.
+    /// Outside VR (desktop testing), it floats at the lower left of the view (desktopFallbackInView).
+    /// The UI is built in code, with a 0.15 s scale · alpha animation on open and close.
+    /// (Scene compatibility: reuses the old CockpitRadialMenu script GUID — components in saved scenes become this menu.)
     /// </summary>
     [DefaultExecutionOrder(96)]
     public sealed class CockpitFbwSelector : MonoBehaviour
@@ -25,33 +25,33 @@ namespace DeltaAux.Hud
         public PilotInput input;
         public FbwModeController modes;
         public VirtualJoystickAnimator sticks;
-        [Tooltip("조종사 카메라 (비우면 CockpitDisplay.viewCamera / Camera.main)")]
+        [Tooltip("Pilot camera (empty = CockpitDisplay.viewCamera / Camera.main)")]
         public Camera viewCamera;
 
         [Header("Placement")]
-        [Tooltip("왼손 베이스 위 높이 (m, 리그 위쪽)")]
+        [Tooltip("Height above the left-hand base (m, rig up)")]
         public float heightAboveBase = 0.16f;
-        [Tooltip("메뉴 높이 (m)")]
+        [Tooltip("Menu height (m)")]
         public float size = 0.2f;
-        [Tooltip("눈 쪽을 바라보는 회전 보간 (1/s)")]
+        [Tooltip("Rotation smoothing toward the eye (1/s)")]
         public float faceSmooth = 8f;
-        [Tooltip("VR 헤드셋이 없으면 카메라 시야 안(왼쪽 아래)에 띄움 — 키보드로 테스트할 때")]
+        [Tooltip("Without a VR headset, float inside the camera view (lower left) — for keyboard testing")]
         public bool desktopFallbackInView = true;
-        [Tooltip("데스크톱일 때 카메라 기준 위치 (m)")]
+        [Tooltip("Position relative to the camera on desktop (m)")]
         public Vector3 desktopViewOffset = new Vector3(-0.2f, -0.1f, 0.55f);
 
         [Header("Input")]
-        [Tooltip("햇 ▲▼ 길게 누를 때 반복 간격 (s)")]
+        [Tooltip("Repeat interval while holding hat ▲▼ (s)")]
         public float repeatInterval = 0.22f;
         [Header("Animation")]
         public float fadeTime = 0.15f;
 
         public FbwSelectorLogic Logic { get; } = new FbwSelectorLogic();
         public bool IsOpen => Logic.IsOpen;
-        /// <summary>메뉴가 모드 · 레이어를 적용함.</summary>
+        /// <summary>The menu applied a mode · layer.</summary>
         public event Action<SelectorResult> Applied;
 
-        // 캔버스 (픽셀) — 세로로 긴 패널
+        // canvas (pixels) — tall panel
         const float W = 560f, H = 600f;
         const float RowH = 86f, RowGap = 10f, ColW = 250f, TopY = 200f;
         static readonly Color Accent = new Color(0.36f, 0.85f, 0.95f);
@@ -60,7 +60,7 @@ namespace DeltaAux.Hud
         static readonly Color ActiveDot = new Color(1f, 0.78f, 0.3f);
         static readonly Color Skim = new Color(1f, 0.72f, 0.25f);
         static readonly Color PanicC = new Color(1f, 0.32f, 0.25f);
-        /// <summary>위계 색 (위 = 안전 청록 → 아래 = 고위험 적색).</summary>
+        /// <summary>Hierarchy colors (top = safe cyan → bottom = high-risk red).</summary>
         static readonly Color[] ModeRisk =
         {
             new Color(0.36f, 0.85f, 0.95f), new Color(0.45f, 0.95f, 0.6f), new Color(1f, 0.75f, 0.3f), new Color(1f, 0.35f, 0.3f),
@@ -74,7 +74,7 @@ namespace DeltaAux.Hud
         CanvasGroup group;
         Text status, badges, hint, layerOff, modeHeader, layerHeader;
         Row[] modeRows, layerRows;
-        float shown;   // 0..1 애니메이션
+        float shown;   // 0..1 animation
         Font font;
         bool wasPlaced;
 
@@ -103,7 +103,7 @@ namespace DeltaAux.Hud
         void Update()
         {
             Logic.repeatInterval = repeatInterval;
-            // 바인딩 메뉴(F1)가 열려 있으면 쉼
+            // pause while the binding menu (F1) is open
             if (input != null && input.Suspended)
             {
                 if (Logic.IsOpen) Logic.Close();
@@ -126,7 +126,7 @@ namespace DeltaAux.Hud
             Animate();
         }
 
-        /// <summary>결과 적용 (모드 → 레이어 순, 둘 다 FbwModeController가 보간).</summary>
+        /// <summary>Applies the result (mode → layer; FbwModeController blends both).</summary>
         public void Apply(SelectorResult r)
         {
             if (modes != null)
@@ -146,10 +146,10 @@ namespace DeltaAux.Hud
         }
 
         // ─────────────────────────────────────────────
-        //  상태 글 (테스트 · 다른 HUD도 씀)
+        //  Status text (also used by tests · other HUDs)
         // ─────────────────────────────────────────────
 
-        /// <summary>"NORMAL · L3 LLM+NIL" / "BAREBONE · AI OFF" (+ 보간 중이면 %).</summary>
+        /// <summary>"NORMAL · L3 LLM+NIL" / "BAREBONE · AI OFF" (+ % while blending).</summary>
         public static string ActiveSummary(FbwModeController m)
         {
             if (m == null) return "NO MODE CONTROLLER";
@@ -167,7 +167,7 @@ namespace DeltaAux.Hud
         }
 
         // ─────────────────────────────────────────────
-        //  표시
+        //  Display
         // ─────────────────────────────────────────────
         void Animate()
         {
@@ -201,7 +201,7 @@ namespace DeltaAux.Hud
                 Transform rig = anchor != null ? anchor.parent : cam.transform.parent;
                 Vector3 up = rig != null ? rig.up : Vector3.up;
                 pos = anchor != null ? anchor.position + up * heightAboveBase : cam.transform.TransformPoint(desktopViewOffset);
-                want = Quaternion.LookRotation(pos - cam.transform.position, up);   // 앞면이 눈을 향함
+                want = Quaternion.LookRotation(pos - cam.transform.position, up);   // front faces the eye
             }
             root.position = pos;
             root.rotation = shown < 1f && !wasPlaced ? want : Quaternion.Slerp(root.rotation, want, 1f - Mathf.Exp(-faceSmooth * dt));
@@ -224,7 +224,7 @@ namespace DeltaAux.Hud
             AssistLayer baseLayer = modes != null ? modes.BaseLayer : Logic.ActiveLayer;
             bool aiOn = modes == null || modes.AiSystemsEnabled;
 
-            // 모드 열
+            // mode column
             for (int i = 0; i < modeRows.Length; i++)
             {
                 var m = FbwSelectorLogic.Modes[i];
@@ -236,14 +236,14 @@ namespace DeltaAux.Hud
                     ? $"{ModeSubs[i]}  ·  <color=#ffb840>SKIM</color>" : ModeSubs[i];
             }
 
-            // 레이어 열 — 미리보는 모드가 Barebone이면 AI OFF로 비활성
+            // layer column — disabled as AI OFF if the previewed mode is Barebone
             bool layersEnabled = FbwSelectorLogic.HasLayers(Logic.PreviewMode);
             for (int i = 0; i < layerRows.Length; i++)
             {
                 var l = FbwSelectorLogic.Layers[i];
                 bool focus = inLayer && Logic.Focus == i;
                 bool active = aiOn && l == (modes != null ? modes.EffectiveLayer : baseLayer);
-                bool standby = !aiOn && l == baseLayer;   // Barebone 동안 기억 중인 레이어
+                bool standby = !aiOn && l == baseLayer;   // layer remembered during Barebone
                 Paint(layerRows[i], focus, false, active || standby, layersEnabled, LayerRisk[i], k);
                 layerRows[i].dot.color = standby ? new Color(ActiveDot.r, ActiveDot.g, ActiveDot.b, 0.35f) : ActiveDot;
                 string sub = LayerSubs[i];
@@ -257,7 +257,7 @@ namespace DeltaAux.Hud
             modeHeader.color = !inLayer ? Accent : Dim;
             if (layersEnabled) layerHeader.color = inLayer ? Accent : Dim;
 
-            // 상태줄
+            // status line
             status.text = "ACTIVE  " + ActiveSummary(modes);
             string skim = SkimSummary(modes);
             bool skimOn = modes != null && modes.GroundSkimActive;
@@ -281,11 +281,11 @@ namespace DeltaAux.Hud
             r.bar.color = new Color(risk.r, risk.g, risk.b, (focus || active ? 1f : 0.55f) * a);
             r.label.color = focus ? Color.white : active ? new Color(1f, 1f, 1f, 0.92f * a) : new Color(Dim.r, Dim.g, Dim.b, a);
             r.sub.color = new Color(Dim.r, Dim.g, Dim.b, 0.9f * a);
-            r.dot.enabled = active;   // 지금 실제로 적용 중인 모드 · 레이어
+            r.dot.enabled = active;   // the mode · layer actually applied now
         }
 
         // ─────────────────────────────────────────────
-        //  UI 만들기 (World-Space 캔버스, 앵커 위치는 매 프레임)
+        //  UI construction (World-Space canvas, anchor position every frame)
         // ─────────────────────────────────────────────
         void Build()
         {

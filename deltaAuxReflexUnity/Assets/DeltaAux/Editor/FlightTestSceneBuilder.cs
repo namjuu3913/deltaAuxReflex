@@ -16,14 +16,14 @@ using UnityEngine.Rendering;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 메뉴 DeltaAux → Build Flight Test Scene: 비행 · 전투 시험 씬(Assets/Scenes/FlightTest.unity)을 새로 만든다.
-    ///   · 물리 레이어 (World / Player / Enemy / PlayerProjectile / EnemyProjectile) + 충돌 규칙
-    ///   · 적 프리팹 (Assets/DeltaAux/Prefabs/EnemyBot, EnemyLauncher) — 모양은 임시 도형, 나중에 교체
-    ///   · PlayerShip (Godot player.tscn과 같은 물리 · 무기 · 락온 · AI 개입 · EEG 수신) + 콕핏 카메라(VR 머리 추적)
-    ///   · 전방위 모니터 콕핏 (CockpitDisplay: 360° 모니터 위 계기 창 3개 + AR 층), 좌석형 콕핏,
-    ///     외장 장갑 자리 (ShipExterior 레이어 — 조종사 카메라에는 안 보임)
-    ///   · 적 배치기 (봇 6 · 런처 2, F5 재배치) + 움직임 · 차폐 확인용 기준 블록 (맵 아님 — 새 맵이 생기면 삭제)
-    /// 이미 있으면 덮어쓰기 전에 묻는다.
+    /// Menu DeltaAux → Build Flight Test Scene: creates a fresh flight · combat test scene (Assets/Scenes/FlightTest.unity).
+    ///   · physics layers (World / Player / Enemy / PlayerProjectile / EnemyProjectile) + collision rules
+    ///   · enemy prefabs (Assets/DeltaAux/Prefabs/EnemyBot, EnemyLauncher) — placeholder shapes, to be replaced later
+    ///   · PlayerShip (same physics · weapons · lock-on · AI intervention · EEG receiver as Godot player.tscn) + cockpit camera (VR head tracking)
+    ///   · all-around monitor cockpit (CockpitDisplay: 3 instrument windows + AR layer on the 360° monitor), seat cockpit,
+    ///     exterior armor slot (ShipExterior layer — invisible to the pilot camera)
+    ///   · enemy spawner (6 bots · 2 launchers, F5 re-place) + reference blocks for checking motion · occlusion (not a map — delete once a new map exists)
+    /// Asks before overwriting if it already exists.
     /// </summary>
     public static class FlightTestSceneBuilder
     {
@@ -35,12 +35,12 @@ namespace DeltaAux.EditorTools
         public static void Build()
         {
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null &&
-                !EditorUtility.DisplayDialog("Flight Test Scene", $"{ScenePath}를 새로 만들까요? (씬 안에서 바꾼 것은 사라집니다)", "새로 만들기", "취소"))
+                !EditorUtility.DisplayDialog("Flight Test Scene", $"Create {ScenePath} from scratch? (changes made inside the scene will be lost)", "Create new", "Cancel"))
                 return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             EnsureLayers();
-            // LLM 서버가 LAN의 http 주소 → Unity 6 기본값(https만)으로는 요청이 막힘
+            // a self-hosted LLM server is often plain http on the LAN → Unity 6's default (https only) would block requests
             PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
             var bot = BuildBotPrefab();
             var launcher = BuildLauncherPrefab();
@@ -49,23 +49,23 @@ namespace DeltaAux.EditorTools
             var defaultCam = Object.FindFirstObjectByType<Camera>();
             if (defaultCam != null) Object.DestroyImmediate(defaultCam.gameObject);
 
-            var combatAssets = CombatAssetsMenu.BuildAssets();   // 미사일 3종 · 후연 재질 · SAM 포대 프리팹
+            var combatAssets = CombatAssetsMenu.BuildAssets();   // 3 missile types · smoke materials · SAM site prefab
             BuildCombatSystems();
             BuildShip();
-            CombatAssetsMenu.SetupScene(GameObject.Find("PlayerShip"), combatAssets);   // ThreatManager · 채프/플레어 · 시험 발사 (7/8/9)
+            CombatAssetsMenu.SetupScene(GameObject.Find("PlayerShip"), combatAssets);   // ThreatManager · chaff/flares · test launches (7/8/9)
             var spawner = new GameObject("EnemySpawner").AddComponent<EnemySpawner>();
             spawner.botPrefab = bot;
             spawner.launcherPrefab = launcher;
             BuildReferenceField();
-            SceneLightingMenu.Night();   // 밤 (별 · 달빛)
+            SceneLightingMenu.Night();   // night (stars · moonlight)
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddToBuildSettings(ScenePath);
-            Debug.Log($"[DeltaAux] {ScenePath} 생성 — ▶ 재생 후 화면 클릭으로 조종 시작");
+            Debug.Log($"[DeltaAux] Created {ScenePath} — ▶ press Play, then click the screen to start flying");
         }
 
         // ─────────────────────────────────────────────
-        //  레이어 · 충돌 규칙
+        //  Layers · collision rules
         // ─────────────────────────────────────────────
         static readonly string[] Layers =
         {
@@ -94,18 +94,18 @@ namespace DeltaAux.EditorTools
             int world = LayerMask.NameToLayer(CombatLayers.World), player = LayerMask.NameToLayer(CombatLayers.Player),
                 enemy = LayerMask.NameToLayer(CombatLayers.Enemy), pp = LayerMask.NameToLayer(CombatLayers.PlayerProjectile),
                 ep = LayerMask.NameToLayer(CombatLayers.EnemyProjectile);
-            // 탄 · 미사일은 레이캐스트로 맞히므로 물리 충돌은 전부 끔 (트리거 이벤트도 안 생김)
+            // rounds · missiles hit via raycasts, so all physics collisions are off (no trigger events either)
             for (int i = 0; i < 32; i++)
             {
                 Physics.IgnoreLayerCollision(pp, i, true);
                 Physics.IgnoreLayerCollision(ep, i, true);
             }
-            // 기체 · 적 · 잔해끼리는 부딪힘
+            // ships · enemies · debris collide with each other
             Physics.IgnoreLayerCollision(player, world, false);
             Physics.IgnoreLayerCollision(player, enemy, false);
             Physics.IgnoreLayerCollision(enemy, enemy, false);
             Physics.IgnoreLayerCollision(enemy, world, false);
-            // 패널 무대 · 외장 장갑 표시용 레이어는 물리와 무관
+            // panel stage · exterior armor display layers are unrelated to physics
             int panel = LayerMask.NameToLayer(CockpitDisplay.PanelLayerName), ext = LayerMask.NameToLayer(CockpitDisplay.ExteriorLayerName);
             for (int i = 0; i < 32; i++)
             {
@@ -118,7 +118,7 @@ namespace DeltaAux.EditorTools
         static int L(string name) => LayerMask.NameToLayer(name);
 
         // ─────────────────────────────────────────────
-        //  재질 · 프리팹
+        //  Materials · prefabs
         // ─────────────────────────────────────────────
         static Material LitMat(string name, Color color, float metallic, float smooth)
         {
@@ -148,7 +148,7 @@ namespace DeltaAux.EditorTools
             return m;
         }
 
-        /// <summary>커스텀 셰이더 재질 (셰이더가 아직 컴파일 안 됐으면 null → 실행 시 Shader.Find).</summary>
+        /// <summary>Custom shader material (null if the shader is not compiled yet → Shader.Find at runtime).</summary>
         static Material ShaderMat(string name, string shaderName)
         {
             string path = $"{MatDir}/{name}.mat";
@@ -157,7 +157,7 @@ namespace DeltaAux.EditorTools
             var sh = Shader.Find(shaderName);
             if (sh == null)
             {
-                Debug.LogWarning($"[DeltaAux] 셰이더 {shaderName} 없음 — 재질 {name} 생략");
+                Debug.LogWarning($"[DeltaAux] Shader {shaderName} not found — skipping material {name}");
                 return null;
             }
             return Save(new Material(sh), path);
@@ -220,7 +220,7 @@ namespace DeltaAux.EditorTools
         }
 
         // ─────────────────────────────────────────────
-        //  씬
+        //  Scene
         // ─────────────────────────────────────────────
         static void BuildCombatSystems()
         {
@@ -234,7 +234,7 @@ namespace DeltaAux.EditorTools
 
         static void BuildShip()
         {
-            // Godot player.tscn: RigidBody3D mass 1, 중력 0, 박스 2 × 0.6 × 4
+            // Godot player.tscn: RigidBody3D mass 1, gravity 0, box 2 × 0.6 × 4
             var ship = new GameObject("PlayerShip");
             ship.tag = "Player";
             ship.layer = L(CombatLayers.Player);
@@ -247,17 +247,17 @@ namespace DeltaAux.EditorTools
 
             ship.AddComponent<PilotInput>();
             ship.AddComponent<PilotInputDebugHUD>();
-            ship.AddComponent<HosasRebindMenu>();   // F1: HOSAS 손 지정 · 클릭 리바인딩
+            ship.AddComponent<HosasRebindMenu>();   // F1: HOSAS hand assignment · click rebinding
             ship.AddComponent<FlyByWire>();
             ship.AddComponent<ShipFlight>();
-            ship.AddComponent<FbwModeController>();   // 기동 모드 × 보조 레이어 (Cruise/Normal/Extreme/Barebone × L1~L3)
+            ship.AddComponent<FbwModeController>();   // flight mode × assist layer (Cruise/Normal/Extreme/Barebone × L1~L3)
             ship.AddComponent<ShipFlightDebugHUD>();
             var t = ship.AddComponent<Targetable>();
             t.kind = ContactKind.Player;
             t.faction = Faction.Player;
             ship.AddComponent<PlayerHull>();
 
-            // 콕핏 (Godot: y 0.15, 기수 쪽 0.5 m, FOV 80, near 0.05). 리그 앞쪽 = 조준선
+            // cockpit (Godot: y 0.15, 0.5 m toward the nose, FOV 80, near 0.05). Rig forward = reticle
             var rig = new GameObject("CockpitRig");
             rig.layer = ship.layer;
             rig.transform.SetParent(ship.transform, false);
@@ -273,7 +273,7 @@ namespace DeltaAux.EditorTools
             cam.farClipPlane = 5000f;
             camGo.AddComponent<AudioListener>();
 
-            // VR: 머리 추적을 콕핏 기준으로 (헤드셋 없으면 아무것도 안 함)
+            // VR: head tracking relative to the cockpit (does nothing without a headset)
             var tpd = camGo.AddComponent<TrackedPoseDriver>();
             tpd.trackingType = TrackedPoseDriver.TrackingType.RotationAndPosition;
             tpd.positionInput = new InputActionProperty(new InputAction("HeadPosition", InputActionType.Value,
@@ -282,7 +282,7 @@ namespace DeltaAux.EditorTools
                 "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion"));
             tpd.trackingStateInput = new InputActionProperty(new InputAction("HeadTrackingState", InputActionType.Value,
                 "<XRHMD>/trackingState", expectedControlType: "Integer"));
-            camGo.AddComponent<SeatedHeadOrigin>();   // 앉은 자세: 헤드셋 위치 → 좌석 눈 위치 (F7 재설정)
+            camGo.AddComponent<SeatedHeadOrigin>();   // seated: headset position → seat eye position (F7 recenter)
 
             var targeting = ship.AddComponent<ShipTargeting>();
             targeting.aimOrigin = rig.transform;
@@ -290,39 +290,39 @@ namespace DeltaAux.EditorTools
             ship.AddComponent<ShipWeapons>();
             ship.AddComponent<CombatDebugHUD>();
 
-            // AI · EEG (Godot player.tscn의 NilLink · BCIStateReceiver · OverrideLayers · TacticalAssistBridge · ThreatAdvisor)
+            // AI · EEG (NilLink · BCIStateReceiver · OverrideLayers · TacticalAssistBridge · ThreatAdvisor from Godot player.tscn)
             ship.AddComponent<NilLink>();
             ship.AddComponent<BCIStateReceiver>();
             ship.AddComponent<OverrideLayers>();
             ship.AddComponent<TacticalAssistBridge>();
             ship.AddComponent<ThreatAdvisor>();
-            ship.AddComponent<BciLayerLink>();      // BCI 상태 × AI 레이어 (FOCUS/CALM/PANIC 임계값 · PANIC → OpenDecider 자동 회피)
+            ship.AddComponent<BciLayerLink>();      // BCI state × AI layer (FOCUS/CALM/PANIC thresholds · PANIC → OpenDecider auto-evade)
             ship.AddComponent<TargetPriority>();
-            ship.AddComponent<GazeTracker>();       // 아이트래커 UDP 4242 → 시선 조준
-            ship.AddComponent<CockpitAudio>();      // 합성 경고음 · 탐지음
-            ship.AddComponent<CombatAudio>();       // 무기 · 피격 · 폭발 (3D)
-            ship.AddComponent<AmbientAudio>();      // 엔진 · 부스트 · 바람 · 조종석 험
-            ship.AddComponent<SessionLogger>();     // session_logs/ (Godot판과 같은 형식)
+            ship.AddComponent<GazeTracker>();       // eye tracker UDP 4242 → gaze aiming
+            ship.AddComponent<CockpitAudio>();      // synthesized warning · detection tones
+            ship.AddComponent<CombatAudio>();       // weapons · hits · explosions (3D)
+            ship.AddComponent<AmbientAudio>();      // engine · boost · wind · cockpit hum
+            ship.AddComponent<SessionLogger>();     // session_logs/ (same format as the Godot version)
             ship.AddComponent<AIStatusHUD>();
 
-            // 전방위 모니터 콕핏 (360° 모니터 3.5 m — 모든 UI는 모니터 위에만) — 리그(기체)에 고정
+            // all-around monitor cockpit (360° monitor at 3.5 m — all UI on the monitor only) — fixed to the rig (ship)
             var display = ship.AddComponent<CockpitDisplay>();
             display.rig = rig.transform;
             display.viewCamera = cam;
             display.monitorMaterial = ShaderMat("PanoramicMonitor", PanoramicMonitor.ShaderName);
             BuildCockpitFrame(rig.transform);
-            var sticks = ship.AddComponent<VirtualJoystickAnimator>();   // 좌석 조종간이 실제 HOSAS 입력을 따라 움직임
+            var sticks = ship.AddComponent<VirtualJoystickAnimator>();   // seat sticks follow the real HOSAS input
             sticks.cockpitRoot = rig.transform;
-            ship.AddComponent<CockpitFbwSelector>().sticks = sticks;     // 왼손 베이스 위 FBW 수직 선택 메뉴 (왼손 버튼 3 / Tab)
+            ship.AddComponent<CockpitFbwSelector>().sticks = sticks;     // vertical FBW selector menu above the left-hand base (left-hand button 3 / Tab)
             BuildExteriorPlaceholder(ship.transform);
 
-            // 전술 HUD: 모니터 위 계기 창 + AR 층. OnGUI 디버그 표시는 기본 숨김 → Tab으로 켬
+            // tactical HUD: instrument windows + AR layer on the monitor. OnGUI debug display hidden by default → toggle with Tab
             var hud = ship.AddComponent<TacticalHud>();
             hud.layout = TacticalHud.HudLayout.Cockpit;
             hud.cockpit = display;
             hud.rig = rig.transform;
             hud.viewCamera = cam;
-            // 전방위 모니터 · 중앙 HUD · 랩 콘솔 (Tools > Create VR HUD + Lap Console과 같음) — Scene 뷰에서 직접 고칠 수 있는 씬 오브젝트
+            // all-around monitor · central HUD · lap console (same as Tools > Create VR HUD + Lap Console) — scene objects editable directly in the Scene view
             VrHudPanelsMenu.CreateUnder(rig.transform);
             ship.GetComponent<PilotInputDebugHUD>().visible = false;
             ship.GetComponent<ShipFlightDebugHUD>().visible = false;
@@ -331,9 +331,9 @@ namespace DeltaAux.EditorTools
         }
 
         /// <summary>
-        /// 콕핏 = 좌석 하나 (전방위 모니터 안에 떠 있는 형태) — 나머지는 전부 360° 모니터, 물리 계기 화면 없음.
-        /// 높은 등받이 · 머리 받침, 두툼한 양 팔걸이 콘솔 + 조종간, 앞으로 뻗은 다리 받침 · 페달, 좌석 받침대.
-        /// 임시 도형 — 좌석 모델이 생기면 교체. 조종사 눈 = 리그 원점.
+        /// Cockpit = a single seat (floating inside the all-around monitor) — everything else is the 360° monitor, no physical instrument screens.
+        /// High backrest · headrest, thick armrest consoles on both sides + sticks, leg rest · pedals extending forward, seat pedestal.
+        /// Placeholder shapes — replace once a seat model exists. Pilot eye = rig origin.
         /// </summary>
         static void BuildCockpitFrame(Transform rig)
         {
@@ -351,14 +351,14 @@ namespace DeltaAux.EditorTools
                 v.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
             }
             var C = PrimitiveType.Cube;
-            // 좌석
+            // seat
             Part("SeatPan", C, pad, new Vector3(0f, -0.80f, 0.04f), new Vector3(0.50f, 0.12f, 0.50f));
             Part("SeatBack", C, pad, new Vector3(0f, -0.36f, -0.30f), new Vector3(0.50f, 0.78f, 0.12f), new Vector3(-10f, 0f, 0f));
             Part("SeatShell", C, frame, new Vector3(0f, -0.34f, -0.39f), new Vector3(0.62f, 0.92f, 0.08f), new Vector3(-10f, 0f, 0f));
             Part("Headrest", C, pad, new Vector3(0f, 0.08f, -0.33f), new Vector3(0.34f, 0.24f, 0.10f), new Vector3(-10f, 0f, 0f));
             Part("WingL", C, frame, new Vector3(-0.30f, -0.32f, -0.27f), new Vector3(0.08f, 0.62f, 0.22f), new Vector3(-10f, -18f, 0f));
             Part("WingR", C, frame, new Vector3(0.30f, -0.32f, -0.27f), new Vector3(0.08f, 0.62f, 0.22f), new Vector3(-10f, 18f, 0f));
-            // 팔걸이 콘솔 + 조종간 (왼손 · 오른손)
+            // armrest consoles + sticks (left · right hand)
             foreach (float sx in new[] { -1f, 1f })
             {
                 string side = sx < 0f ? "L" : "R";
@@ -368,14 +368,14 @@ namespace DeltaAux.EditorTools
                 Part($"Grip{side}", PrimitiveType.Cylinder, grip, new Vector3(0.40f * sx, -0.37f, 0.33f), new Vector3(0.05f, 0.09f, 0.05f), new Vector3(12f, 0f, 0f));
                 Part($"GripHat{side}", C, grip, new Vector3(0.40f * sx, -0.27f, 0.35f), new Vector3(0.06f, 0.04f, 0.07f), new Vector3(12f, 0f, 0f));
             }
-            // 다리 받침 · 페달 · 받침대
+            // leg rest · pedals · pedestal
             Part("LegRest", C, frame, new Vector3(0f, -0.96f, 0.48f), new Vector3(0.42f, 0.08f, 0.46f), new Vector3(28f, 0f, 0f));
             Part("PedalL", C, grip, new Vector3(-0.13f, -1.12f, 0.80f), new Vector3(0.11f, 0.03f, 0.24f), new Vector3(-35f, 0f, 0f));
             Part("PedalR", C, grip, new Vector3(0.13f, -1.12f, 0.80f), new Vector3(0.11f, 0.03f, 0.24f), new Vector3(-35f, 0f, 0f));
             Part("Pedestal", C, frame, new Vector3(0f, -1.05f, -0.06f), new Vector3(0.26f, 0.38f, 0.30f));
         }
 
-        /// <summary>외장 장갑 자리: ShipExterior 레이어 → 조종사 카메라에서 제외 (기체 모델이 생기면 여기에).</summary>
+        /// <summary>Exterior armor slot: ShipExterior layer → excluded from the pilot camera (put the ship model here once it exists).</summary>
         static void BuildExteriorPlaceholder(Transform ship)
         {
             var root = new GameObject("Exterior (hidden from pilot)").transform;
@@ -397,7 +397,7 @@ namespace DeltaAux.EditorTools
                 Vector3 p;
                 int guard = 0;
                 do p = new Vector3(R(rng, -1200, 1200), R(rng, -400, 400), R(rng, -1200, 1200));
-                while (p.magnitude < 60f && ++guard < 20);   // 출발점 주변은 비움
+                while (p.magnitude < 60f && ++guard < 20);   // keep the area around the start clear
 
                 var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 b.name = $"Block{i:000}";

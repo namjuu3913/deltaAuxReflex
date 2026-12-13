@@ -5,23 +5,23 @@ using UnityEngine;
 
 namespace DeltaAux.Combat
 {
-    /// <summary>리드 계산 결과.</summary>
+    /// <summary>Lead calculation result.</summary>
     public struct LeadSolution
     {
         public bool valid;
-        /// <summary>표적이 그때 있을 곳 (탄이 만나는 점).</summary>
+        /// <summary>Where the target will be at that time (where the round meets it).</summary>
         public Vector3 interceptPoint;
-        /// <summary>실제로 겨눌 점 (탄 낙차 보정 포함).</summary>
+        /// <summary>The point to actually aim at (including drop compensation).</summary>
         public Vector3 aimPoint;
         public Vector3 aimDirection;
-        /// <summary>탄 비행 시간 (s).</summary>
+        /// <summary>Round time of flight (s).</summary>
         public float timeOfFlight;
     }
 
     /// <summary>
-    /// 리드(선행) 조준 계산 — 적 CIWS · 플레이어 HUD 조준 보조 공용.
-    ///   탄: 발사체 속도 상속 + 총구 속도, 2차 항력 a = −k·v² (직선 근사: s(t) = ln(1 + k·v₀·t)/k → t(s) = (e^{k·s} − 1)/(k·v₀)),
-    ///   중력 낙차 ½·g·t² 를 위로 보정. 표적: 등가속 예측 p + v·t + ½·a·t². 고정점 반복 (보통 3~4회면 수렴).
+    /// Lead aiming calculation — shared by enemy CIWS · the player HUD aim assist.
+    ///   Rounds: inherit the shooter's velocity + muzzle velocity, quadratic drag a = −k·v² (straight-line approximation: s(t) = ln(1 + k·v₀·t)/k → t(s) = (e^{k·s} − 1)/(k·v₀)),
+    ///   gravity drop ½·g·t² compensated upward. Target: constant-acceleration prediction p + v·t + ½·a·t². Fixed-point iteration (usually converges in 3–4).
     /// </summary>
     public static class LeadSolver
     {
@@ -31,7 +31,7 @@ namespace DeltaAux.Combat
         {
             var sol = new LeadSolution();
             if (muzzleSpeed <= 1f) return sol;
-            Vector3 relV = targetVel - shooterVel;   // 탄이 발사체 속도를 상속 → 상대 좌표에서 풂
+            Vector3 relV = targetVel - shooterVel;   // rounds inherit the shooter's velocity → solve in relative coordinates
             float t0 = Ballistics.InterceptTime(targetPos - shooterPos, relV, muzzleSpeed);
             float t = t0 > 0f ? t0 : Vector3.Distance(shooterPos, targetPos) / muzzleSpeed;
             Vector3 p = targetPos;
@@ -48,72 +48,72 @@ namespace DeltaAux.Combat
             }
             p = targetPos + relV * t + 0.5f * targetAccel * t * t;
             sol.timeOfFlight = t;
-            sol.interceptPoint = targetPos + targetVel * t + 0.5f * targetAccel * t * t;   // 월드 기준 만나는 점
-            sol.aimPoint = p + Vector3.up * (0.5f * gravity * t * t);                     // 상대 좌표 겨눔점 + 낙차 보정
+            sol.interceptPoint = targetPos + targetVel * t + 0.5f * targetAccel * t * t;   // intercept point in world space
+            sol.aimPoint = p + Vector3.up * (0.5f * gravity * t * t);                     // relative aim point + drop compensation
             sol.aimDirection = (sol.aimPoint - shooterPos).normalized;
             sol.valid = true;
             return sol;
         }
 
-        /// <summary>Targetable 대상 간편 버전 (가속도는 호출자가 추정해 넘김).</summary>
+        /// <summary>Convenience overload for Targetables (the caller estimates and passes the acceleration).</summary>
         public static LeadSolution Solve(Vector3 shooterPos, Vector3 shooterVel, Targetable target, Vector3 targetAccel,
                                          float muzzleSpeed, float dragK = 0f, float gravity = 9.81f)
             => target == null ? default : Solve(shooterPos, shooterVel, target.Position, target.Velocity, targetAccel, muzzleSpeed, dragK, gravity);
     }
 
     /// <summary>
-    /// 레이캐스트 탄도 무기 (기관포 · CIWS). 탄은 게임오브젝트 없이 목록으로만 관리하고, 매 FixedUpdate
-    /// 이전 위치 → 다음 위치(중력 + 2차 항력 반영) 구간을 Linecast(반경 > 0이면 SphereCast)로 판정 → 고속 터널링 없음.
-    /// 보이는 것은 예광탄(tracerEvery발마다 1발)뿐이며, 예광탄 오브젝트는 풀에서 꺼내 탄 위치를 따라가게 한다.
+    /// Raycast ballistic weapon (cannons · CIWS). Rounds are kept in a list without GameObjects; every FixedUpdate
+    /// the segment from the previous to the next position (with gravity + quadratic drag) is tested with Linecast (SphereCast if radius > 0) → no high-speed tunneling.
+    /// Only tracers (1 in every tracerEvery rounds) are visible; tracer objects come from a pool and follow round positions.
     /// </summary>
     public sealed class BallisticWeapon : MonoBehaviour
     {
         [Header("Gun")]
         public Faction faction = Faction.Enemy;
-        [Tooltip("총구 (비우면 이 오브젝트, +Z 방향 발사)")]
+        [Tooltip("Muzzle (empty = this object, fires along +Z)")]
         public Transform muzzle;
         public float muzzleVelocity = 1100f;
-        [Tooltip("분당 발사 수")]
+        [Tooltip("Rounds per minute")]
         public float roundsPerMinute = 3000f;
-        [Tooltip("탄 분산 (MOA, 1 MOA ≈ 0.29 mrad)")]
+        [Tooltip("Dispersion (MOA, 1 MOA ≈ 0.29 mrad)")]
         public float dispersionMoa = 6f;
         public float damage = 2f;
         public float lifetime = 4f;
-        [Tooltip("탄 판정 반경 (m, 0 = Linecast)")]
+        [Tooltip("Round hit radius (m, 0 = Linecast)")]
         public float hitRadius = 0f;
 
         [Header("Ballistics")]
         public bool gravity = true;
-        [Tooltip("2차 항력 계수 k (1/m) — a = −k·v²")]
+        [Tooltip("Quadratic drag coefficient k (1/m) — a = −k·v²")]
         public float dragK = 0.00045f;
-        [Tooltip("판정 레이어 (비우면 진영 기본 + 지형)")]
+        [Tooltip("Hit layers (empty = faction default + terrain)")]
         public LayerMask hitMask;
 
         [Header("Tracers")]
-        [Tooltip("이 발수마다 예광탄 1발 (1 = 전부)")]
+        [Tooltip("One tracer every this many rounds (1 = all)")]
         public int tracerEvery = 3;
         public Color tracerColor = new Color(1f, 0.55f, 0.25f, 1f);
         public float tracerLength = 12f, tracerWidth = 0.25f;
         public int tracerPoolSize = 64;
 
-        [Header("Near miss (선택)")]
-        [Tooltip("nearMissTarget 곁을 이 거리(m) 안으로 스쳐 지나간 탄마다 NearMiss (0 = 끔) — 대공포 충격파 · 예광탄 근접 연출")]
+        [Header("Near miss (optional)")]
+        [Tooltip("NearMiss for every round passing within this distance (m) of nearMissTarget (0 = off) — AA gun shock waves · near tracer effects")]
         public float nearMissRadius = 0f;
-        [Tooltip("근접 판정 대상 (보통 사수가 지금 겨누는 표적)")]
+        [Tooltip("Near-miss target (usually the target the gunner is aiming at)")]
         public Targetable nearMissTarget;
 
         public event Action<IDamageable> Hit;
-        /// <summary>탄이 nearMissTarget을 맞히지 않고 nearMissRadius 안을 지나감 (최근접점, 거리 m). 탄 하나당 한 번.</summary>
+        /// <summary>A round passed within nearMissRadius of nearMissTarget without hitting it (closest point, distance m). Once per round.</summary>
         public event Action<Vector3, float> NearMiss;
-        /// <summary>어떤 기관포든 이번 스텝에 쏨 (무기, 발수) — 사격음용.</summary>
+        /// <summary>Any cannon fired this step (weapon, rounds) — for firing sounds.</summary>
         public static event Action<BallisticWeapon, int> AnyFired;
 
         struct Round
         {
             public Vector3 pos, vel;
             public float life;
-            public int tracer;   // 예광탄 풀 번호, -1 = 없음
-            public bool near;    // NearMiss 이미 보냄
+            public int tracer;   // tracer pool index, -1 = none
+            public bool near;    // NearMiss already sent
         }
 
         readonly List<Round> rounds = new List<Round>(256);
@@ -155,10 +155,10 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>이번 물리 스텝에 쏠 수 있으면 발사 (발사 속도 제한). 쐈으면 발수.</summary>
+        /// <summary>Fires if allowed this physics step (rate-of-fire limit). Returns rounds fired.</summary>
         public int Fire(float dt)
         {
-            cooldown = Mathf.Max(cooldown - dt, -dt);   // 안 쏘던 동안 쌓이지 않게
+            cooldown = Mathf.Max(cooldown - dt, -dt);   // do not accumulate while not firing
             int n = 0;
             float interval = 60f / Mathf.Max(roundsPerMinute, 1f);
             while (cooldown <= 0f)
@@ -171,7 +171,7 @@ namespace DeltaAux.Combat
             return n;
         }
 
-        /// <summary>한 발 (분산 적용).</summary>
+        /// <summary>One round (dispersion applied).</summary>
         public void FireOne(Vector3 origin, Vector3 dir)
         {
             float sigma = dispersionMoa * 0.000290888f;   // MOA → rad
@@ -198,7 +198,7 @@ namespace DeltaAux.Combat
             Step(dt);
         }
 
-        /// <summary>탄 전부 한 스텝 (테스트에서 직접 불러도 됨).</summary>
+        /// <summary>Advances all rounds one step (can be called directly from tests).</summary>
         public void Step(float dt)
         {
             int mask = Mask;
@@ -208,7 +208,7 @@ namespace DeltaAux.Combat
                 var r = rounds[i];
                 r.life -= dt;
                 if (r.life <= 0f) { Remove(i, r); continue; }
-                // 반암시적 적분: 이번 스텝 끝 속도로 이동 (중력 + 2차 항력)
+                // semi-implicit integration: move with the end-of-step velocity (gravity + quadratic drag)
                 float sp = r.vel.magnitude;
                 Vector3 a = g - r.vel * (dragK * sp);
                 Vector3 nextVel = r.vel + a * dt;
@@ -248,7 +248,7 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>선분 a→b에서 p에 가장 가까운 점 — 선분 안쪽(끝점 아님)에 있을 때만 true (지나가는 순간 한 번만 잡히게).</summary>
+        /// <summary>Closest point to p on segment a→b — true only if it lies inside the segment (not at an end), so a pass is caught only once.</summary>
         static bool NearestOnSegment(Vector3 a, Vector3 b, Vector3 p, out Vector3 nearest, out float dist)
         {
             Vector3 ab = b - a;
@@ -267,7 +267,7 @@ namespace DeltaAux.Combat
 
         void LateUpdate()
         {
-            // 예광탄: 물리 스텝 사이 보간해 탄 위치에 맞춤
+            // tracers: interpolated between physics steps to match round positions
             float lead = Time.time - Time.fixedTime;
             for (int i = 0; i < rounds.Count; i++)
             {
@@ -287,7 +287,7 @@ namespace DeltaAux.Combat
         {
             if (freeTracers.Count == 0)
             {
-                if (tracerPool.Count >= tracerPoolSize) return -1;   // 풀이 다 찼으면 이 탄은 안 보임
+                if (tracerPool.Count >= tracerPoolSize) return -1;   // pool full → this round is invisible
                 var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 if (Application.isPlaying) DestroyImmediate(go.GetComponent<Collider>());
                 go.name = "Tracer";
@@ -320,7 +320,7 @@ namespace DeltaAux.Combat
             foreach (var t in tracerPool) if (t != null) Destroy(t.gameObject);
         }
 
-        /// <summary>이 무기로 표적을 맞히려면 겨눌 점.</summary>
+        /// <summary>Point to aim at to hit the target with this weapon.</summary>
         public LeadSolution Lead(Targetable t, Vector3 targetAccel = default)
             => LeadSolver.Solve(Muzzle.position, OwnVelocity, t, targetAccel, muzzleVelocity, dragK, gravity ? -Physics.gravity.y : 0f);
     }

@@ -8,7 +8,7 @@ namespace DeltaAux.Combat
 
     public enum ContactKind { Player, Bot, Launcher, Missile }
 
-    /// <summary>피해를 받을 수 있는 것 (기체 · 적).</summary>
+    /// <summary>Something that can take damage (ships · enemies).</summary>
     public interface IDamageable
     {
         Faction Faction { get; }
@@ -17,17 +17,17 @@ namespace DeltaAux.Combat
         void TakeDamage(float amount, string source);
     }
 
-    /// <summary>요격당할 수 있는 것 (미사일).</summary>
+    /// <summary>Something that can be intercepted (missiles).</summary>
     public interface IShootDown
     {
         void ShootDown();
     }
 
     /// <summary>
-    /// 물리 레이어 (Godot 충돌 레이어 규약과 같은 역할). 이름으로 찾으므로 Project Settings → Tags and Layers에
-    /// 같은 이름이 있어야 한다 — 메뉴 DeltaAux → Build Flight Test Scene이 만들어 준다.
-    ///   World 잔해·지형 / Player 기체 / Enemy 적 기체 / PlayerProjectile (예약) / EnemyProjectile 적 미사일(트리거)
-    /// 탄과 미사일은 물리 충돌 대신 이동 구간 레이캐스트로 맞힌다 (고속 터널링 없음).
+    /// Physics layers (same role as the Godot collision layer convention). Looked up by name, so Project Settings → Tags and Layers
+    /// must contain the same names — the menu DeltaAux → Build Flight Test Scene creates them.
+    ///   World debris · terrain / Player ship / Enemy enemy craft / PlayerProjectile (reserved) / EnemyProjectile enemy missiles (trigger)
+    /// Rounds and missiles hit via raycasts over each step's travel instead of physics collisions (no high-speed tunneling).
     /// </summary>
     public static class CombatLayers
     {
@@ -37,7 +37,7 @@ namespace DeltaAux.Combat
         public static int Layer(string name)
         {
             int l = LayerMask.NameToLayer(name);
-            return l < 0 ? 0 : l;   // 레이어가 없으면 Default (경고는 CheckLayers에서)
+            return l < 0 ? 0 : l;   // Default if the layer is missing (warned in CheckLayers)
         }
 
         public static int Mask(params string[] names)
@@ -51,11 +51,11 @@ namespace DeltaAux.Combat
             return m == 0 ? ~0 : m;
         }
 
-        /// <summary>플레이어 탄 · 미사일이 맞히는 것: 잔해 + 적 기체.</summary>
+        /// <summary>What player rounds · missiles hit: debris + enemy craft.</summary>
         public static int PlayerShotMask => Mask(World, Enemy);
-        /// <summary>적 미사일이 맞히는 것: 잔해 + 플레이어.</summary>
+        /// <summary>What enemy missiles hit: debris + player.</summary>
         public static int EnemyShotMask => Mask(World, Player);
-        /// <summary>시야(차폐) 확인 · 락온 레이: 잔해 + 적 + 적 미사일(트리거 포함).</summary>
+        /// <summary>Line-of-sight (occlusion) checks · lock rays: debris + enemies + enemy missiles (including triggers).</summary>
         public static int SightMask => Mask(World, Enemy, EnemyProjectile);
 
         static bool warned;
@@ -67,13 +67,13 @@ namespace DeltaAux.Combat
                 if (LayerMask.NameToLayer(n) < 0)
                 {
                     warned = true;
-                    Debug.LogWarning($"[Combat] 레이어 '{n}' 없음 — 메뉴 DeltaAux → Build Flight Test Scene을 실행하면 만들어집니다.");
+                    Debug.LogWarning($"[Combat] Layer '{n}' missing — run the menu DeltaAux → Build Flight Test Scene to create it.");
                     return;
                 }
         }
     }
 
-    /// <summary>전술 로그 한 줄 (Godot HUD 콘솔 _hud_log 자리). HUD · 세션 로그가 구독.</summary>
+    /// <summary>One tactical log line (the Godot HUD console _hud_log slot). Subscribed by the HUD · session log.</summary>
     public static class CombatLog
     {
         public static event Action<string> Message;
@@ -84,12 +84,12 @@ namespace DeltaAux.Combat
         }
     }
 
-    /// <summary>탄도 계산.</summary>
+    /// <summary>Ballistics.</summary>
     public static class Ballistics
     {
         /// <summary>
-        /// |r + v·t| = s·t 의 가장 작은 양의 해 (r: 총구→적, v: 적-발사체 상대속도, s: 탄속). 없으면 -1.
-        /// Godot player.gd _solve_intercept_time과 같은 식.
+        /// Smallest positive solution of |r + v·t| = s·t (r: muzzle→enemy, v: enemy-projectile relative velocity, s: projectile speed). -1 if none.
+        /// Same formula as Godot player.gd _solve_intercept_time.
         /// </summary>
         public static float InterceptTime(Vector3 r, Vector3 v, float s)
         {
@@ -106,7 +106,7 @@ namespace DeltaAux.Combat
             return tMax > 0f ? tMax : -1f;
         }
 
-        /// <summary>상대 운동으로 본 이번 스텝 최근접 거리 (a: 시작 상대위치, ab: 이번 스텝 상대 이동). t = 0..1.</summary>
+        /// <summary>Closest distance during this step in relative motion (a: starting relative position, ab: relative movement this step). t = 0..1.</summary>
         public static float ClosestApproach(Vector3 a, Vector3 ab, out float t)
         {
             float lenSq = ab.sqrMagnitude;

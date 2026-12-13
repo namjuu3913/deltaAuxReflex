@@ -7,18 +7,18 @@ using UnityEngine.UI;
 namespace DeltaAux.Input
 {
     /// <summary>
-    /// HOSAS 바인딩 메뉴 (F1 열기/닫기) — 코드로 만드는 uGUI 스크롤 오버레이, 프리팹 연결 필요 없음.
-    ///   · [왼손 스틱 지정] / [오른손 스틱 지정]: 누른 뒤 그 스틱의 아무 버튼 → 그 장치를 그 손으로 (같은 모델 2대도 구분)
-    ///   · 항목 [바인딩] 클릭 → 조이스틱 버튼 / 축을 움직이면 바로 매핑 (Esc 취소), 축은 [Invert] + 지금 값 막대, [Reset] · [Reset All]
-    ///   · 바뀔 때마다 persistentDataPath/hosas_bindings.json 자동 저장 (HosasBindings)
-    ///   · 기동 감도: 전체 · 피치 · 요 · 롤 슬라이더 (0.25 ~ 2, 바로 적용 · 저장 — PilotInput.Sensitivity)
-    /// 열려 있는 동안 비행 입력은 멈추고(PilotInput.Suspended) 마우스 커서가 보임. 데스크톱 창 전용 (VR 헤드셋 안엔 안 보임).
-    /// 씬에 없으면 플레이 시작 때 PilotInput이 있는 씬에 자동으로 붙음.
+    /// HOSAS binding menu (F1 open/close) — uGUI scroll overlay built in code, no prefab hookup needed.
+    ///   · [Assign left stick] / [Assign right stick]: press, then any button on that stick → that device becomes that hand (tells apart two identical models)
+    ///   · click an item's [binding] → press a joystick button / move an axis to map it immediately (Esc cancels); axes have [Invert] + a live value bar, [Reset] · [Reset All]
+    ///   · auto-saved to persistentDataPath/hosas_bindings.json on every change (HosasBindings)
+    ///   · maneuver sensitivity: overall · pitch · yaw · roll sliders (0.25 ~ 2, applied · saved immediately — PilotInput.Sensitivity)
+    /// While open, flight input is paused (PilotInput.Suspended) and the mouse cursor is shown. Desktop window only (not visible inside a VR headset).
+    /// If missing from the scene, it attaches itself at play start to the scene that has PilotInput.
     /// </summary>
     public sealed class HosasRebindMenu : MonoBehaviour
     {
         public PilotInput input;
-        [Tooltip("시작할 때 열어 둠")]
+        [Tooltip("Open at start")]
         public bool openOnStart;
 
         public bool IsOpen { get; private set; }
@@ -30,7 +30,7 @@ namespace DeltaAux.Input
         readonly List<Row> rows = new List<Row>();
         readonly Slider[] sensSliders = new Slider[4];
         readonly Text[] sensValues = new Text[4];
-        static readonly string[] SensNames = { "전체", "피치", "요", "롤" };
+        static readonly string[] SensNames = { "Overall", "Pitch", "Yaw", "Roll" };
         string waitingAction;
         CursorLockMode prevLock;
         bool prevVisible;
@@ -85,10 +85,10 @@ namespace DeltaAux.Input
                 else Open();
             }
             if (!IsOpen) return;
-            Cursor.lockState = CursorLockMode.None;   // 다른 곳에서 다시 잡아도 메뉴 중엔 풀어 둠
+            Cursor.lockState = CursorLockMode.None;   // keep it released while the menu is open even if something else grabs it again
             Cursor.visible = true;
             var hotas = input != null ? input.Hotas : null;
-            if (hotas != null && input.Suspended) hotas.UpdatePairing();   // (PilotInput도 읽지만 확실히)
+            if (hotas != null && input.Suspended) hotas.UpdatePairing();   // (PilotInput reads it too, but to be sure)
             UpdateLive(hotas);
         }
 
@@ -128,21 +128,21 @@ namespace DeltaAux.Input
         }
 
         // ─────────────────────────────────────────────
-        //  동작
+        //  Actions
         // ─────────────────────────────────────────────
         void BeginPair(HosasHand hand)
         {
             Deselect();
             var hotas = input != null ? input.Hotas : null;
-            if (hotas == null) { SetStatus("HOTAS 입력이 꺼져 있습니다 (PilotInputSettings.enableHotas).", Warn); return; }
+            if (hotas == null) { SetStatus("HOTAS input is disabled (PilotInputSettings.enableHotas).", Warn); return; }
             HosasBindings.CancelRebind();
             hotas.BeginPairing(hand);
-            SetStatus($"{HandName(hand)} 스틱의 아무 버튼이나 누르세요…", Warn);
+            SetStatus($"Press any button on the {HandName(hand)} stick…", Warn);
         }
 
         void OnHandAssigned(HosasHand hand, UnityEngine.InputSystem.InputDevice d)
         {
-            if (IsOpen) SetStatus($"{HandName(hand)} 스틱 = {d.displayName} #{d.deviceId} — 저장됨", Accent);
+            if (IsOpen) SetStatus($"{HandName(hand)} stick = {d.displayName} #{d.deviceId} — saved", Accent);
             Refresh();
         }
 
@@ -152,21 +152,21 @@ namespace DeltaAux.Input
             input?.Hotas?.CancelPairing();
             if (input?.Hotas?.Right == null)
             {
-                SetStatus("조이스틱이 없습니다. 연결한 뒤 손 지정을 먼저 하세요.", Warn);
+                SetStatus("No joystick found. Connect one and assign hands first.", Warn);
                 return;
             }
             waitingAction = r.item.action;
-            r.binding.text = r.item.isAxis ? "축을 크게 움직이세요…  (Esc 취소)" : r.item.isHat ? "햇을 아무 방향으로 누르세요…  (Esc 취소)" : "버튼을 누르세요…  (Esc 취소)";
+            r.binding.text = r.item.isAxis ? "Move the axis fully…  (Esc to cancel)" : r.item.isHat ? "Push the hat in any direction…  (Esc to cancel)" : "Press a button…  (Esc to cancel)";
             r.binding.color = Warn;
             HosasBindings.StartRebind(r.item.action, changed =>
             {
                 waitingAction = null;
-                SetStatus(changed ? $"{r.item.label} → {HosasBindings.Describe(r.item.action)} (저장됨)" : "취소됨", changed ? Accent : Color.white);
+                SetStatus(changed ? $"{r.item.label} → {HosasBindings.Describe(r.item.action)} (saved)" : "Cancelled", changed ? Accent : Color.white);
                 Refresh();
             });
         }
 
-        static string HandName(HosasHand h) => h == HosasHand.Left ? "왼손" : "오른손";
+        static string HandName(HosasHand h) => h == HosasHand.Left ? "left" : "right";
 
         void Refresh()
         {
@@ -174,9 +174,9 @@ namespace DeltaAux.Input
             SyncSensitivity();
             if (throttleBtn != null)
                 throttleBtn.text = HosasBindings.Throttle == ThrottleMode.CenterZero
-                    ? "전후 축: 중앙 0 (HOSAS 스틱)" : "전후 축: 앞으로만 + 후진 버튼 (HOTAS 레버)";
+                    ? "Fore/aft axis: centered 0 (HOSAS stick)" : "Fore/aft axis: forward only + reverse button (HOTAS lever)";
             if (reverseBtn != null)
-                reverseBtn.text = HosasBindings.Reverse == ReverseMode.Hold ? "후진 버튼: 누르는 동안" : "후진 버튼: 토글";
+                reverseBtn.text = HosasBindings.Reverse == ReverseMode.Hold ? "Reverse button: hold" : "Reverse button: toggle";
             foreach (var r in rows)
             {
                 if (r.item.action == waitingAction) continue;
@@ -186,12 +186,12 @@ namespace DeltaAux.Input
             }
             var hotas = input != null ? input.Hotas : null;
             if (hotas != null && hotas.Identifying) return;
-            string rs = hotas?.Right != null ? $"{hotas.Right.Device.displayName} #{hotas.Right.Device.deviceId}" : "없음";
-            string ls = hotas?.Left != null ? $"{hotas.Left.Device.displayName} #{hotas.Left.Device.deviceId}" : "없음";
-            SetStatus($"오른손: {rs}    왼손: {ls}    —  {HosasBindings.FilePath}", new Color(0.75f, 0.8f, 0.85f));
+            string rs = hotas?.Right != null ? $"{hotas.Right.Device.displayName} #{hotas.Right.Device.deviceId}" : "none";
+            string ls = hotas?.Left != null ? $"{hotas.Left.Device.displayName} #{hotas.Left.Device.deviceId}" : "none";
+            SetStatus($"Right: {rs}    Left: {ls}    —  {HosasBindings.FilePath}", new Color(0.75f, 0.8f, 0.85f));
         }
 
-        // ── 기동 감도 ──
+        // ── Maneuver sensitivity ──
         void OnSensitivityChanged(ManeuverSensitivity _) => SyncSensitivity();
 
         static float Get(ManeuverSensitivity s, int i) => i switch { 0 => s.overall, 1 => s.pitch, 2 => s.yaw, _ => s.roll };
@@ -211,7 +211,7 @@ namespace DeltaAux.Input
         void SetSensitivity(int i, float v)
         {
             if (input == null) return;
-            v = Mathf.Round(v * 20f) / 20f;   // 0.05 단위
+            v = Mathf.Round(v * 20f) / 20f;   // 0.05 steps
             input.Sensitivity = With(input.Sensitivity, i, v);
             SyncSensitivity();
         }
@@ -225,7 +225,7 @@ namespace DeltaAux.Input
             {
                 float v = Get(s, i);
                 sensSliders[i].SetValueWithoutNotify(v);
-                // 축별: 자기 배율 · 최종(전체 × 축) 배율
+                // per axis: own multiplier · final (overall × axis) multiplier
                 sensValues[i].text = i == 0 ? $"x{v:0.00}" : $"x{v:0.00} → {g[i - 1]:0.00}";
             }
         }
@@ -237,7 +237,7 @@ namespace DeltaAux.Input
                 if (r.value == null) continue;
                 float v = hotas != null && !HosasBindings.IsRebinding ? hotas.PreviewAxis(r.item.action) : 0f;
                 r.value.text = $"{v:+0.00;-0.00; 0.00}";
-                // 막대: 가운데 0, 오른쪽 +
+                // bar: center 0, right +
                 float x = Mathf.Clamp(v, -1f, 1f);
                 r.bar.anchorMin = new Vector2(Mathf.Min(0.5f, 0.5f + x * 0.5f), 0f);
                 r.bar.anchorMax = new Vector2(Mathf.Max(0.5f, 0.5f + x * 0.5f), 1f);
@@ -253,7 +253,7 @@ namespace DeltaAux.Input
 
         static void Deselect()
         {
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);   // 조이스틱 트리거가 UI '제출'로 새지 않게
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);   // so a joystick trigger doesn't leak into a UI 'submit'
         }
 
         static void EnsureEventSystem()
@@ -265,11 +265,11 @@ namespace DeltaAux.Input
         }
 
         // ─────────────────────────────────────────────
-        //  UI 만들기
+        //  Build UI
         // ─────────────────────────────────────────────
         void Build()
         {
-            font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Segoe UI", "Arial" }, 16);
+            font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Segoe UI", "Arial" }, 16);
 
             var cgo = new GameObject("HOSAS Rebind Canvas");
             cgo.transform.SetParent(transform, false);
@@ -293,17 +293,17 @@ namespace DeltaAux.Input
             v.childControlWidth = v.childControlHeight = true;
             v.childForceExpandHeight = false;
 
-            var title = Label(panel.transform, "HOSAS 바인딩   (F1 닫기 · 바뀌면 자동 저장)", 26, Accent, TextAnchor.MiddleLeft);
+            var title = Label(panel.transform, "HOSAS Bindings   (F1 to close · auto-saved on change)", 26, Accent, TextAnchor.MiddleLeft);
             Layout(title.gameObject, 36f);
 
             var top = HRow(panel.transform, 44f);
-            MakeButton(top, "왼손 스틱 지정", 200f, () => BeginPair(HosasHand.Left));
-            MakeButton(top, "오른손 스틱 지정", 200f, () => BeginPair(HosasHand.Right));
+            MakeButton(top, "Assign left stick", 200f, () => BeginPair(HosasHand.Left));
+            MakeButton(top, "Assign right stick", 200f, () => BeginPair(HosasHand.Right));
             Spacer(top);
-            MakeButton(top, "Reset All", 140f, () => { HosasBindings.ResetAll(); SetStatus("전체 기본값으로 (저장됨)", Accent); });
-            MakeButton(top, "닫기", 110f, Close);
+            MakeButton(top, "Reset All", 140f, () => { HosasBindings.ResetAll(); SetStatus("All reset to defaults (saved)", Accent); });
+            MakeButton(top, "Close", 110f, Close);
 
-            // HOTAS 옵션: 전후 축 해석 · 후진 버튼 방식 (바뀌면 바로 저장)
+            // HOTAS options: fore/aft axis interpretation · reverse button style (saved immediately on change)
             var opts = HRow(panel.transform, 40f);
             var ol = Label(opts, "HOTAS:", 15, new Color(0.75f, 0.8f, 0.85f), TextAnchor.MiddleLeft);
             Width(ol.gameObject, 70f);
@@ -311,27 +311,27 @@ namespace DeltaAux.Input
             {
                 HosasBindings.SetThrottleMode(HosasBindings.Throttle == ThrottleMode.CenterZero ? ThrottleMode.ForwardOnlyWithReverse : ThrottleMode.CenterZero);
                 SetStatus(HosasBindings.Throttle == ThrottleMode.CenterZero
-                    ? "전후 축 = 중앙 0 (HOSAS 스틱): 밀면 전진, 당기면 후진"
-                    : "전후 축 = 쓰로틀 레버: 맨 아래 정지, 밀면 전진, 후진 버튼으로 후진 — Surge 축을 레버에 바인딩하세요", Accent);
+                    ? "Fore/aft axis = centered 0 (HOSAS stick): push for forward, pull for reverse"
+                    : "Fore/aft axis = throttle lever: bottom is stop, push for forward, reverse with the reverse button — bind the Surge axis to the lever", Accent);
             }).GetComponentInChildren<Text>();
             reverseBtn = MakeButton(opts, "", 240f, () =>
             {
                 HosasBindings.SetReverseMode(HosasBindings.Reverse == ReverseMode.Hold ? ReverseMode.Toggle : ReverseMode.Hold);
             }).GetComponentInChildren<Text>();
 
-            // 기동 감도 (회전 축 배율 — 모든 장치 공통, 바로 적용 · 저장)
+            // maneuver sensitivity (rotation axis multipliers — shared by all devices, applied · saved immediately)
             var sensTop = HRow(panel.transform, 40f);
-            var sl = Label(sensTop, "기동 감도:", 15, new Color(0.75f, 0.8f, 0.85f), TextAnchor.MiddleLeft);
+            var sl = Label(sensTop, "Maneuver sensitivity:", 15, new Color(0.75f, 0.8f, 0.85f), TextAnchor.MiddleLeft);
             Width(sl.gameObject, 90f);
             MakeSensitivity(sensTop, 0, 360f);
-            var sensHint = Label(sensTop, "1 미만 = 느리고 정밀 · 1 초과 = 조금만 밀어도 빠르게 (최대 회전 속도는 기체 그대로)", 13,
+            var sensHint = Label(sensTop, "Below 1 = slower and precise · above 1 = fast with small inputs (max rotation rate stays the airframe's)", 13,
                 new Color(0.65f, 0.7f, 0.75f), TextAnchor.MiddleLeft);
             sensHint.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-            MakeButton(sensTop, "기본값", 100f, () =>
+            MakeButton(sensTop, "Defaults", 100f, () =>
             {
                 input?.ResetSensitivity();
                 SyncSensitivity();
-                SetStatus("기동 감도 기본값으로", Accent);
+                SetStatus("Maneuver sensitivity reset to defaults", Accent);
             });
             var sensAxes = HRow(panel.transform, 40f);
             var sp = new GameObject("Indent", typeof(RectTransform));
@@ -344,11 +344,11 @@ namespace DeltaAux.Input
             Layout(status.gameObject, 26f);
 
             var hint = Label(panel.transform,
-                "항목의 바인딩을 클릭 → 조이스틱 버튼을 누르거나 축을 크게 움직이면 바로 매핑. Esc = 취소. 버튼 항목은 스틱 축 · 슬라이더를 무시하고, 축 항목은 버튼을 무시합니다.",
+                "Click an item's binding → press a joystick button or move an axis fully to map it. Esc = cancel. Button items ignore stick axes · sliders, axis items ignore buttons.",
                 14, new Color(0.65f, 0.7f, 0.75f), TextAnchor.MiddleLeft);
             Layout(hint.gameObject, 40f);
 
-            // 스크롤 영역
+            // scroll area
             var scrollGo = Box("Scroll", panel.transform, new Color(0f, 0f, 0f, 0.25f));
             var sle = scrollGo.AddComponent<LayoutElement>();
             sle.flexibleHeight = 1f;
@@ -393,7 +393,7 @@ namespace DeltaAux.Input
                 if (s != null) s.interactable = on;
         }
 
-        /// <summary>감도 슬라이더 한 개: [이름] [슬라이더] [값].</summary>
+        /// <summary>One sensitivity slider: [name] [slider] [value].</summary>
         void MakeSensitivity(Transform row, int i, float sliderWidth)
         {
             var name = Label(row, SensNames[i], 15, Color.white, TextAnchor.MiddleRight);
@@ -465,7 +465,7 @@ namespace DeltaAux.Input
             {
                 var t = MakeToggle(row, "Invert", 110f, on => HosasBindings.SetInvert(it.action, on));
                 r.invert = t;
-                // 지금 값 (반전 · 데드존 반영) — 막대 + 숫자
+                // live value (with invert · deadzone) — bar + number
                 var barBg = Box("Value", row, new Color(1f, 1f, 1f, 0.08f));
                 Width(barBg, 110f);
                 var bar = Box("Bar", barBg.transform, Accent);
@@ -479,11 +479,11 @@ namespace DeltaAux.Input
             {
                 Spacer(row);
             }
-            MakeButton(row, "Reset", 80f, () => { HosasBindings.ResetAction(it.action); SetStatus($"{it.label} 기본값으로 (저장됨)", Accent); });
+            MakeButton(row, "Reset", 80f, () => { HosasBindings.ResetAction(it.action); SetStatus($"{it.label} reset to default (saved)", Accent); });
             return r;
         }
 
-        // ── 작은 UI 조각들 ──
+        // ── Small UI pieces ──
         GameObject Box(string name, Transform parent, Color c)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));

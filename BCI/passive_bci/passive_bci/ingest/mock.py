@@ -1,13 +1,13 @@
-"""가상 EEG — 하드웨어 없이 파이프라인 · GUI 시험용.
+"""Synthetic EEG — for testing the pipeline and GUI without hardware.
 
-채널 역할(config.channels.role)에 맞춰 알파 · 세타 · 로우베타 성분을 만들고, 모드에 따라 진폭을 천천히 바꾼다.
-  calm  : 기준 상태
-  relax : 알파 ↑, 베타 ↓              (방심)
-  focus : Fz 세타 ↑, 알파 ↓            (인지 부하)
-  panic : 전두 로우베타 ↑ (오른쪽 더), 오른쪽 알파 ↓ (위축 비대칭)
-  frown : 뇌파는 calm 그대로 + 찡그림 (1초 켜짐 / 2초 꺼짐 반복) — 넓은 대역 근육 잡음이 이마 채널에 섞임
-artifact 채널(Fp1)에 깜빡임(큰 저주파 혹)을 넣고, 전두 채널에도 일부 번지게 한다.
-send_command("mode panic") 처럼 실행 중 모드 변경. realtime=False면 호출마다 chunk_s만큼 즉시 생성(테스트용).
+Generates alpha, theta and low-beta components matching each channel role (config.channels.role) and slowly changes amplitudes per mode.
+  calm  : baseline state
+  relax : alpha ↑, beta ↓              (inattention)
+  focus : Fz theta ↑, alpha ↓          (cognitive load)
+  panic : frontal low beta ↑ (more on the right), right alpha ↓ (withdrawal asymmetry)
+  frown : brain signal stays calm + frowning (1 s on / 2 s off, repeating) — broadband muscle noise on the forehead channels
+Blinks (large low-frequency bumps) are added to the artifact channel (Fp1) and partly spread to the frontal channels.
+Change mode at runtime like send_command("mode panic"). With realtime=False, each call immediately generates chunk_s (for tests).
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from ..config import Config
 from ..types import N_CHANNELS, EEGChunk
 from .base import EEGSource
 
-# 역할별 (alpha, theta, low_beta) 진폭 µV
+# amplitude per role (alpha, theta, low_beta) in µV
 MODES = {
     "calm":  {"frontal_left": (8, 4, 3),   "frontal_right": (8, 4, 3),    "frontal_mid": (7, 5, 3)},
     "relax": {"frontal_left": (14, 4, 2),  "frontal_right": (14, 4, 2),   "frontal_mid": (12, 5, 2)},
@@ -27,7 +27,7 @@ MODES = {
     "panic": {"frontal_left": (6, 4, 8),   "frontal_right": (3.5, 4, 11), "frontal_mid": (5, 5, 7)},
 }
 MODES["frown"] = MODES["calm"]
-EMG_UV = 25.0   # 찡그림 근육 잡음 RMS (µV, 넓은 대역)
+EMG_UV = 25.0   # frowning muscle noise RMS (µV, broadband)
 DEFAULT_AMP = (5, 3, 2)
 
 
@@ -46,7 +46,7 @@ class MockSource(EEGSource):
         self._t = 0.0
         self._wall0 = 0.0
         self._sim_t0 = time.time()
-        self._ou = np.zeros((N_CHANNELS, 3))     # 대역별 진폭의 느린 무작위 출렁임 (실제 EEG의 변동)
+        self._ou = np.zeros((N_CHANNELS, 3))     # slow random fluctuation of per-band amplitude (real EEG variability)
         self._blink_left = 0.0
         self._blink_n = 0
         self._target_amp(snap=True)
@@ -88,10 +88,10 @@ class MockSource(EEGSource):
         fs = self.fs
         t = self._t + np.arange(n) / fs
         self._t += n / fs
-        # 진폭: 목표로 시상수 1.5초
+        # amplitude: time constant 1.5 s toward the target
         k = 1.0 - np.exp(-(n / fs) / 1.5)
         self._amp += (self._target_amp() - self._amp) * k
-        # 느린 출렁임: OU 과정 (시상수 2초) → 진폭 × exp(0.2·ou) ≈ 로그 파워 표준편차 0.4
+        # slow fluctuation: OU process (time constant 2 s) → amplitude × exp(0.2·ou) ≈ log-power std 0.4
         dt = n / fs
         self._ou += -self._ou * dt / 2.0 + np.sqrt(2 * dt / 2.0) * self.rng.normal(0, 1, self._ou.shape)
         var = np.exp(0.2 * self._ou)
@@ -100,15 +100,15 @@ class MockSource(EEGSource):
         out = np.empty((n, N_CHANNELS))
         for ch in range(N_CHANNELS):
             a, th, b = self._amp[ch] * var[ch]
-            # 진폭이 천천히 출렁이게 (실제 EEG처럼 버스트)
+            # let amplitude fluctuate slowly (bursts like real EEG)
             mod = 1.0 + 0.3 * np.sin(2 * np.pi * 0.2 * t + self._phase[ch, 3])
             sig = (a * mod * np.sin(2 * np.pi * 10.0 * t + self._phase[ch, 0])
                    + th * np.sin(2 * np.pi * 6.0 * t + self._phase[ch, 1])
                    + b * np.sin(2 * np.pi * 16.0 * t + self._phase[ch, 2])
-                   + 4.0 * np.sin(2 * np.pi * 60.0 * t)                       # 전원선
+                   + 4.0 * np.sin(2 * np.pi * 60.0 * t)                       # mains
                    + self.rng.normal(0, noise_uv, n))
             out[:, ch] = self._dc[ch] + sig
-        # 깜빡임: artifact 채널에 큰 혹 (0.3초, 200 µV), 전두에 일부
+        # blink: large bump on the artifact channel (0.3 s, 200 µV), partly on frontal channels
         rate = float(self.cfg.get("source.mock.blink_rate_hz", 0.25))
         blink = np.zeros(n)
         for i in range(n):
@@ -120,12 +120,12 @@ class MockSource(EEGSource):
                 blink[i] = 200.0 * np.sin(np.pi * ph) ** 2
                 self._blink_left -= 1.0 / fs
         if self.mode == "frown":
-            on = (np.fmod(t, 3.0) < 1.0).astype(float)          # 1초 찡그림 / 2초 쉼
+            on = (np.fmod(t, 3.0) < 1.0).astype(float)          # 1 s frown / 2 s rest
             emg_w = {"artifact": 1.0, "frontal_left": 0.9, "frontal_right": 1.0, "frontal_mid": 0.7}
             for ch, r in enumerate(roles):
                 if r in emg_w:
                     white = self.rng.normal(0, 1, n + 1)
-                    out[:, ch] += np.diff(white) / np.sqrt(2) * EMG_UV * emg_w[r] * on   # 고주파 쪽이 큰 잡음
+                    out[:, ch] += np.diff(white) / np.sqrt(2) * EMG_UV * emg_w[r] * on   # noise weighted toward high frequencies
         spread = {"artifact": 1.0, "frontal_left": 0.25, "frontal_right": 0.25, "frontal_mid": 0.15}
         for ch, r in enumerate(roles):
             out[:, ch] += blink * spread.get(r, 0.05)

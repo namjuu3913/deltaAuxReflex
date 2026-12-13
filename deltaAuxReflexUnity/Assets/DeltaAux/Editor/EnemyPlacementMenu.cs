@@ -5,10 +5,10 @@ using UnityEngine;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 적 직접 배치 (DeltaAux > Place Enemy > Bot / Launcher / SAM Site / SPAAG / MANPADS / Air Defense Group).
-    /// Scene 뷰 가운데가 가리키는 곳(지형에 닿으면 그 위 groundHeight m, 아니면 카메라 앞 150 m)에 프리팹을 놓고 선택한다.
-    /// 놓인 적은 "Placed Enemies" 아래에 모이고, 프리팹 연결이 유지된다 (프리팹을 고치면 같이 바뀜).
-    /// 프리팹을 Project 창(Assets/DeltaAux/Prefabs)에서 Scene 뷰로 직접 끌어 놓아도 똑같이 동작한다.
+    /// Manual enemy placement (DeltaAux > Place Enemy > Bot / Launcher / SAM Site / SPAAG / MANPADS / Air Defense Group).
+    /// Places and selects a prefab where the Scene view center points (groundHeight m above the terrain if it hits terrain, otherwise 150 m in front of the camera).
+    /// Placed enemies are grouped under "Placed Enemies" and keep their prefab link (editing the prefab updates them).
+    /// Dragging a prefab from the Project window (Assets/DeltaAux/Prefabs) into the Scene view works the same way.
     /// </summary>
     public static class EnemyPlacementMenu
     {
@@ -22,7 +22,7 @@ namespace DeltaAux.EditorTools
         [MenuItem("DeltaAux/Place Enemy/Launcher")]
         static void PlaceLauncher() => Place("EnemyLauncher");
 
-        /// <summary>지대공 포대 — 지면 위에 바로 (SamSite 프리팹은 DeltaAux > Combat > Build Missile Assets가 만듦).</summary>
+        /// <summary>SAM site — directly on the ground (the SamSite prefab is built by DeltaAux > Combat > Build Missile Assets).</summary>
         [MenuItem("DeltaAux/Place Enemy/SAM Site")]
         static void PlaceSam()
         {
@@ -30,7 +30,7 @@ namespace DeltaAux.EditorTools
             Place("SamSite", 0f);
         }
 
-        /// <summary>자주 대공포 (레이더/광학 쌍열포, 2 km) — 지면 위에 바로.</summary>
+        /// <summary>Self-propelled AA gun (radar/optical twin cannon, 2 km) — directly on the ground.</summary>
         [MenuItem("DeltaAux/Place Enemy/SPAAG")]
         static void PlaceSpaag()
         {
@@ -38,7 +38,7 @@ namespace DeltaAux.EditorTools
             Place("Spaag", 0f);
         }
 
-        /// <summary>MANPADS 사수 (패시브 IR, 3 km) — 지면 위에 바로.</summary>
+        /// <summary>MANPADS gunner (passive IR, 3 km) — directly on the ground.</summary>
         [MenuItem("DeltaAux/Place Enemy/MANPADS")]
         static void PlaceManpads()
         {
@@ -47,8 +47,8 @@ namespace DeltaAux.EditorTools
         }
 
         /// <summary>
-        /// 시험용 방공 진지: Scene 뷰가 가리키는 곳에 SAM 포대 + 앞쪽 양옆 SPAAG 2대 + 그 사이 MANPADS 2명 (층층 방공).
-        /// 플레이어 쪽을 앞으로 둠. 각 유닛은 지면에 붙임.
+        /// Test air defense position: a SAM site + 2 SPAAGs ahead on either side + 2 MANPADS between them (layered air defense) where the Scene view points.
+        /// Faces toward the player. Each unit is snapped to the ground.
         /// </summary>
         [MenuItem("DeltaAux/Place Enemy/Air Defense Group (SAM + SPAAG + MANPADS)")]
         static void PlaceGroup()
@@ -79,7 +79,7 @@ namespace DeltaAux.EditorTools
                 CombatAssetsMenu.BuildAssets();
         }
 
-        /// <summary>그 수평 위치의 지면 (지형이 없으면 그대로).</summary>
+        /// <summary>Ground at that horizontal position (unchanged if there is no terrain).</summary>
         static Vector3 Ground(Vector3 p)
         {
             var ray = new Ray(new Vector3(p.x, p.y + 5000f, p.z), Vector3.down);
@@ -95,13 +95,13 @@ namespace DeltaAux.EditorTools
         {
             if (EditorApplication.isPlaying)
             {
-                EditorUtility.DisplayDialog("Place Enemy", "플레이 모드에서는 씬에 저장되지 않습니다. 재생을 멈춘 뒤 배치하세요.", "확인");
+                EditorUtility.DisplayDialog("Place Enemy", "Changes in play mode are not saved to the scene. Stop play mode before placing.", "OK");
                 return null;
             }
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{PrefabDir}/{prefabName}.prefab");
             if (prefab == null)
             {
-                EditorUtility.DisplayDialog("Place Enemy", $"{PrefabDir}/{prefabName}.prefab이 없습니다. DeltaAux > Build Flight Test Scene을 한 번 실행하세요.", "확인");
+                EditorUtility.DisplayDialog("Place Enemy", $"{PrefabDir}/{prefabName}.prefab not found. Run DeltaAux > Build Flight Test Scene once.", "OK");
                 return null;
             }
             var root = GameObject.Find(RootName);
@@ -114,7 +114,7 @@ namespace DeltaAux.EditorTools
             var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root.transform);
             go.transform.position = at ?? DropPoint(groundHeight);
             var player = GameObject.Find("PlayerShip");
-            if (player != null)   // 플레이어 쪽을 보게 (수평 방향만 — 지상 포대가 기울지 않게)
+            if (player != null)   // face the player (horizontal direction only — so ground sites do not tilt)
             {
                 Vector3 d = player.transform.position - go.transform.position;
                 d.y = 0f;
@@ -128,8 +128,8 @@ namespace DeltaAux.EditorTools
         }
 
         /// <summary>
-        /// 플레이어 시작(+ 격추 후 리스폰) 위치를 Scene 뷰 가운데로: 지형이 있으면 그 지면 위 PlayerHeight m,
-        /// 기수 방향 = Scene 뷰 카메라가 보는 수평 방향. 콕핏 · 모니터 · UI는 PlayerShip 아래라 같이 옮겨짐.
+        /// Moves the player start (+ respawn after being shot down) to the Scene view center: PlayerHeight m above the ground if there is terrain,
+        /// nose direction = the horizontal direction the Scene view camera looks. The cockpit · monitor · UI are under PlayerShip and move with it.
         /// </summary>
         [MenuItem("DeltaAux/Move Player Spawn Here")]
         static void MovePlayer()
@@ -138,7 +138,7 @@ namespace DeltaAux.EditorTools
             var player = GameObject.Find("PlayerShip");
             if (player == null)
             {
-                EditorUtility.DisplayDialog("Player Spawn", "씬에 PlayerShip이 없습니다.", "확인");
+                EditorUtility.DisplayDialog("Player Spawn", "No PlayerShip in the scene.", "OK");
                 return;
             }
             Undo.RecordObject(player.transform, "Move Player Spawn");
@@ -167,7 +167,7 @@ namespace DeltaAux.EditorTools
                 var col = t.GetComponent<TerrainCollider>();
                 if (col != null && col.Raycast(ray, out var hit, 50000f)) return hit.point + Vector3.up * groundHeight;
             }
-            return sv.pivot;   // Scene 뷰가 보고 있는 중심
+            return sv.pivot;   // center the Scene view is looking at
         }
     }
 }

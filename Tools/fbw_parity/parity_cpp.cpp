@@ -1,4 +1,4 @@
-// C++ 원본 fbw_core에 결정적 입력 시퀀스를 넣고 출력을 CSV로 찍는다. ParityCs.cs와 같은 시퀀스.
+// Feeds the original C++ fbw_core a deterministic input sequence and writes the output as CSV. Same sequence as ParityCs.cs.
 #include "../../godotextension/fbw_core/fbw_core.h"
 #include <cstdio>
 #include <cstdint>

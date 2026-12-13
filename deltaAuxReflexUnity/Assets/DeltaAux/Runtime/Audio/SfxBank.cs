@@ -5,17 +5,17 @@ using UnityEngine;
 namespace DeltaAux.Audio
 {
     /// <summary>
-    /// 효과음 저장소: id → AudioClip.
-    ///   1) Resources/Sfx/&lt;id&gt; (wav · ogg) 가 있으면 그 파일 — 음원을 구하면 같은 이름으로 넣기만 하면 바뀜
-    ///   2) 없으면 아래 합성 레시피 (음원 없이도 소리가 남)
-    /// 반복음(loop)은 이음매 없이 이어지도록 만든다.
+    /// Sound effect bank: id → AudioClip.
+    ///   1) Resources/Sfx/&lt;id&gt; (wav · ogg) if present — drop in a recording with the same name to replace it
+    ///   2) otherwise the synthesis recipes below (sound works without any audio files)
+    /// Loops are built to join seamlessly.
     ///
-    ///   무기 (내 것, 2D)          gun_fire(loop) gun_spin(loop) gun_overheat rail_fire rail_reload rail_ready
+    ///   weapons (mine, 2D)        gun_fire(loop) gun_spin(loop) gun_overheat rail_fire rail_reload rail_ready
     ///                             cannon_fire cannon_ready msl_fire sword_swing sword_lunge sword_hit
     ///                             flare chaff weapon_switch
-    ///   피격                      hit_confirm(내 탄이 적에게) hull_bullet hull_blast impact_light impact_heavy
-    ///   외부 (3D)                 explosion_small explosion explosion_large ext_msl_launch msl_motor(loop) aaa_fire(loop)
-    ///   환경 (loop)               engine boost boost_loop cockpit_hum
+    ///   hits                      hit_confirm(my round on an enemy) hull_bullet hull_blast impact_light impact_heavy
+    ///   external (3D)             explosion_small explosion explosion_large ext_msl_launch msl_motor(loop) aaa_fire(loop)
+    ///   ambience (loop)           engine boost boost_loop cockpit_hum
     /// </summary>
     public static class SfxBank
     {
@@ -24,7 +24,7 @@ namespace DeltaAux.Audio
 
         static readonly Dictionary<string, AudioClip> cache = new Dictionary<string, AudioClip>();
 
-        /// <summary>id의 클립 (파일 우선, 없으면 합성). 레시피도 파일도 없으면 null.</summary>
+        /// <summary>Clip for id (file first, otherwise synthesized). null if there is neither a recipe nor a file.</summary>
         public static AudioClip Get(string id)
         {
             if (cache.TryGetValue(id, out var c) && c != null) return c;
@@ -39,16 +39,16 @@ namespace DeltaAux.Audio
             return c;
         }
 
-        /// <summary>Resources/Sfx/&lt;id&gt; 파일만 (합성 없이). 없으면 null.</summary>
+        /// <summary>Only the Resources/Sfx/&lt;id&gt; file (no synthesis). null if missing.</summary>
         public static AudioClip LoadFile(string id) => Resources.Load<AudioClip>(ResourceFolder + id);
 
         public static bool HasRecipe(string id) => Recipes.ContainsKey(id);
 
-        // ─────────────────────────── 합성 레시피 ───────────────────────────
+        // ─────────────────────────── Synthesis recipes ───────────────────────────
 
         static readonly Dictionary<string, Func<System.Random, float[]>> Recipes = new Dictionary<string, Func<System.Random, float[]>>
         {
-            // ── 내 무기 ──
+            // ── My weapons ──
             ["gun_fire"] = GunFire,
             ["gun_spin"] = r => Loop(Tone(1f, t => 0.35f * Sin(380f, t) + 0.12f * Sin(760f, t) + 0.05f * Sin(1140f, t)), 0),
             ["gun_overheat"] = r => Mix(Env(HighPass(Noise(r, 0.9f), 2500f), 0.01f, 0.85f, 3f, 0.5f), Env(Tone(0.25f, t => Sin(Lerp(900f, 400f, t / 0.25f), t)), 0.005f, 0.25f, 6f, 0.25f)),
@@ -68,14 +68,14 @@ namespace DeltaAux.Audio
             ["chaff"] = r => Mix(Env(LowPass(Noise(r, 0.1f), 1500f), 0.001f, 0.1f, 35f, 0.9f), Delay(Env(Crackle(r, 0.5f, 900f), 0.01f, 0.5f, 5f, 0.4f), 0.02f)),
             ["weapon_switch"] = r => Mix(Clicks(r, 0.15f, new[] { 0f, 0.07f }, 0.6f), Env(Tone(0.12f, t => Sin(700f, t)), 0.002f, 0.12f, 25f, 0.15f)),
 
-            // ── 피격 ──
+            // ── Hits ──
             ["hit_confirm"] = r => Mix(Env(Tone(0.06f, t => Sin(2600f, t)), 0.001f, 0.06f, 50f, 0.45f), Env(HighPass(Noise(r, 0.03f), 3000f), 0.001f, 0.03f, 80f, 0.3f)),
             ["hull_bullet"] = r => Mix(Env(Noise(r, 0.25f), 0.001f, 0.25f, 30f, 0.8f), Metal(0.3f, new[] { 520f, 1370f, 2110f, 3300f }, 14f, 0.55f)),
             ["hull_blast"] = r => Mix(Boom(r, 1.3f, 700f, 38f, 1f), Delay(Crackle(r, 0.8f, 2500f, 0.35f), 0.08f), Metal(0.8f, new[] { 310f, 870f, 1490f }, 6f, 0.3f)),
             ["impact_light"] = r => Mix(Env(LowPass(Noise(r, 0.3f), 1200f), 0.002f, 0.3f, 14f, 0.8f), Metal(0.3f, new[] { 420f, 1130f }, 12f, 0.25f)),
             ["impact_heavy"] = r => Mix(Boom(r, 0.9f, 500f, 55f, 1f), Delay(Crackle(r, 0.6f, 1500f, 0.5f), 0.03f), Metal(0.7f, new[] { 240f, 690f, 1210f }, 5f, 0.3f)),
 
-            // ── 외부 (3D) ──
+            // ── External (3D) ──
             ["explosion_small"] = r => Mix(Boom(r, 0.6f, 1800f, 90f, 0.8f), Crackle(r, 0.4f, 3000f, 0.3f)),
             ["explosion"] = r => Mix(Boom(r, 1.8f, 1200f, 50f, 1f), Delay(Crackle(r, 1.2f, 2200f, 0.35f), 0.05f)),
             ["explosion_large"] = r => Mix(Boom(r, 3.2f, 900f, 32f, 1f), Delay(Crackle(r, 2.2f, 1800f, 0.4f), 0.1f), Delay(Boom(r, 2.4f, 300f, 25f, 0.6f), 0.15f)),
@@ -83,7 +83,7 @@ namespace DeltaAux.Audio
             ["msl_motor"] = r => Loop(Mix(LowPass(Noise(r, 1.3f), 1400f, 0.9f), Scale(Crackle(r, 1.3f, 2500f), 0.25f)), (int)(0.3f * Rate)),
             ["aaa_fire"] = r => PulseLoop(r, 0.6f, 40f, 0.012f, 700f, 70f),
 
-            // ── 환경 ──
+            // ── Ambience ──
             ["engine"] = r => Loop(Mix(Scale(LowPass(Noise(r, 2.5f), 260f), 1.4f),
                                        Tone(2.5f, t => 0.22f * Sin(55f, t) + 0.12f * Sin(110.5f, t) + 0.05f * Sin(166f, t))), (int)(0.5f * Rate)),
             ["boost"] = r => Mix(Boom(r, 0.5f, 600f, 45f, 0.8f), Whoosh(r, 0.9f, 0.05f, 400f, 2500f, 0.8f, 2f)),
@@ -92,8 +92,8 @@ namespace DeltaAux.Audio
                                             Scale(LowPass(Noise(r, 2.3f), 600f), 0.12f)), (int)(0.3f * Rate)),
         };
 
-        // ── 조합 레시피 ──
-        static float[] GunFire(System.Random r) => PulseLoop(r, 0.5f, 100f, 0.006f, 2200f, 85f);   // 분당 6000발 = 100 Hz
+        // ── Composite recipes ──
+        static float[] GunFire(System.Random r) => PulseLoop(r, 0.5f, 100f, 0.006f, 2200f, 85f);   // 6000 rounds per minute = 100 Hz
 
         static float[] RailFire(System.Random r)
         {
@@ -106,7 +106,7 @@ namespace DeltaAux.Audio
         static float[] CannonFire(System.Random r) =>
             Mix(Boom(r, 1.4f, 900f, 42f, 1f), Env(HighPass(Noise(r, 0.06f), 1000f), 0.0005f, 0.06f, 50f, 0.8f), Delay(Metal(0.5f, new[] { 180f, 460f }, 6f, 0.2f), 0.05f));
 
-        /// <summary>폭발 · 포성: 저역 노이즈 + 낮은 사인 '쿵' + 긴 꼬리.</summary>
+        /// <summary>Explosion · cannon report: low-band noise + low sine 'thump' + long tail.</summary>
         static float[] Boom(System.Random r, float len, float cutoff, float thumpHz, float amp)
         {
             var body = Env(LowPass(Noise(r, len), cutoff, 0.9f), 0.003f, len, 3.2f / len * 1.6f, amp);
@@ -114,7 +114,7 @@ namespace DeltaAux.Audio
             return Mix(body, thump);
         }
 
-        /// <summary>쉭 — 대역 통과 노이즈, 밝기가 lo → hi로 올라갔다 내려감.</summary>
+        /// <summary>Whoosh — band-pass noise whose brightness rises lo → hi and falls back.</summary>
         static float[] Whoosh(System.Random r, float len, float attack, float lo, float hi, float amp, float decay)
         {
             int n = N(len);
@@ -134,7 +134,7 @@ namespace DeltaAux.Audio
             return Env(o, attack, len, decay, amp);
         }
 
-        /// <summary>연사 반복음: freq Hz로 짧은 노이즈 탄 + 낮은 '퉁'. 정수 발수로 이어짐.</summary>
+        /// <summary>Rapid-fire loop: short noise bursts at freq Hz + a low 'thud'. Loops on a whole number of rounds.</summary>
         static float[] PulseLoop(System.Random r, float len, float freq, float pulseLen, float cutoff, float thumpHz)
         {
             int n = N(len);
@@ -177,7 +177,7 @@ namespace DeltaAux.Audio
             return o;
         }
 
-        /// <summary>타닥 — 드문드문 튀는 짧은 알갱이 (폭발 꼬리 · 채프 · 로켓 불꽃).</summary>
+        /// <summary>Crackle — sparse short popping grains (explosion tail · chaff · rocket sparks).</summary>
         static float[] Crackle(System.Random r, float len, float cutoff, float amp = 1f)
         {
             int n = N(len);
@@ -195,12 +195,12 @@ namespace DeltaAux.Audio
             return Scale(HighPass(o, cutoff * 0.3f), amp);
         }
 
-        // ─────────────────────────── 기본 도구 ───────────────────────────
+        // ─────────────────────────── Basic tools ───────────────────────────
 
         static int N(float seconds) => Mathf.Max(0, (int)(seconds * Rate));
         static float Lerp(float a, float b, float t) => Mathf.Lerp(a, b, t);
 
-        // 위상 누적 없이 t로 바로 계산 — 주파수가 변하는 소리는 근사 (짧은 효과음이라 충분)
+        // computed directly from t without phase accumulation — approximate for sweeping frequencies (fine for short effects)
         static float Sin(float hz, float t) => Mathf.Sin(2f * Mathf.PI * hz * t);
         static float Saw(float hz, float t) { float p = hz * t; return 2f * (p - Mathf.Floor(p)) - 1f; }
         static float Tri(float hz, float t) { float p = hz * t; p -= Mathf.Floor(p); return 1f - 4f * Mathf.Abs(p - 0.5f); }
@@ -223,7 +223,7 @@ namespace DeltaAux.Audio
         {
             float a = 1f - Mathf.Exp(-2f * Mathf.PI * hz / Rate), y = 0f, y2 = 0f;
             var o = new float[x.Length];
-            for (int i = 0; i < x.Length; i++) { y += a * (x[i] - y); y2 += a * (y - y2); o[i] = y2 * gain; }   // 2단 (12 dB/oct)
+            for (int i = 0; i < x.Length; i++) { y += a * (x[i] - y); y2 += a * (y - y2); o[i] = y2 * gain; }   // 2 stages (12 dB/oct)
             return Normalize(o, Peak(x) * gain);
         }
 
@@ -237,7 +237,7 @@ namespace DeltaAux.Audio
 
         static float[] BandPass(float[] x, float hz, float gain) => Scale(HighPass(LowPass(x, hz * 1.6f), hz * 0.6f), gain);
 
-        /// <summary>엔벨로프: attack(s) 선형 상승 → exp(-decay·t) 감쇠, 끝 10 ms 페이드. decay 0 = 유지.</summary>
+        /// <summary>Envelope: linear rise over attack (s) → exp(-decay·t) decay, 10 ms fade at the end. decay 0 = sustain.</summary>
         static float[] Env(float[] x, float attack, float len, float decay, float amp)
         {
             int n = Mathf.Min(x.Length, N(len)), a = Mathf.Max(N(attack), 1), fo = Mathf.Min(N(0.01f), n);
@@ -279,7 +279,7 @@ namespace DeltaAux.Audio
             return p < 1e-6f ? x : Scale(x, peak / p);
         }
 
-        /// <summary>더한 뒤 피크가 0.9를 넘으면 줄임.</summary>
+        /// <summary>Scales down if the summed peak exceeds 0.9.</summary>
         static float[] Mix(params float[][] parts)
         {
             int n = 0;
@@ -290,7 +290,7 @@ namespace DeltaAux.Audio
             return Peak(o) > 0.9f ? Normalize(o, 0.9f) : o;
         }
 
-        /// <summary>반복용: 끝 xfade 샘플을 처음과 겹쳐(크로스페이드) 이음매를 없앰. 결과 길이 = 원래 − xfade.</summary>
+        /// <summary>For loops: overlaps (crossfades) the last xfade samples with the start to remove the seam. Result length = original − xfade.</summary>
         static float[] Loop(float[] x, int xfade)
         {
             if (xfade <= 0 || xfade * 2 >= x.Length) return x;

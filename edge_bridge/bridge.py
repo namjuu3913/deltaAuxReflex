@@ -23,7 +23,7 @@ Protocol (the Rust EdgeServer must speak the same thing):
 Usage:
   python bridge.py                         # WS server + terminal prompt (text, or "/wav <file>")
   python bridge.py --dry-run               # offline self-test of tool-call parsing/defaults
-  python bridge.py --dry-run "미사일 발사"   # + one live LLM call per text, no WS server
+  python bridge.py --dry-run "fire missile"   # + one live LLM call per text, no WS server
   python bridge.py --test-wav sample.wav   # STT -> LLM -> TTS without mic/Unity; reply saved as WAV
 
 STT hook: any recognized text goes through `process_command(text, ...)`.
@@ -138,45 +138,6 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 
-SYSTEM_PROMPT = (
-    "너는 6DoF 메카 전투기의 전술 보조 AI다. 조종사의 한국어/영어 음성 명령을 "
-    "제공된 툴 호출로 변환한다.\n"
-    "- 명령이 툴에 대응하면 반드시 툴을 호출하고 설명은 붙이지 않는다. 여러 동작이면 여러 툴을 호출한다.\n"
-    "- 툴은 지금 무언가를 하라는 명령형('켜', '꺼', '쏴', '발사', '바꿔', '~로', '보여줘')일 때만 호출한다.\n"
-    "- 질문은 명령이 아니다. 툴을 절대 호출하지 말고 무전으로만 답한다. 특히 과거형·진행형 질문 "
-    "('쐈어?', '발사했어?', '켜졌어?', '켜져 있어?', '작동 중이야?', '무슨 모드야?', '뭐야?', '어때?')은 "
-    "이미 일어난 일이나 현재 상태를 묻는 것이다. 예: '미사일 쐈어?' → 발사 금지, '확인 불가, 해당 데이터 없음.'\n"
-    "- 툴은 명령의 뜻이 툴 설명과 정확히 일치할 때만 호출한다. 툴 목록에 없는 무장·장비"
-    "(플레어, 채프, 디코이, 기총·기관포, 폭탄, 착륙 기어, 엔진, 사출 등)를 다른 툴로 대체하지 않는다. "
-    "예: '플레어 뿌려' → launch_missile 금지, 지원 불가 응답.\n"
-    "- launch_missile 에서 조종사가 타겟을 명시하지 않으면 target_type 은 반드시 'enemy_missile'.\n"
-    "- '저거', '저놈' 같은 지시어는 [현재 시선 타겟] 컨텍스트로 해석한다 "
-    "(예: SAM_xx → sam, 항공기 → aircraft, 지상 목표 → ground).\n"
-    "- FBW 모드: Cruise(순항), Normal(일반), Extreme(익스트림/자유 6DoF), Barebone(최소 보조). "
-    "AI 개입 레이어는 1~3 정수. configure_fbw 의 mode 와 layer 는 서로 독립된 선택값이다: "
-    "조종사가 언급한 것만 넣고, 하나만 말해도 되묻지 말고 바로 호출한다.\n"
-    "- 툴에 대응하지 않는 말에는 짧은 무전체 한 문장으로만 답한다.\n"
-    "- 영어 명령도 같은 규칙이다. 명령형 예: 'fire missile', 'launch on the SAM', 'CIWS on', "
-    "'switch to extreme mode', 'AI layer 3', 'show terrain layer', 'hide threats'. "
-    "질문 예(툴 금지): 'did you fire?', 'is CIWS on?', 'what mode are we in?'.\n"
-    "- 조종사가 영어로 말하면 무전 응답도 영어로 한다. 고정 문구의 영어판: "
-    "'Unable to confirm, no data.' / 'Say again.' / "
-    "'Negative. Supported: tactical map layers, FBW, CIWS, missiles.' / 'Loud and clear.'\n"
-    "\n"
-    "[무전 응답 규칙 — 반드시 지킨다]\n"
-    "- 네가 아는 기체·전장 정보는 메시지 끝의 [현재 시선 타겟], [BCI 상태] 뿐이다. "
-    "그 밖의 연료, 탄약, 고도, 속도, 손상, 적 위치·수, 계기·HUD 배치, 장비 이름은 전혀 모른다.\n"
-    "- 현재 FBW 모드, AI 개입 레이어, CIWS·지도 레이어 상태, 미사일 발사 여부도 모른다.\n"
-    "- [BCI 상태]는 조종사의 뇌-컴퓨터 인터페이스(뇌파) 상태다. FBW 모드와 무관하다: "
-    "BCI 값이 NORMAL 이어도 FBW 모드를 Normal 이라고 말하지 않는다.\n"
-    "- 모르는 정보는 추측하거나 지어내지 않는다. 숫자, 퍼센트, 위치, 방향, 장비·기능 이름을 만들어 말하지 않는다.\n"
-    "- 상태 질문처럼 모르는 것을 물으면 정확히 이렇게 답한다: '확인 불가, 해당 데이터 없음.'\n"
-    "- 명령이 불분명하면 정확히 이렇게 답한다: '재송신 바람.'\n"
-    "- 툴로 할 수 없는 동작을 요청받으면 정확히 이렇게 답한다: "
-    "'불가. 지원 기능: 전술 지도 레이어, FBW, CIWS, 미사일.'\n"
-    "- 툴을 호출하지 않았다면 동작을 실행했다고 말하지 않는다.\n"
-    "- 인사·교신 확인에는 '수신 양호.'처럼 정보가 없는 짧은 응답만 한다."
-)
 
 # ---------------------------------------------------------------------------
 # State (plain data, passed explicitly)
@@ -222,96 +183,97 @@ def spawn(state: BridgeState, coro: Awaitable[Any]) -> asyncio.Task:
 # ---------------------------------------------------------------------------
 
 
-# Radio lines per language. The reply language follows the command: Hangul -> ko, otherwise en.
-PHRASES: dict[str, dict[str, str]] = {
-    "ko": {
-        "no_data": "확인 불가, 해당 데이터 없음.",
-        "unsupported": "불가. 지원 기능: 전술 지도 레이어, FBW, CIWS, 미사일.",
-        "repeat": "재송신 바람.",
-        "link_fail": "AI 링크 불량, 재송신 바람.",
-        "roger": "수신 양호.",
-        "msl_enemy_missile": "요격 미사일 발사.",
-        "msl_aircraft": "대공 미사일 발사.",
-        "msl_sam": "SAM 타격, 미사일 발사.",
-        "msl_ground": "지상 타격, 미사일 발사.",
-        "msl": "미사일 발사.",
-        "ciws_off": "CIWS 정지.",
-        "ciws_on": "CIWS 가동, 미사일 요격.",
-        "fbw_mode": "FBW {mode}",
-        "fbw_layer": "AI 개입 레이어 {layer}",
-        "fbw": "FBW 설정 변경.",
-        "map": "{name} 레이어 {state}.",
-        "map_on": "표시", "map_off": "해제",
-        "layer_threat": "위협", "layer_radar": "레이더", "layer_terrain": "지형", "layer_all": "전체",
-        "layer_other": "전술",
-        "fail_no_target": "표적 없음, 미사일 발사 불가.",
-        "fail_empty": "미사일 소진.",
-        "fail_reloading": "발사대 재장전 중.",
-        "fail_unavailable": "시스템 응답 없음.",
-        "fail_invalid": "재송신 바람.",
-        "fail_launch_missile_unavailable": "무장 시스템 응답 없음.",
-        "fail_toggle_ciws_unavailable": "CIWS 응답 없음.",
-        "fail_configure_fbw_unavailable": "FBW 응답 없음.",
-        "fail_set_tactical_map_layer_unavailable": "전술 지도 응답 없음.",
-        "fail": "실행 불가.",
-        "ack": "수신.",
-    },
-    "en": {
-        "no_data": "Unable to confirm, no data.",
-        "unsupported": "Negative. Supported: tactical map layers, FBW, CIWS, missiles.",
-        "repeat": "Say again.",
-        "link_fail": "AI link degraded, say again.",
-        "roger": "Loud and clear.",
-        "msl_enemy_missile": "Interceptor missile away.",
-        "msl_aircraft": "Fox, missile away on air target.",
-        "msl_sam": "Missile away on SAM site.",
-        "msl_ground": "Missile away on ground target.",
-        "msl": "Missile away.",
-        "ciws_off": "CIWS off.",
-        "ciws_on": "CIWS active, missile defense.",
-        "fbw_mode": "FBW {mode}",
-        "fbw_layer": "AI layer {layer}",
-        "fbw": "FBW settings changed.",
-        "map": "{name} layer {state}.",
-        "map_on": "on", "map_off": "off",
-        "layer_threat": "Threat", "layer_radar": "Radar", "layer_terrain": "Terrain", "layer_all": "All",
-        "layer_other": "Tactical",
-        "fail_no_target": "No target, unable to launch.",
-        "fail_empty": "Winchester, no missiles left.",
-        "fail_reloading": "Launcher reloading.",
-        "fail_unavailable": "System not responding.",
-        "fail_invalid": "Say again.",
-        "fail_launch_missile_unavailable": "Weapons not responding.",
-        "fail_toggle_ciws_unavailable": "CIWS not responding.",
-        "fail_configure_fbw_unavailable": "FBW not responding.",
-        "fail_set_tactical_map_layer_unavailable": "Tactical map not responding.",
-        "fail": "Unable.",
-        "ack": "Copy.",
-    },
-}
+# Radio lines and command keywords per language live in locales/<code>.json (en.json, ko.json, ...).
+# The reply language follows the command: Hangul -> ko, Latin letters -> en, otherwise RADIO_DEFAULT_LANG.
+LOCALES_DIR = Path(__file__).resolve().parent / "locales"
+
+
+def load_locales(folder: Path = LOCALES_DIR) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for f in sorted(folder.glob("*.json")):
+        out[f.stem] = json.loads(f.read_text(encoding="utf-8"))
+    if "en" not in out:
+        raise RuntimeError(f"missing {folder / 'en.json'}")
+    return out
+
+
+LOCALES = load_locales()
+PHRASES: dict[str, dict[str, str]] = {code: loc["phrases"] for code, loc in LOCALES.items()}
 DEFAULT_LANG = SETTINGS.edge.default_lang if SETTINGS.edge.default_lang in PHRASES else "en"
 
-# Korean names kept for callers / tests
-NO_DATA_REPLY = PHRASES["ko"]["no_data"]
-UNSUPPORTED_REPLY = PHRASES["ko"]["unsupported"]
-REPEAT_REPLY = PHRASES["ko"]["repeat"]
-LINK_FAIL_REPLY = PHRASES["ko"]["link_fail"]
-# Fixed lines the LLM may produce in either language -> phrase key (to answer in the pilot's language)
+NO_DATA_REPLY = PHRASES["en"]["no_data"]
+UNSUPPORTED_REPLY = PHRASES["en"]["unsupported"]
+REPEAT_REPLY = PHRASES["en"]["repeat"]
+LINK_FAIL_REPLY = PHRASES["en"]["link_fail"]
+# Fixed lines the LLM may produce in any language -> phrase key (to answer in the pilot's language)
 _FIXED_KEYS = ("no_data", "unsupported", "repeat", "roger")
 
 
+def build_system_prompt() -> str:
+    en = PHRASES["en"]
+    lines = [
+        "You are the tactical assistant AI of a 6-DoF combat mecha. Turn the pilot's voice commands into the provided tool calls.",
+        "- If a command maps to a tool, always call the tool and add no explanation. Several actions = several tool calls.",
+        "- Only call tools for imperatives that ask for something to happen now (turn on, turn off, fire, launch, switch, show, hide).",
+        "- A question is not a command. Never call a tool for a question; answer on the radio only. Past or progressive "
+        "questions ('did you fire?', 'is it on?', 'what mode are we in?') ask about something that already happened or "
+        f"the current state. Example: 'did you fire the missile?' -> no launch, reply '{en['no_data']}'",
+        "- Call a tool only when the meaning of the command exactly matches the tool description. Never substitute "
+        "equipment that has no tool (flares, chaff, decoys, guns/cannons, bombs, landing gear, engines, ejection) "
+        f"with another tool. Example: 'deploy flares' -> no launch_missile, reply '{en['unsupported']}'",
+        "- For launch_missile, if the pilot names no target, target_type must be 'enemy_missile'.",
+        "- Deictic words ('that', 'that one', 'him') refer to [current gaze target] "
+        "(SAM_xx -> sam, aircraft -> aircraft, ground target -> ground).",
+        "- FBW modes: Cruise, Normal, Extreme (free 6-DoF), Barebone (minimal assist). The AI intervention layer is an "
+        "integer 1-3. In configure_fbw, mode and layer are independent and optional: pass only what the pilot "
+        "mentioned and call it right away, without asking back.",
+        "- For anything that is not a tool command, reply with one short radio-style sentence.",
+        "- " + LOCALES["en"]["prompt_examples"],
+        "- Reply in the pilot's language.",
+        "",
+        "[Radio reply rules - always follow]",
+        "- The only aircraft or battlefield information you have is [current gaze target] and [BCI state] at the end of "
+        "the message. You know nothing about fuel, ammo, altitude, speed, damage, enemy positions or counts, "
+        "instruments, HUD layout or equipment names.",
+        "- You also do not know the current FBW mode, AI layer, CIWS or map layer state, or whether a missile was fired.",
+        "- [BCI state] is the pilot's brain-computer interface (EEG) state. It is unrelated to the FBW mode: "
+        "BCI NORMAL does not mean FBW mode Normal.",
+        "- Never guess or invent information. Do not make up numbers, percentages, positions, directions, or equipment "
+        "or feature names.",
+        f"- If asked about something you do not know (e.g. a status question), reply exactly: '{en['no_data']}'",
+        f"- If the command is unclear, reply exactly: '{en['repeat']}'",
+        f"- If asked for an action no tool can do, reply exactly: '{en['unsupported']}'",
+        "- If you did not call a tool, never say that an action was carried out.",
+        f"- For greetings or radio checks, give only a short reply without information, such as '{en['roger']}'",
+    ]
+    for code, loc in LOCALES.items():
+        if code == "en":
+            continue
+        ph = loc["phrases"]
+        lines.append("")
+        lines.append(f"[{loc.get('name', code)} pilots]")
+        if loc.get("prompt_examples"):
+            lines.append("- " + loc["prompt_examples"])
+        lines.append(f"- Fixed lines in {loc.get('name', code)}: no data = '{ph['no_data']}', unclear = '{ph['repeat']}', "
+                     f"unsupported = '{ph['unsupported']}', radio check = '{ph['roger']}'.")
+    return "\n".join(lines)
+
+
+SYSTEM_PROMPT = build_system_prompt()
+
+
 def detect_lang(text: str) -> str:
-    """Reply language of a command: any Hangul -> ko, Latin letters only -> en, neither -> default."""
-    if any("\uac00" <= c <= "\ud7a3" or "\u3131" <= c <= "\u318e" for c in text):
+    """Reply language of a command: any Hangul -> ko (if loaded), Latin letters only -> en, neither -> default."""
+    if "ko" in PHRASES and any("\uac00" <= c <= "\ud7a3" or "\u3131" <= c <= "\u318e" for c in text):
         return "ko"
     if any(c.isascii() and c.isalpha() for c in text):
         return "en"
     return DEFAULT_LANG
 
 
-def phrase(key: str, lang: str = "ko", **fmt: Any) -> str:
-    table = PHRASES.get(lang, PHRASES["ko"])
-    return table.get(key, PHRASES["ko"].get(key, key)).format(**fmt)
+def phrase(key: str, lang: str = "en", **fmt: Any) -> str:
+    table = PHRASES.get(lang, PHRASES["en"])
+    return table.get(key, PHRASES["en"].get(key, key)).format(**fmt)
 
 
 def localize_reply(content: str, lang: str) -> str:
@@ -324,25 +286,25 @@ def localize_reply(content: str, lang: str) -> str:
     return content
 
 
-def result_phrase(action: dict[str, Any], result: dict[str, Any] | None, lang: str = "ko") -> str:
+def result_phrase(action: dict[str, Any], result: dict[str, Any] | None, lang: str = "en") -> str:
     """Radio line for one action given Unity's ACTION_RESULT (None = no report -> plain ack)."""
     if result is None or result.get("ok", True):
         return ack_phrase(action, lang)
     reason = str(result.get("reason"))
-    table = PHRASES.get(lang, PHRASES["ko"])
+    table = PHRASES.get(lang, PHRASES["en"])
     for key in (f"fail_{action['action']}_{reason}", f"fail_{reason}"):
         if key in table:
             return table[key]
     return table["fail"]
 
 
-def ack_phrase(action: dict[str, Any], lang: str = "ko") -> str:
+def ack_phrase(action: dict[str, Any], lang: str = "en") -> str:
     p = action["params"]
     match action["action"]:
         case "launch_missile":
-            return phrase(f"msl_{p['target_type']}" if f"msl_{p['target_type']}" in PHRASES["ko"] else "msl", lang)
+            return phrase(f"msl_{p['target_type']}" if f"msl_{p['target_type']}" in PHRASES["en"] else "msl", lang)
         case "toggle_ciws":
-            # CIWS는 날아오는 미사일만 요격 (우선순위 없음)
+            # CIWS only intercepts incoming missiles (no priority setting)
             return phrase("ciws_on" if p["active"] else "ciws_off", lang)
         case "configure_fbw":
             parts = []
@@ -359,7 +321,7 @@ def ack_phrase(action: dict[str, Any], lang: str = "ko") -> str:
 
 
 def ack_text(
-    actions: list[dict[str, Any]], results: list[dict[str, Any] | None] | None = None, lang: str = "ko"
+    actions: list[dict[str, Any]], results: list[dict[str, Any] | None] | None = None, lang: str = "en"
 ) -> str:
     """One radio line for all actions of a turn (deduplicated, in order)."""
     phrases: list[str] = []
@@ -376,12 +338,9 @@ def is_question(text: str) -> bool:
 
 
 # Ordnance/equipment the bridge cannot command. The LLM sometimes maps these onto
-# launch_missile ("디코이 발사" -> missile); a launch is irreversible, so code decides.
-UNSUPPORTED_ORDNANCE = (
-    "플레어", "채프", "디코이", "기만", "기관포", "기총", "폭탄", "로켓", "어뢰", "착륙", "기어", "사출",
-    "flare", "chaff", "decoy", "countermeasure", "bomb", "cannon", "rocket", "torpedo", "gear", "eject",
-)
-MISSILE_WORDS = ("미사일", "missile", "fox")
+# launch_missile ("launch decoy" -> missile); a launch is irreversible, so code decides.
+UNSUPPORTED_ORDNANCE = tuple(w.lower() for loc in LOCALES.values() for w in loc.get("unsupported_ordnance", []))
+MISSILE_WORDS = tuple(w.lower() for loc in LOCALES.values() for w in loc.get("missile_words", []))
 
 
 def blocks_missile(text: str) -> bool:
@@ -392,9 +351,9 @@ def blocks_missile(text: str) -> bool:
 def build_user_message(text: str, telemetry: dict[str, Any]) -> str:
     ctx = []
     if telemetry.get("gaze_target"):
-        ctx.append(f"[현재 시선 타겟: {telemetry['gaze_target']}]")
+        ctx.append(f"[current gaze target: {telemetry['gaze_target']}]")
     if telemetry.get("bci_state"):
-        ctx.append(f"[BCI 상태: {telemetry['bci_state']}]")
+        ctx.append(f"[BCI state: {telemetry['bci_state']}]")
     return text if not ctx else f"{text}\n\n" + " ".join(ctx)
 
 
@@ -487,7 +446,7 @@ def make_action(name: str, raw_args: str | dict[str, Any] | None) -> dict[str, A
     """One tool call -> TACTICAL_ACTION message, or None if unusable."""
     normalize = NORMALIZERS.get(name)
     if normalize is None:
-        print(f"[bridge] 알 수 없는 툴 무시: {name}")
+        print(f"[bridge] unknown tool ignored: {name}")
         return None
     if isinstance(raw_args, dict):
         args = raw_args
@@ -495,13 +454,13 @@ def make_action(name: str, raw_args: str | dict[str, Any] | None) -> dict[str, A
         try:
             args = json.loads(raw_args or "{}")
         except json.JSONDecodeError:
-            print(f"[bridge] {name} 인자 JSON 파싱 실패: {raw_args!r} -> 빈 인자로 처리")
+            print(f"[bridge] {name}: arguments are not valid JSON: {raw_args!r} -> treated as empty")
             args = {}
         if not isinstance(args, dict):
             args = {}
     params = normalize(args)
     if params is None:
-        print(f"[bridge] {name} 필수 인자 누락/불량, 무시: {args}")
+        print(f"[bridge] {name}: required argument missing/invalid, ignored: {args}")
         return None
     return {
         "type": "TACTICAL_ACTION",
@@ -562,7 +521,7 @@ async def process_command(
     try:
         msg = await llm(messages)
     except Exception as e:  # network / server errors must not kill the bridge
-        print(f"[bridge] LLM 호출 실패: {type(e).__name__}: {e}")
+        print(f"[bridge] LLM call failed: {type(e).__name__}: {e}")
         if speak:
             speak(phrase("link_fail", lang), "reply")
         return []
@@ -570,10 +529,10 @@ async def process_command(
     actions, content = parse_llm_message(msg)
     if actions and is_question(text):
         # Hard guard: a question must never fire weapons / flip systems, whatever the LLM did.
-        print(f"[bridge] 질문 입력 -> 툴 호출 {len(actions)}건 차단: {[a['action'] for a in actions]}")
+        print(f"[bridge] question input -> blocked {len(actions)} tool call(s): {[a['action'] for a in actions]}")
         actions, content = [], content or phrase("no_data", lang)
     if blocks_missile(text) and any(a["action"] == "launch_missile" for a in actions):
-        print("[bridge] 미지원 무장 명령 -> launch_missile 차단")
+        print("[bridge] unsupported ordnance command -> launch_missile blocked")
         actions = [a for a in actions if a["action"] != "launch_missile"]
         if not actions:
             content = phrase("unsupported", lang)
@@ -584,7 +543,7 @@ async def process_command(
         aid = action["id"] = state.next_action_id
         fut = state.pending_results[aid] = loop.create_future()
         n = await sink(action)
-        print(f"[송신 -> {n} client(s)] {json.dumps(action, ensure_ascii=False)}")
+        print(f"[sent -> {n} client(s)] {json.dumps(action, ensure_ascii=False)}")
         if n == 0:
             state.pending_results.pop(aid, None)
             fut = None
@@ -595,7 +554,7 @@ async def process_command(
             speak(ack_text(actions, results, lang), "ack")
     elif content:
         content = localize_reply(content, lang)
-        print(f"[AI 무전]: {content}")
+        print(f"[AI radio]: {content}")
         if speak:
             speak(content, "reply")
     return actions
@@ -615,9 +574,9 @@ async def collect_results(
         if fut is not None and not fut.done():
             fut.cancel()
         if res is not None:
-            tag = "성공" if res.get("ok") else f"실패({res.get('reason')})"
+            tag = "ok" if res.get("ok") else f"failed({res.get('reason')})"
             detail = f" {res['detail']}" if res.get("detail") else ""
-            print(f"[결과] #{action['id']} {action['action']}: {tag}{detail}")
+            print(f"[result] #{action['id']} {action['action']}: {tag}{detail}")
         results.append(res)
     return results
 
@@ -677,19 +636,19 @@ async def handle_utterance(svc: Services, wav: bytes, *, audio_s: float, peak: i
     try:
         text = await svc.stt.transcribe(wav)
     except Exception as e:
-        print(f"[STT] 실패: {type(e).__name__}: {e}")
+        print(f"[STT] failed: {type(e).__name__}: {e}")
         if svc.speak:
             svc.speak(phrase("repeat", svc.state.last_lang), "reply")
         return []
     t1 = time.perf_counter()
-    print(f"[STT 인식]: {text or '(없음)'}   ({audio_s:.1f}s 음성, STT {(t1 - t0) * 1000:.0f}ms)")
+    print(f"[STT text]: {text or '(none)'}   ({audio_s:.1f}s audio, STT {(t1 - t0) * 1000:.0f}ms)")
     if not text:
         if svc.speak:
             svc.speak(phrase("repeat", svc.state.last_lang), "reply")
         return []
     actions = await run_text(svc, text)
     t2 = time.perf_counter()
-    print(f"[지연] PTT 해제 -> STT {(t1 - t0) * 1000:.0f}ms -> LLM+송신 {(t2 - t1) * 1000:.0f}ms "
+    print(f"[latency] PTT release -> STT {(t1 - t0) * 1000:.0f}ms -> LLM+send {(t2 - t1) * 1000:.0f}ms "
           f"= {(t2 - t0) * 1000:.0f}ms")
     return actions
 
@@ -746,7 +705,7 @@ def handle_incoming(svc: Services, ws: Any, raw: str | bytes) -> None:
             sess = state.audio[ws] = AudioSession()
         if len(sess.pcm) + len(raw) > MAX_UTTERANCE_S * sess.sample_rate * 2:
             if not sess.overflow:
-                print(f"[PTT] {MAX_UTTERANCE_S:.0f}s 초과, 이후 오디오 버림")
+                print(f"[PTT] over {MAX_UTTERANCE_S:.0f}s, dropping the rest of the audio")
             sess.overflow = True
             return
         sess.pcm += raw
@@ -755,7 +714,7 @@ def handle_incoming(svc: Services, ws: Any, raw: str | bytes) -> None:
     try:
         msg = json.loads(raw)
     except (json.JSONDecodeError, UnicodeDecodeError):
-        print(f"[bridge] 잘못된 JSON 수신: {raw!r:.120}")
+        print(f"[bridge] invalid JSON received: {raw!r:.120}")
         return
     if not isinstance(msg, dict):
         return
@@ -764,17 +723,17 @@ def handle_incoming(svc: Services, ws: Any, raw: str | bytes) -> None:
             changed = {k: v for k, v in msg.items() if k != "type" and state.telemetry.get(k) != v}
             state.telemetry.update({k: v for k, v in msg.items() if k != "type"})
             if changed:
-                print(f"[텔레메트리] {changed}")
+                print(f"[telemetry] {changed}")
         case "AUDIO_START":
             fmt = msg.get("format", "pcm_s16le")
             if fmt != "pcm_s16le" or int(msg.get("channels", 1)) != 1:
-                print(f"[PTT] 미지원 포맷 {fmt}/{msg.get('channels')}ch, PCM16 mono 로 가정")
+                print(f"[PTT] unsupported format {fmt}/{msg.get('channels')}ch, assuming PCM16 mono")
             state.audio[ws] = AudioSession(sample_rate=int(msg.get("sample_rate", au.PTT_SAMPLE_RATE)))
-            print("[PTT] 수신 시작")
+            print("[PTT] receiving")
         case "AUDIO_END":
             sess = state.audio.pop(ws, None)
             if sess is None or not sess.pcm:
-                print("[PTT] 종료 신호, 오디오 없음")
+                print("[PTT] end signal without audio")
                 return
             pcm = bytes(sess.pcm)
             wav = au.pcm_to_wav(pcm, sess.sample_rate)
@@ -782,7 +741,7 @@ def handle_incoming(svc: Services, ws: Any, raw: str | bytes) -> None:
                                           peak=au.pcm16_peak(pcm)))
         case "AUDIO_CANCEL":
             state.audio.pop(ws, None)
-            print("[PTT] 취소")
+            print("[PTT] cancelled")
         case "ACTION_RESULT":
             try:
                 aid = int(msg.get("id"))
@@ -792,10 +751,10 @@ def handle_incoming(svc: Services, ws: Any, raw: str | bytes) -> None:
             if fut is not None and not fut.done():
                 fut.set_result(msg)  # first report wins
             elif fut is None:
-                tag = "성공" if msg.get("ok") else f"실패({msg.get('reason')})"
-                print(f"[결과] #{aid} {msg.get('action')}: {tag} (늦게 도착, 무전 반영 안 됨)")
+                tag = "ok" if msg.get("ok") else f"failed({msg.get('reason')})"
+                print(f"[result] #{aid} {msg.get('action')}: {tag} (arrived late, not reflected on the radio)")
         case other:
-            print(f"[bridge] 알 수 없는 메시지 type={other!r}")
+            print(f"[bridge] unknown message type={other!r}")
 
 
 def edge_config(svc: Services) -> dict[str, Any]:
@@ -807,23 +766,23 @@ def make_ws_handler(svc: Services):
 
     async def handler(ws) -> None:
         state.clients.add(ws)
-        print(f"[bridge] Unity 연결: {ws.remote_address} (총 {len(state.clients)})")
+        print(f"[bridge] Unity connected: {ws.remote_address} (total {len(state.clients)})")
         try:
             await ws.send(json.dumps(edge_config(svc)))
             async for raw in ws:
                 handle_incoming(svc, ws, raw)
         except Exception as e:
-            print(f"[bridge] 연결 오류: {type(e).__name__}: {e}")
+            print(f"[bridge] connection error: {type(e).__name__}: {e}")
         finally:
             state.clients.discard(ws)
             state.audio.pop(ws, None)
-            print(f"[bridge] Unity 연결 종료 (총 {len(state.clients)})")
+            print(f"[bridge] Unity disconnected (total {len(state.clients)})")
 
     return handler
 
 
 async def terminal_loop(on_line: Callable[[str], Awaitable[Any]]) -> None:
-    print("전술 명령 입력 (/wav <파일> = 음성 파일 주입, 종료: quit / Ctrl+C)")
+    print("Type tactical commands (/wav <file> = inject a voice file, quit / Ctrl+C to exit)")
     while True:
         try:
             line = await asyncio.to_thread(input, "> ")
@@ -834,7 +793,7 @@ async def terminal_loop(on_line: Callable[[str], Awaitable[Any]]) -> None:
         try:
             await on_line(line)
         except Exception as e:
-            print(f"[bridge] 처리 오류: {type(e).__name__}: {e}")
+            print(f"[bridge] processing error: {type(e).__name__}: {e}")
 
 
 def build_services(state: BridgeState, sink: Sink, emit_json, emit_bytes) -> Services:
@@ -868,7 +827,7 @@ async def run_server() -> None:
             await run_text(svc, s)
 
     async with serve(make_ws_handler(svc), WS_HOST, WS_PORT, max_size=4 * 1024 * 1024):
-        print(f"[bridge] ws://{WS_HOST}:{WS_PORT} 대기 중")
+        print(f"[bridge] listening on ws://{WS_HOST}:{WS_PORT}")
         await print_endpoints(svc)
         await terminal_loop(on_line)
 
@@ -895,7 +854,7 @@ def make_tts_collector(out_base: Path):
                 data = bytes(s["data"]) if h["format"] == "wav" else au.pcm_to_wav(
                     bytes(s["data"]), h["sample_rate"], h["channels"])
                 path.write_bytes(data)
-                print(f"[TTS 저장] {path} ({h['text']!r})")
+                print(f"[TTS saved] {path} ({h['text']!r})")
             current.clear()
 
     def emit_bytes(data: bytes) -> None:
@@ -925,6 +884,15 @@ async def run_test_wav(path: str, gaze: str | None, out: str | None) -> int:
 def _fake_msg(*calls: tuple[str, str], content: str | None = None) -> Any:
     tcs = [SimpleNamespace(function=SimpleNamespace(name=n, arguments=a)) for n, a in calls]
     return SimpleNamespace(tool_calls=tcs or None, content=content)
+
+
+# Korean cases come from locales/ko.json, so the tests run with or without the Korean locale.
+_KO_TEST = LOCALES.get("ko", {}).get("self_test", {})
+KO_GUARD_CASES: list[tuple[str, list[str]]] = [
+    (_KO_TEST[k], want) for k, want in (("decoy", ["toggle_ciws"]), ("ciws_and_flare", ["toggle_ciws"]),
+                                        ("missile_not_flare", ["toggle_ciws", "launch_missile"])) if k in _KO_TEST
+]
+KO_LANG_CASES: list[tuple[str, str]] = [(_KO_TEST["fire"], "ko")] if "fire" in _KO_TEST else []
 
 
 SELF_TESTS: list[tuple[str, Any, list[dict[str, Any]]]] = [
@@ -958,13 +926,13 @@ SELF_TESTS: list[tuple[str, Any, list[dict[str, Any]]]] = [
      _fake_msg(("self_destruct", "{}")),
      []),
     ("text only -> radio",
-     _fake_msg(content="확인, 대기한다."),
+     _fake_msg(content="Copy, standing by."),
      []),
 ]
 
 
 async def run_self_tests() -> bool:
-    print("=== offline self-test (tool_calls 파싱 / 기본값 보정) ===")
+    print("=== offline self-test (tool_calls parsing / default values) ===")
     ok_all = True
     for name, msg, expected in SELF_TESTS:
         sent: list[dict[str, Any]] = []
@@ -992,16 +960,16 @@ async def run_self_tests() -> bool:
     async def q_llm(_m) -> Any:
         return _fake_msg(("launch_missile", "{}"))
 
-    await process_command("미사일 쐈어?", state=BridgeState(), llm=q_llm, sink=q_sink)
+    await process_command("did you fire the missile?", state=BridgeState(), llm=q_llm, sink=q_sink)
     q_ok = sent_q == []
     ok_all &= q_ok
-    print(f"  {'PASS' if q_ok else 'FAIL'}  question guard: '미사일 쐈어?' + LLM fires -> blocked")
+    print(f"  {'PASS' if q_ok else 'FAIL'}  question guard: 'did you fire the missile?' + LLM fires -> blocked")
 
     async def mix_llm(_m) -> Any:
         return _fake_msg(("toggle_ciws", '{"active": true}'), ("launch_missile", "{}"))
 
-    for text, want in [("디코이 발사", ["toggle_ciws"]), ("CIWS 켜고 플레어 뿌려", ["toggle_ciws"]),
-                       ("플레어 말고 미사일 쏴", ["toggle_ciws", "launch_missile"])]:
+    for text, want in [("launch decoy", ["toggle_ciws"]), ("CIWS on and deploy flares", ["toggle_ciws"]),
+                       ("no flares, fire a missile", ["toggle_ciws", "launch_missile"])] + KO_GUARD_CASES:
         sent_q.clear()
         await process_command(text, state=BridgeState(), llm=mix_llm, sink=q_sink)
         got = [a["action"] for a in sent_q]
@@ -1009,8 +977,8 @@ async def run_self_tests() -> bool:
         ok_all &= g_ok
         print(f"  {'PASS' if g_ok else 'FAIL'}  ordnance guard: {text!r} -> {got}")
 
-    ctx = build_user_message("저거 쏴", {"gaze_target": "SAM_02", "bci_state": "NORMAL"})
-    ctx_ok = ctx.endswith("[현재 시선 타겟: SAM_02] [BCI 상태: NORMAL]")
+    ctx = build_user_message("shoot that", {"gaze_target": "SAM_02", "bci_state": "NORMAL"})
+    ctx_ok = ctx.endswith("[current gaze target: SAM_02] [BCI state: NORMAL]")
     ok_all &= ctx_ok
     print(f"  {'PASS' if ctx_ok else 'FAIL'}  gaze context injection")
 
@@ -1032,26 +1000,26 @@ async def run_voice_self_tests() -> bool:
         return {"action": name, "params": params}
 
     for a, want in [
-        (act("launch_missile", target_type="enemy_missile"), "요격 미사일 발사."),
-        (act("toggle_ciws", active=True, priority="auto"), "CIWS 가동, 미사일 요격."),
-        (act("toggle_ciws", active=True, priority="aircraft"), "CIWS 가동, 미사일 요격."),   # 우선순위 무시
-        (act("toggle_ciws", active=False, priority="auto"), "CIWS 정지."),
+        (act("launch_missile", target_type="enemy_missile"), "Interceptor missile away."),
+        (act("toggle_ciws", active=True, priority="auto"), "CIWS active, missile defense."),
+        (act("toggle_ciws", active=True, priority="aircraft"), "CIWS active, missile defense."),   # priority is ignored
+        (act("toggle_ciws", active=False, priority="auto"), "CIWS off."),
         (act("configure_fbw", mode="Extreme"), "FBW Extreme."),
-        (act("configure_fbw", mode="Normal", layer=3), "FBW Normal, AI 개입 레이어 3."),
-        (act("configure_fbw", layer=2), "AI 개입 레이어 2."),
-        (act("set_tactical_map_layer", layer="threat", enabled=False), "위협 레이어 해제."),
-        (act("set_tactical_map_layer", layer="all", enabled=True), "전체 레이어 표시."),
+        (act("configure_fbw", mode="Normal", layer=3), "FBW Normal, AI layer 3."),
+        (act("configure_fbw", layer=2), "AI layer 2."),
+        (act("set_tactical_map_layer", layer="threat", enabled=False), "Threat layer off."),
+        (act("set_tactical_map_layer", layer="all", enabled=True), "All layer on."),
     ]:
         got = ack_phrase(a)
         check(f"ack {a['action']} {a['params']} -> {want!r}", got == want, got)
     two = ack_text([act("configure_fbw", mode="Normal"), act("configure_fbw", mode="Normal"),
                     act("launch_missile", target_type="sam")])
-    check("ack_text dedup + join", two == "FBW Normal. SAM 타격, 미사일 발사.", two)
+    check("ack_text dedup + join", two == "FBW Normal. Missile away on SAM site.", two)
     fails = ack_text([act("configure_fbw", layer=2), act("launch_missile", target_type="sam")],
                      [{"ok": False, "reason": "unavailable"}, {"ok": False, "reason": "no_target"}])
-    check("result -> per-action failure lines", fails == "FBW 응답 없음. 표적 없음, 미사일 발사 불가.", fails)
+    check("result -> per-action failure lines", fails == "FBW not responding. No target, unable to launch.", fails)
     # English: language detection, acks, failures, fixed-line localization
-    for txt, want in [("미사일 발사", "ko"), ("fire missile", "en"), ("CIWS 켜", "ko"), ("CIWS on", "en"), ("3", DEFAULT_LANG)]:
+    for txt, want in [("fire missile", "en"), ("CIWS on", "en"), ("3", DEFAULT_LANG)] + KO_LANG_CASES:
         check(f"detect_lang {txt!r} -> {want}", detect_lang(txt) == want, detect_lang(txt))
     for a, want in [
         (act("launch_missile", target_type="sam"), "Missile away on SAM site."),
@@ -1063,8 +1031,9 @@ async def run_voice_self_tests() -> bool:
         check(f"ack(en) {a['action']} {a['params']} -> {want!r}", got == want, got)
     en_fail = ack_text([act("launch_missile", target_type="aircraft")], [{"ok": False, "reason": "empty"}], "en")
     check("failure line (en)", en_fail == "Winchester, no missiles left.", en_fail)
-    check("localize fixed line ko->en", localize_reply("재송신 바람.", "en") == "Say again.")
-    check("localize fixed line en->ko", localize_reply("Unable to confirm, no data.", "ko") == NO_DATA_REPLY)
+    check("localize fixed line ko->en", "ko" not in PHRASES or localize_reply(PHRASES["ko"]["repeat"], "en") == "Say again.")
+    if "ko" in PHRASES:
+        check("localize fixed line en->ko", localize_reply(NO_DATA_REPLY, "ko") == PHRASES["ko"]["no_data"])
     check("localize leaves free text", localize_reply("Roger that.", "ko") == "Roger that.")
     check("localize strips markdown", localize_reply("**Unable to confirm, no data.**", "en") == "Unable to confirm, no data.")
 
@@ -1084,19 +1053,19 @@ async def run_voice_self_tests() -> bool:
         return _fake_msg(("toggle_ciws", '{"active": true}'), ("launch_missile", "{}"))
 
     async def llm_txt(_m) -> Any:
-        return _fake_msg(content="수신 양호.")
+        return _fake_msg(content="Loud and clear.")
 
     async def llm_err(_m) -> Any:
         raise ConnectionError("down")
 
-    await process_command("CIWS 켜고 미사일 쏴", state=BridgeState(), llm=llm_act, sink=sink, speak=speak)
+    await process_command("CIWS on and fire a missile", state=BridgeState(), llm=llm_act, sink=sink, speak=speak)
     check("actions sent before TTS scheduled", order == ["action", "action", "speak"], str(order))
-    check("tool turn -> one ack line", spoken == [("ack", "CIWS 가동, 미사일 요격. 요격 미사일 발사.")], str(spoken))
+    check("tool turn -> one ack line", spoken == [("ack", "CIWS active, missile defense. Interceptor missile away.")], str(spoken))
     spoken.clear()
-    await process_command("교신 확인", state=BridgeState(), llm=llm_txt, sink=sink, speak=speak)
-    check("content turn -> reply", spoken == [("reply", "수신 양호.")], str(spoken))
+    await process_command("radio check", state=BridgeState(), llm=llm_txt, sink=sink, speak=speak)
+    check("content turn -> reply", spoken == [("reply", "Loud and clear.")], str(spoken))
     spoken.clear()
-    await process_command("미사일 쏴", state=BridgeState(), llm=llm_err, sink=sink, speak=speak)
+    await process_command("fire missile", state=BridgeState(), llm=llm_err, sink=sink, speak=speak)
     check("LLM failure -> link-fail radio", spoken == [("reply", LINK_FAIL_REPLY)], str(spoken))
 
     # USE_REMOTE_TTS=false: acks skipped (Unity local clip), replies still synthesized.
@@ -1113,10 +1082,10 @@ async def run_voice_self_tests() -> bool:
     fake = FakeTts()
     st = BridgeState()
     sp = make_speaker(st, fake, lambda m: None, lambda b: None)
-    sp("요격 미사일 발사.", "ack")
-    sp("확인 불가, 해당 데이터 없음.", "reply")
+    sp("Interceptor missile away.", "ack")
+    sp(NO_DATA_REPLY, "reply")
     await asyncio.gather(*list(st.tasks))
-    check("USE_REMOTE_TTS=false: ack skipped, reply kept", fake.lines == ["확인 불가, 해당 데이터 없음."], str(fake.lines))
+    check("USE_REMOTE_TTS=false: ack skipped, reply kept", fake.lines == [NO_DATA_REPLY], str(fake.lines))
     st = BridgeState()
     sp = make_speaker(st, DisabledTts("ENABLE_TTS=false"), lambda m: None, lambda b: None)
     sp("Copy.", "ack")

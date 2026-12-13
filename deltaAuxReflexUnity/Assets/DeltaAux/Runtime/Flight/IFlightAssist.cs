@@ -3,15 +3,15 @@ using UnityEngine;
 namespace DeltaAux.Flight
 {
     /// <summary>
-    /// Layer 2 — AI 기동 보조 (Godot TacticalAssistBridge 자리). 아직 구현 없음, ShipFlight가 연결 지점만 가짐.
-    /// 조종사 입력이 우선이고, 끄면 조종사 입력이 그대로 FBW로 간다.
+    /// Layer 2 — AI maneuver assist (the Godot TacticalAssistBridge slot). Not implemented yet; ShipFlight only has the hook point.
+    /// Pilot input takes priority, and when off, pilot input goes straight to the FBW.
     /// </summary>
     public interface IFlightAssist
     {
-        /// <summary>조종사 입력(의미 기준 -1..1)을 받아 FBW로 보낼 명령을 돌려준다.</summary>
+        /// <summary>Takes pilot input (semantic -1..1) and returns the command to send to the FBW.</summary>
         void Blend(Vector3 pilotTranslate, Vector3 pilotRotate, float dt, out Vector3 translate, out Vector3 rotate);
 
-        /// <summary>충돌 회피가 이 월드 방향 이동을 막고 있는가 — 부스트가 장애물로 돌진하지 않게.</summary>
+        /// <summary>Whether collision avoidance is blocking movement in this world direction — so boost does not charge into obstacles.</summary>
         bool IsBlockingDirection(Vector3 worldDir);
     }
 }

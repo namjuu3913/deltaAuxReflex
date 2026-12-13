@@ -1,11 +1,11 @@
-"""상태 JSON을 UDP로 송신 (게임 Godot / 나중의 UE5 등, config.output.targets).
+"""Sends the state JSON over UDP (game Godot / later UE5 etc., config.output.targets).
 
-메시지 예 (갱신마다 1개, 기본 10 Hz):
+Example message (one per update, default 10 Hz):
 {"v":1,"t":1795.12,"seq":812,"panic":0.81,"relax":0.12,"load":0.40,"label":"PANIC",
  "gated":false,"gate_reasons":[],"calibrated":true,"quality":{"F3":"ok","F4":"ok","Fz":"ok","Fp1":"ok",...},
  "override":{"eligible":true,"level":0.81,"held_s":2.3,
              "reason":"pilot EEG panic 0.81 above 0.70 for 2.3 s (calibrated, signal ok)"}}
-override.reason은 영어 한 줄 → 게임이 AI 개입 근거로 기록하고, NIL/LLM 상황 문장에 그대로 넣을 수 있다.
+override.reason is one line of English → the game logs it as the AI intervention basis and can put it straight into NIL/LLM situation text.
 """
 from __future__ import annotations
 

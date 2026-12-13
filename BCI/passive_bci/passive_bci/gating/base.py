@@ -1,4 +1,4 @@
-"""아티팩트 게이팅 — 게이트 중 하나라도 막으면 상태값 갱신을 동결(Hold)."""
+"""Artifact gating — if any gate blocks, state updates are frozen (Hold)."""
 from __future__ import annotations
 
 from typing import Protocol
@@ -13,7 +13,7 @@ class Gate(Protocol):
     name: str
 
     def update(self, t: float, filt: np.ndarray, fs: float, **extra) -> bool:
-        """t: 지금 시각, filt: 최근 1~30 Hz 신호 (n, 8), extra: emg=(n, 8) 30~95 Hz 등. 반환: 지금 막아야 하는지."""
+        """t: current time, filt: recent 1–30 Hz signal (n, 8), extra: emg=(n, 8) 30–95 Hz etc. Returns whether to block now."""
         ...
 
     def close(self) -> None: ...

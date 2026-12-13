@@ -6,24 +6,24 @@ using DeltaAux.Input;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 미사일 · 위협 시험 발사 (씬에 하나). 플레이어를 향해:
-    ///   7 = IR 단거리 (irDistance, 데이터링크 없음 — 바로 열추적)
-    ///   8 = ARH 중거리 (arhDistance에 임시 발사 플랫폼 + 레이더 락온 → 데이터링크 → Pitbull)
-    ///   9 = 대형 SAM (가장 가까운 SamSite가 즉시 발사, 없으면 samDistance 지면에 임시 포대)
-    ///   0 = 날아오는 시험 미사일 전부 제거
-    ///   F4 = 위협 목록(ThreatManager) 화면 표시 켜기/끄기
-    /// 플레이어의 C = 채프, X = 플레어 (CountermeasureDispenser).
+    /// Missile · threat test launches (one per scene). Toward the player:
+    ///   7 = IR short range (irDistance, no datalink — heat-seeking immediately)
+    ///   8 = ARH medium range (temporary launch platform at arhDistance + radar lock → datalink → Pitbull)
+    ///   9 = large SAM (the nearest SamSite fires immediately; otherwise a temporary site on the ground at samDistance)
+    ///   0 = remove all incoming test missiles
+    ///   F4 = toggle on-screen threat list (ThreatManager)
+    /// Player C = chaff, X = flares (CountermeasureDispenser).
     /// </summary>
     public sealed class MissileTestTrigger : MonoBehaviour
     {
-        [Tooltip("비우면 코드 기본값")]
+        [Tooltip("Leave empty for code defaults")]
         public MissileData irMissile, arhMissile, samMissile;
         public float irDistance = 3500f;
         public float arhDistance = 25000f;
         public float samDistance = 20000f;
-        [Tooltip("발사 방위: 플레이어 기수 기준 이 범위(°) 안에서 무작위 (0 = 정면)")]
+        [Tooltip("Launch bearing: random within this range (°) relative to the player's nose (0 = head-on)")]
         public float bearingSpreadDeg = 60f;
-        [Tooltip("임시 발사 플랫폼 고도 (플레이어 대비 m)")]
+        [Tooltip("Temporary launch platform altitude (m relative to the player)")]
         public float platformAltitudeOffset = 500f;
         public bool showOverlay = true;
 
@@ -150,7 +150,7 @@ namespace DeltaAux.Combat
                           $"{K(KeyBindings.Chaff)} chaff {K(KeyBindings.Flare)} flare | {K(KeyBindings.ThreatOverlay)} hide]");
             if (last != "") sb.AppendLine(last);
             if (threats == null && p != null) threats = ThreatManager.Of(p);
-            if (threats == null) sb.AppendLine("(플레이어에 ThreatManager 없음 — DeltaAux > Combat > Add Threat Systems To Player)");
+            if (threats == null) sb.AppendLine("(no ThreatManager on the player — DeltaAux > Combat > Add Threat Systems To Player)");
             else
             {
                 var disp = p.GetComponent<CountermeasureDispenser>();

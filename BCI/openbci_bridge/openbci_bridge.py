@@ -1,34 +1,34 @@
-"""OpenBCI → deltaAuxReflex 브리지 (BrainFlow)
+"""OpenBCI → deltaAuxReflex bridge (BrainFlow)
 
-OpenBCI 보드의 EEG를 읽어, ESP32 펌웨어와 똑같은 64바이트 "EEG1" UDP 패킷(250 Hz, 8슬롯)으로 게임에 보낸다.
-→ 게임 쪽 BCIReceiver(GDExtension C++)는 그대로 둔 채 실제 뇌파로 바꿀 수 있다.
+Reads EEG from an OpenBCI board and sends it to the game as the same 64-byte "EEG1" UDP packets the ESP32 firmware sends (250 Hz, 8 slots).
+→ Real brainwaves can replace the synthetic signal while the game-side BCIReceiver (GDExtension C++) stays unchanged.
 
-  python openbci_bridge.py --board synthetic                       # 하드웨어 없이 시험 (BrainFlow 합성 신호)
-  python openbci_bridge.py --board cyton --serial-port COM3         # Cyton (8ch, 250 Hz) + USB 동글
-  python openbci_bridge.py --board cyton --serial-port COM3 --calibrate 60   # 60초 안정 기준 측정 후 스트리밍
-  python openbci_bridge.py --board ganglion --serial-port COM4      # Ganglion (4ch, 200 Hz → 250 Hz 보간)
+  python openbci_bridge.py --board synthetic                       # test without hardware (BrainFlow synthetic signal)
+  python openbci_bridge.py --board cyton --serial-port COM3         # Cyton (8ch, 250 Hz) + USB dongle
+  python openbci_bridge.py --board cyton --serial-port COM3 --calibrate 60   # 60 s resting baseline, then stream
+  python openbci_bridge.py --board ganglion --serial-port COM4      # Ganglion (4ch, 200 Hz → 250 Hz interpolated)
 
-──────────────── 게임 슬롯 (BCIReceiver가 기대하는 전극 배치) ────────────────
-  슬롯 0,1 : 왼쪽 전두엽   (예: Fp1, F3)      → Arousal, Valence(좌우 비대칭)
-  슬롯 2,3 : 오른쪽 전두엽 (예: Fp2, F4)
-  슬롯 4~7 : 정수리 운동피질 (예: C3, Cz, C4, Pz) → Dominance
-  --channels 로 "보드 채널 번호(1부터) → 슬롯 0..7" 순서를 정한다. 기본: Cyton 1..8 그대로, Ganglion 1,1,2,2,3,4,3,4
+──────────────── Game slots (electrode layout BCIReceiver expects) ────────────────
+  Slots 0,1 : left frontal    (e.g. Fp1, F3)      → Arousal, Valence (left/right asymmetry)
+  Slots 2,3 : right frontal   (e.g. Fp2, F4)
+  Slots 4~7 : central motor cortex (e.g. C3, Cz, C4, Pz) → Dominance
+  --channels sets the order "board channel number (1-based) → slots 0..7". Default: Cyton 1..8 as-is, Ganglion 1,1,2,2,3,4,3,4
 
-──────────────── 보정 (중요) ────────────────
-게임의 판정값(베타 RMS 40 µV = 최대, CALM ≈ 5 µV)은 ESP32 "합성" 신호에 맞춰져 있다.
-실제 EEG의 베타 대역은 보통 수 µV라 그대로 보내면 항상 CALM이다.
-  --calibrate N : 처음 N초 동안 편안히 앉아 있는(눈 뜨고, 이 악물지 않기) 기준을 재서
-                  채널마다 "기준 베타 RMS → --target-rms(기본 5 µV)" 가 되는 배율을 계산, calibration.json에 저장.
-                  게임 기준으로 FOCUS = 기준의 약 2.8배, PANIC = 약 5.6배 베타 파워(RMS)가 된다.
-  이후 실행은 저장된 calibration.json을 자동으로 쓴다 (--no-calib 이면 배율 1).
-  ⚠ 근육(턱 · 눈썹 · 눈 깜빡임) 잡음도 베타 대역에 크게 들어간다 → PANIC 오판의 주된 원인.
+──────────────── Calibration (important) ────────────────
+The game's thresholds (beta RMS 40 µV = max, CALM ≈ 5 µV) were tuned against the ESP32 "synthetic" signal.
+Real EEG beta is usually a few µV, so sent as-is it always reads CALM.
+  --calibrate N : measures a baseline over the first N seconds while sitting relaxed (eyes open, jaw unclenched),
+                  computes a per-channel gain so "baseline beta RMS → --target-rms (default 5 µV)", and saves it to calibration.json.
+                  Relative to the game, FOCUS ≈ 2.8x and PANIC ≈ 5.6x the baseline beta power (RMS).
+  Later runs use the saved calibration.json automatically (--no-calib means gain 1).
+  ⚠ Muscle noise (jaw, eyebrows, blinks) leaks heavily into the beta band → the main cause of false PANIC.
 
-──────────────── 패킷 ────────────────
-  '<IIQ8fB15x' = magic 0x45454731, seq u32, timestamp_us u64 (보드 시각, 유닉스 µs), 8 × float (µV, DC 제거 · 배율 적용),
-                 hw_state u8 (bit0 = 패닉 버튼: OpenBCI엔 없음 → 0, bit1 = 신호 정상: 사용 채널 중 포화 · 평탄 없음)
-  60 Hz 노치와 베타 필터는 게임(BCIReceiver)이 한다. 브리지는 DC 제거(0.5 Hz 고역통과)와 배율만.
+──────────────── Packet ────────────────
+  '<IIQ8fB15x' = magic 0x45454731, seq u32, timestamp_us u64 (board time, Unix µs), 8 × float (µV, DC removed, gain applied),
+                 hw_state u8 (bit0 = panic button: none on OpenBCI → 0, bit1 = signal OK: no railed/flat channel among those in use)
+  The 60 Hz notch and beta filter are done by the game (BCIReceiver). The bridge only removes DC (0.5 Hz high-pass) and applies gain.
 
-기록: --record 이면 session_logs/openbci_<시각>.csv 에 원신호 + 보낸 값을 저장 (게임 세션 로그의 "clock" 이벤트 = 같은 유닉스 시각으로 맞춤).
+Recording: --record saves raw signal + sent values to session_logs/openbci_<time>.csv (aligned to the game session log's "clock" event by the same Unix time).
 """
 from __future__ import annotations
 
@@ -63,30 +63,30 @@ DEFAULT_CHANNELS = {
     "ganglion": "1,1,2,2,3,4,3,4",
     "synthetic": "1,2,3,4,5,6,7,8",
 }
-# Cyton(ADS1299, 게인 24) 포화 ≈ ±187,500 µV — 전극이 떨어지거나 접촉 불량이면 이 근처에 붙음
+# Cyton (ADS1299, gain 24) rails at ≈ ±187,500 µV — a detached or poorly contacting electrode sticks near this value
 RAILED_UV = 180_000.0
 
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="OpenBCI → deltaAuxReflex EEG1 UDP bridge")
     p.add_argument("--board", default="cyton", choices=list(BOARDS))
-    p.add_argument("--serial-port", default="", help="Cyton/Ganglion 동글 COM 포트 (예: COM3)")
+    p.add_argument("--serial-port", default="", help="COM port of the Cyton/Ganglion dongle (e.g. COM3)")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=5005)
-    p.add_argument("--channels", default="", help="게임 슬롯 0..7에 넣을 보드 채널 번호(1부터) 8개, 쉼표 구분")
-    p.add_argument("--calibrate", type=float, default=0.0, help="안정 기준 측정 시간 (초). 0이면 저장된 보정 사용")
+    p.add_argument("--channels", default="", help="8 comma-separated board channel numbers (1-based) for game slots 0..7")
+    p.add_argument("--calibrate", type=float, default=0.0, help="resting baseline duration (s). 0 = use saved calibration")
     p.add_argument("--calib-file", default=str(HERE / "calibration.json"))
-    p.add_argument("--no-calib", action="store_true", help="보정 배율을 쓰지 않음 (원신호 µV 그대로)")
-    p.add_argument("--target-rms", type=float, default=5.0, help="기준 베타 RMS가 이 값(µV)이 되도록 배율 (게임 CALM 수준)")
-    p.add_argument("--record", action="store_true", help="session_logs/openbci_<시각>.csv 에 기록")
-    p.add_argument("--status-every", type=float, default=2.0, help="신호 상태 출력 간격 (초)")
-    p.add_argument("--duration", type=float, default=0.0, help="이 시간(초) 후 종료 (0 = Ctrl+C까지)")
+    p.add_argument("--no-calib", action="store_true", help="do not apply calibration gains (raw µV)")
+    p.add_argument("--target-rms", type=float, default=5.0, help="gain so the baseline beta RMS becomes this value in µV (game CALM level)")
+    p.add_argument("--record", action="store_true", help="record to session_logs/openbci_<time>.csv")
+    p.add_argument("--status-every", type=float, default=2.0, help="signal status print interval (s)")
+    p.add_argument("--duration", type=float, default=0.0, help="exit after this many seconds (0 = until Ctrl+C)")
     return p.parse_args()
 
 
-# ─── 신호 처리 ───
+# ─── Signal processing ───
 class DCBlocker:
-    """1차 고역통과 (≈0.5 Hz): 전극 DC 오프셋(수만 µV) 제거. 채널 벡터 단위로 샘플마다."""
+    """First-order high-pass (≈0.5 Hz): removes the electrode DC offset (tens of thousands of µV). Per sample, on a channel vector."""
 
     def __init__(self, n: int, rate: float, fc: float = 0.5):
         self.r = float(np.exp(-2.0 * np.pi * fc / rate))
@@ -107,7 +107,7 @@ class DCBlocker:
 
 
 class Resampler:
-    """스트리밍 선형 보간: 보드 샘플레이트 → 250 Hz (같으면 그대로 통과)."""
+    """Streaming linear interpolation: board sample rate → 250 Hz (passes through if equal)."""
 
     def __init__(self, in_rate: float, out_rate: float):
         self.step = in_rate / out_rate
@@ -131,7 +131,7 @@ class Resampler:
 
 
 def band_rms(x: np.ndarray, rate: float, lo: float, hi: float) -> np.ndarray:
-    """채널별 대역 RMS (µV). x: (samples, ch), 평균 제거 + 해닝 창 FFT."""
+    """Per-channel band RMS (µV). x: (samples, ch), mean removed + Hann-window FFT."""
     if len(x) < 16:
         return np.zeros(x.shape[1])
     x = x - x.mean(axis=0)
@@ -139,12 +139,12 @@ def band_rms(x: np.ndarray, rate: float, lo: float, hi: float) -> np.ndarray:
     spec = np.fft.rfft(x * w, axis=0)
     freqs = np.fft.rfftfreq(len(x), 1.0 / rate)
     band = (freqs >= lo) & (freqs <= hi)
-    # 파스발: 단측 스펙트럼 → 평균 파워 (창 에너지 보정)
+    # Parseval: one-sided spectrum → mean power (window energy corrected)
     power = 2.0 * (np.abs(spec[band]) ** 2).sum(axis=0) / (w ** 2).sum() / len(x)
     return np.sqrt(power)
 
 
-# ─── 보정 ───
+# ─── Calibration ───
 def load_calibration(path: str, n: int) -> np.ndarray | None:
     try:
         d = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -163,10 +163,10 @@ def save_calibration(path: str, gains: np.ndarray, baseline: np.ndarray, args, s
     }, indent=2), encoding="utf-8")
 
 
-# ─── 메인 ───
+# ─── Main ───
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # 창 · 파일 출력 모두 한글 안전
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # safe non-ASCII output to console and file
     args = parse_args()
     board_id = BOARDS[args.board]
     if not args.channels:
@@ -176,7 +176,7 @@ def main() -> int:
     ts_row = BoardShim.get_timestamp_channel(board_id)
     sel = [int(c) for c in args.channels.split(",") if c.strip()]
     if len(sel) != 8 or not all(1 <= c <= len(eeg_rows) for c in sel):
-        print(f"--channels 는 1..{len(eeg_rows)} 범위 번호 8개여야 함: {args.channels}")
+        print(f"--channels must be 8 numbers in range 1..{len(eeg_rows)}: {args.channels}")
         return 2
     rows = [eeg_rows[c - 1] for c in sel]
     used = sorted(set(rows))
@@ -185,31 +185,31 @@ def main() -> int:
     params.serial_port = args.serial_port
     BoardShim.disable_board_logger()
     board = BoardShim(board_id, params)
-    print(f"[bridge] {args.board} {rate} Hz, 보드 채널 {sel} → 게임 슬롯 0..7, UDP {args.host}:{args.port}")
+    print(f"[bridge] {args.board} {rate} Hz, board channels {sel} → game slots 0..7, UDP {args.host}:{args.port}")
     board.prepare_session()
     board.start_stream(45000)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
     gains = np.ones(8)
     if args.no_calib:
-        print("[bridge] 보정 끔 (배율 1)")
+        print("[bridge] calibration off (gain 1)")
     elif args.calibrate <= 0:
         g = load_calibration(args.calib_file, 8)
         if g is None:
-            print("[bridge] ⚠ 보정 파일 없음 → 배율 1. 실제 EEG는 게임에서 항상 CALM일 수 있음 (--calibrate 60 권장)")
+            print("[bridge] ⚠ no calibration file → gain 1. Real EEG may always read CALM in game (--calibrate 60 recommended)")
         else:
             gains = g
-            print(f"[bridge] 보정 적용 {args.calib_file}: {np.round(gains, 2).tolist()}")
+            print(f"[bridge] calibration applied {args.calib_file}: {np.round(gains, 2).tolist()}")
 
     dc = DCBlocker(len(rows), rate)
     rs = Resampler(rate, GAME_RATE)
     seq = 0
-    hist = []            # 최근 샘플 (상태 출력 · 보정용), DC 제거 후 / 배율 전
-    raw_hist = []        # 포화 판정용 원신호
+    hist = []            # recent samples (status / calibration), after DC removal / before gain
+    raw_hist = []        # raw signal for railed detection
     calib_buf = []
     calib_until = time.time() + args.calibrate if args.calibrate > 0 else 0.0
     if calib_until:
-        print(f"[bridge] 보정 {args.calibrate:.0f}초: 편하게 앉아 화면을 보세요 (턱 힘 빼기, 깜빡임 평소처럼)")
+        print(f"[bridge] calibrating {args.calibrate:.0f} s: sit comfortably and look at the screen (relax the jaw, blink normally)")
     rec = None
     if args.record:
         logdir = ROOT / "session_logs"
@@ -218,7 +218,7 @@ def main() -> int:
         rec_f = open(path, "w", newline="", encoding="utf-8")
         rec = csv.writer(rec_f)
         rec.writerow(["unix_time"] + [f"raw_ch{c}" for c in sel] + [f"slot{i}" for i in range(8)] + ["hw_state"])
-        print(f"[bridge] 기록 → {path}")
+        print(f"[bridge] recording → {path}")
 
     t_start = time.time()
     next_status = t_start + args.status_every
@@ -226,9 +226,9 @@ def main() -> int:
     ok_flag = 0
     try:
         while True:
-            data = board.get_board_data()           # (행, 샘플) — 새로 들어온 것 전부
+            data = board.get_board_data()           # (rows, samples) — everything new
             if data.shape[1] > 0:
-                raw = data[rows].T                   # (샘플, 8 슬롯)
+                raw = data[rows].T                   # (samples, 8 slots)
                 ts = data[ts_row]
                 clean = dc.process(raw)
                 hist.append(clean)
@@ -249,20 +249,20 @@ def main() -> int:
             now = time.time()
             if calib_until and now >= calib_until:
                 buf = np.vstack(calib_buf) if calib_buf else np.empty((0, 8))
-                # 2초 창별 베타 RMS의 중앙값 → 짧은 근육 · 깜빡임 잡음에 덜 흔들림
+                # median of the beta RMS over 2 s windows → less sensitive to short muscle/blink noise
                 win = int(rate * 2)
                 vals = [band_rms(buf[k:k + win], rate, 13, 30) for k in range(0, len(buf) - win + 1, win)]
                 if vals:
                     base = np.median(np.array(vals), axis=0)
                     gains = np.clip(args.target_rms / np.maximum(base, 1e-3), 0.1, 100.0)
                     save_calibration(args.calib_file, gains, base, args, args.calibrate)
-                    print(f"[bridge] 보정 완료: 기준 베타 RMS {np.round(base, 2).tolist()} µV")
-                    print(f"[bridge]            배율 {np.round(gains, 2).tolist()} → {args.calib_file}")
+                    print(f"[bridge] calibration done: baseline beta RMS {np.round(base, 2).tolist()} µV")
+                    print(f"[bridge]                   gains {np.round(gains, 2).tolist()} → {args.calib_file}")
                     weak = [i for i in range(8) if base[i] < 0.3 or gains[i] >= 100.0]
                     if weak:
-                        print(f"[bridge] ⚠ 슬롯 {weak}: 기준 신호가 너무 약함 (전극 접촉 확인) — 잡음이 크게 증폭될 수 있음")
+                        print(f"[bridge] ⚠ slots {weak}: baseline signal too weak (check electrode contact) — noise may be amplified a lot")
                 else:
-                    print("[bridge] ⚠ 보정 데이터 부족 — 배율 1 유지")
+                    print("[bridge] ⚠ not enough calibration data — keeping gain 1")
                 calib_until = 0.0
                 calib_buf = []
             if now >= next_status and hist:
@@ -276,12 +276,12 @@ def main() -> int:
                 flat = win.std(axis=0) < 0.05
                 bad = [i for i in range(8) if railed[i] > 0.05 or flat[i]]
                 ok_flag = 0 if bad else 0x02
-                # 게임과 같은 식: 전두엽 4채널 베타 파워 평균 → RMS / 40 µV (게임 필터와 달라 대략값)
+                # same formula as the game: mean frontal 4-channel beta power → RMS / 40 µV (approximate; the game's filter differs)
                 est = float(np.sqrt(np.mean((beta[:4] * gains[:4]) ** 2)) / 40.0)
                 print(f"[{now - t_start:6.1f}s] {sent / args.status_every:5.0f} pkt/s  "
                       f"beta {np.round(beta, 1).tolist()}  alpha {np.round(alpha, 1).tolist()}  "
                       f"60Hz {np.round(line, 1).tolist()}  arousal≈{min(est, 1.0):.2f}"
-                      + (f"  ⚠ 불량 슬롯 {bad} (포화/평탄)" if bad else "  OK"))
+                      + (f"  ⚠ bad slots {bad} (railed/flat)" if bad else "  OK"))
                 sent = 0
                 next_status = now + args.status_every
             if args.duration and now - t_start >= args.duration:
@@ -297,7 +297,7 @@ def main() -> int:
             pass
         if rec:
             rec_f.close()
-        print("[bridge] 종료")
+        print("[bridge] stopped")
     return 0
 
 

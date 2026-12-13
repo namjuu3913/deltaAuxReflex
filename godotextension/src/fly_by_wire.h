@@ -1,11 +1,11 @@
-// fly_by_wire.h — Godot 어댑터: fbw::Controller(엔진 독립 코어)를 GDScript에서 쓰게 감쌈
+// fly_by_wire.h — Godot adapter: wraps fbw::Controller (engine-independent core) for use from GDScript
 //
 //   var fbw := FlyByWire.new()
 //   fbw.max_rate = Vector3(3.4, 3.5, 4.1)
 //   var torque_body: Vector3 = fbw.step(delta, stick, omega_body, attitude_quat, inertia)
 //   apply_torque(global_basis * torque_body)
 //
-// 좌표계 변환(월드 ↔ 기체)은 호출하는 쪽(player.gd)이 한다. 이 클래스는 타입 변환만.
+// Coordinate conversion (world ↔ body) is done by the caller (player.gd). This class only converts types.
 #pragma once
 
 #include <godot_cpp/classes/ref_counted.hpp>
@@ -22,11 +22,11 @@ class FlyByWire : public RefCounted {
 
 public:
     void reset(const Quaternion &attitude);
-    // dt, 스틱(x 피치, y 요, z 롤, -1..1), 각속도(기체 좌표계), 자세(body→world), 주관성(기체 좌표계) → 토크(기체 좌표계)
+    // dt, stick (x pitch, y yaw, z roll, -1..1), angular velocity (body frame), attitude (body→world), inertia (body frame) → torque (body frame)
     Vector3 step(double dt, const Vector3 &stick, const Vector3 &omega_body, const Quaternion &attitude,
                  const Vector3 &inertia);
 
-    // 6DoF: 위 회전 입력 + 이동 명령(x sway, y heave, z surge, -1..1), 선속도(기체), 질량 → 토크(반환), 힘(get_force_body)
+    // 6DoF: the rotation inputs above + translation command (x sway, y heave, z surge, -1..1), linear velocity (body), mass → torque (returned), force (get_force_body)
     Vector3 step6(double dt, const Vector3 &stick, const Vector3 &translate, const Vector3 &omega_body,
                   const Vector3 &vel_body, const Quaternion &attitude, const Vector3 &inertia, double mass);
     Vector3 get_force_body() const { return to_g(last_.force_body); }
@@ -36,7 +36,7 @@ public:
     Vector3 get_rate_command() const { return to_g(last_.rate_cmd); }
     Vector3 get_attitude_error() const { return to_g(last_.attitude_error); }
 
-    // 파라미터 (fbw::Params와 1:1)
+    // parameters (1:1 with fbw::Params)
     void set_max_rate(const Vector3 &v) { ctrl_.params.max_rate = to_f(v); }
     Vector3 get_max_rate() const { return to_g(ctrl_.params.max_rate); }
     void set_max_accel(const Vector3 &v) { ctrl_.params.max_accel = to_f(v); }

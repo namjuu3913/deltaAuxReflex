@@ -3,11 +3,11 @@ using UnityEngine;
 namespace DeltaAux.Flight
 {
     /// <summary>
-    /// 지면 높이 — 씬의 지형(Terrain)과 물(WaterSurface) 중 높은 쪽 기준 고도. 둘 다 없거나 범위 밖이면 null.
+    /// Ground height — altitude above the higher of the scene's terrain (Terrain) and water (WaterSurface). null if neither exists or out of range.
     /// </summary>
     public static class GroundProbe
     {
-        /// <summary>world 지점의 지면(또는 수면) 위 고도 (m, 지면 = 0).</summary>
+        /// <summary>Altitude of a world point above the ground (or water surface) (m, ground = 0).</summary>
         public static float? AltitudeAgl(Vector3 world)
         {
             float? surface = null;

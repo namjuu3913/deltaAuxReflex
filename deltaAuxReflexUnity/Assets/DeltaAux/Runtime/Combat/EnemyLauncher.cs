@@ -5,20 +5,20 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 미사일 런처 적 (Godot enemy_launcher.gd) — EnemyBot의 이동 · 조준을 그대로 쓰고
-    /// 일정 간격으로 플레이어에게 유도 미사일(순수 추적, 느림 → 부스트로 회피 가능)을 쏜다.
-    /// 거리 · 체력 · 추력 기본값은 Godot enemy_launcher.tscn 값 (멀리서 느리게 맴도는 포대).
+    /// Missile launcher enemy (Godot enemy_launcher.gd) — reuses EnemyBot movement · aiming and
+    /// periodically fires homing missiles at the player (pure pursuit, slow → evadable with boost).
+    /// Default distance · health · thrust values come from Godot enemy_launcher.tscn (a battery circling slowly at range).
     /// </summary>
     public sealed class EnemyLauncher : EnemyBot
     {
         [Header("Launcher")]
         public MissileSpec missile = MissileSpec.Enemy();
-        [Tooltip("발사 위치 (로컬)")]
+        [Tooltip("Launch position (local)")]
         public Vector3 launchPoint = new Vector3(0f, 3.2f, 1.5f);
-        [Tooltip("이 거리 안에 플레이어가 있어야 발사 (m) — 미사일 수명(MissileSpec.lifetime)이 이 거리를 날아갈 만큼이어야 함")]
+        [Tooltip("Player must be within this distance to fire (m) — missile lifetime (MissileSpec.lifetime) must be long enough to cover it")]
         public float launchRange = 1800f;
         public float launchInterval = 7f;
-        [Tooltip("첫 발사까지 대기 (s, 여기에 0~2초 무작위 추가)")]
+        [Tooltip("Delay before the first launch (s, plus a random 0–2 s)")]
         public float firstLaunchDelay = 4f;
         public int maxActiveMissiles = 2;
 
@@ -29,7 +29,7 @@ namespace DeltaAux.Combat
 
         void Reset() => UseLauncherDefaults();
 
-        /// <summary>Godot enemy_launcher.tscn 값.</summary>
+        /// <summary>Godot enemy_launcher.tscn values.</summary>
         public void UseLauncherDefaults()
         {
             preferredDistance = 150f; nearDistance = 120f; farDistance = 180f;
@@ -57,7 +57,7 @@ namespace DeltaAux.Combat
             timer = launchInterval;
         }
 
-        /// <summary>이 런처가 쏜 미사일 중 지금 target을 쫓고 있는 수.</summary>
+        /// <summary>How many of this launcher's missiles are currently chasing target.</summary>
         public int ActiveMissilesAt(Transform target)
         {
             int n = 0;

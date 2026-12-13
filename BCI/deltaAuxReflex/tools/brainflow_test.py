@@ -1,10 +1,10 @@
-"""ESP32 OpenBCI(Cyton WiFi) 에뮬레이터 BrainFlow 접속 테스트.
+"""BrainFlow connection test for the ESP32 OpenBCI (Cyton WiFi) emulator.
 
-설치:   pip install brainflow numpy
-사용법: python tools/brainflow_test.py <ESP32 IP> [초]
-예:     python tools/brainflow_test.py 192.168.x.y 10   (or set BCI_DEVICE_IP)
+Install: pip install brainflow numpy
+Usage:   python tools/brainflow_test.py <ESP32 IP> [seconds]
+Example: python tools/brainflow_test.py 192.168.x.y 10   (or set BCI_DEVICE_IP)
 
-1초마다 수신 샘플 수와 ch1~ch8 평균/표준편차(uV)를 출력한다.
+Prints the number of received samples and the ch1-ch8 mean/std (uV) every second.
 """
 import os
 import sys
@@ -20,7 +20,7 @@ seconds = int(sys.argv[2]) if len(sys.argv) > 2 else 10
 
 params = BrainFlowInputParams()
 params.ip_address = ip
-params.ip_port = 6677      # PC에서 열 TCP 포트 (ESP32가 여기로 접속)
+params.ip_port = 6677      # TCP port opened on the PC (the ESP32 connects to it)
 params.timeout = 15
 
 board_id = BoardIds.CYTON_WIFI_BOARD.value
@@ -30,7 +30,7 @@ eeg_ch = BoardShim.get_eeg_channels(board_id)
 fs = BoardShim.get_sampling_rate(board_id)
 
 board.prepare_session()          # GET /board, POST /tcp, ~4, d
-print(board.config_board("~~"))  # 샘플레이트 조회
+print(board.config_board("~~"))  # query the sample rate
 board.start_stream()
 print(f"streaming... (BrainFlow fs={fs}Hz)")
 

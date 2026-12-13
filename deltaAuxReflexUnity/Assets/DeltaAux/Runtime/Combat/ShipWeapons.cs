@@ -8,18 +8,18 @@ namespace DeltaAux.Combat
     public enum Weapon { Gun = 0, Rifle = 1, Missile = 2, Cannon = 3 }
 
     /// <summary>
-    /// 기체 무기 (Godot player.gd 5장 + 에너지 검). 값 · 규칙은 Godot판과 같다.
+    /// Ship weapons (Godot player.gd chapter 5 + energy sword). Values · rules are the same as the Godot version.
     ///
-    /// 발사 버튼 규칙: 락온 버튼을 누르고 있으면 선택한 무기 발사, 아니면 에너지 검 (락온을 막 뗀 0.25 s는 검 안 나감).
-    ///   1 VULCAN  6연장 개틀링: 분당 6000발(스핀업 0.35 s 동안 발사 속도가 올라감), 1050 m/s, 사거리 1.8 km, 락온 1.5 km.
-    ///             연속 4 s 사격하면 과열 → 4 s 사격 불가. 왼쪽 총구. 탄은 물리 스텝당 여러 발 (작은 분산)
-    ///   2 RAILGUN 반자동(누를 때 1발), 초당 최대 5발, 탄창 15 / 재장전 5 s (빈 탄창 자동, R 수동). 오른쪽 총구. 피해 10 (SAM 사이트 3발)
-    ///             3000 m/s(마하 ~9), 사거리 5 km, 락온 4 km. 발사 시 이온화 궤적 빛줄기
-    ///   3 MISSILE 발사대 6칸(칸마다 8 s), 총 30발, 사거리 10 km, 기동 한계 35 G. 락온 목록(시선 + 락온 클릭으로 하나씩)의
-    ///             적마다 1발 — 자동 락온 없음. 표적이 적 미사일이면 근접신관 자동 (요격)
-    ///   4 CANNON  120 mm 활강포(전차포) 고폭탄: 1발 장전, 쏘면 자동 재장전 6 s (르클레르 자동장전기보다 조금 김).
-    ///             피해 = 미사일 피해 (직격 전부, 폭발 반경 안은 거리에 따라 줄어듦). 착탄 · 사거리 끝 · 시한신관(락온 시)에서 폭발
-    /// 에너지 검: 정면 35° 안 10 m 적 베기(10 피해), 45 m 안이면 110 m/s 돌진 후 베기. 부스트가 돌진보다 우선.
+    /// Fire button rule: with the lock button held it fires the selected weapon, otherwise the energy sword (no sword for 0.25 s right after releasing lock).
+    ///   1 VULCAN  6-barrel Gatling: 6000 rpm (fire rate ramps up during a 0.35 s spin-up), 1050 m/s, range 1.8 km, lock 1.5 km.
+    ///             4 s of continuous fire overheats → no fire for 4 s. Left muzzle. Several rounds per physics step (small dispersion)
+    ///   2 RAILGUN semi-auto (1 round per press), max 5 rounds/s, magazine 15 / reload 5 s (automatic when empty, R manual). Right muzzle. Damage 10 (SAM site in 3 rounds)
+    ///             3000 m/s (Mach ~9), range 5 km, lock 4 km. Ionization trail beam when firing
+    ///   3 MISSILE 6 launcher slots (8 s per slot), 30 rounds total, range 10 km, maneuver limit 35 G. One round per enemy in the
+    ///             lock list (added one by one with gaze + lock click) — no auto-lock. Proximity fuze automatically if the target is an enemy missile (interception)
+    ///   4 CANNON  120 mm smoothbore (tank gun) HE: 1 round loaded, auto reload 6 s after firing (a bit longer than the Leclerc autoloader).
+    ///             Damage = missile damage (full on direct hit, reduced by distance within the blast radius). Explodes on impact · at end of range · by time fuze (when locked)
+    /// Energy sword: slashes an enemy within 10 m inside a 35° frontal cone (10 damage); within 45 m, charges at 110 m/s then slashes. Boost wins over the charge.
     /// </summary>
     [RequireComponent(typeof(ShipFlight))]
     [DefaultExecutionOrder(-30)]
@@ -28,7 +28,7 @@ namespace DeltaAux.Combat
         static readonly string[] Names = { "VULCAN", "RAILGUN", "MISSILE", "CANNON" };
         public const int WeaponCount = 4;
 
-        [Header("Muzzles (기체 로컬, Godot 위치를 +Z 기수로)")]
+        [Header("Muzzles (ship local, Godot positions with +Z as the nose)")]
         public Vector3 gunMuzzle = new Vector3(-0.9f, -0.35f, 2.2f);
         public Vector3 rifleMuzzle = new Vector3(0.9f, -0.35f, 2.2f);
         public Vector3 missileMuzzle = new Vector3(0f, -0.35f, 2.2f);
@@ -43,106 +43,106 @@ namespace DeltaAux.Combat
         public float meleeLungeSpeed = 110f;
         public float meleeLungeTime = 0.6f;
         public float meleeActiveTime = 0.2f;
-        [Tooltip("락온 버튼을 막 뗀 직후 이 시간 동안은 발사 버튼이 검으로 바뀌지 않음")]
+        [Tooltip("Right after releasing the lock button, the fire button doesn't switch to the sword for this long")]
         public float meleeReleaseGrace = 0.25f;
 
-        [Header("1 - Vulcan (30 mm 개틀링 · 공중 폭발탄)")]
-        [Tooltip("최대 발사 속도 (분당)")]
+        [Header("1 - Vulcan (30 mm Gatling · airburst rounds)")]
+        [Tooltip("Max fire rate (per minute)")]
         public float gunRoundsPerMinute = 6000f;
-        [Tooltip("총열이 최대 속도로 돌기까지 (s) — 그동안 발사 속도가 0 → 최대로 올라감")]
+        [Tooltip("Time until the barrels reach full speed (s) — fire rate ramps from 0 → max meanwhile")]
         public float gunSpinUpTime = 0.35f;
-        [Tooltip("탄 분산 (원뿔 반각 °)")]
+        [Tooltip("Round dispersion (cone half angle °)")]
         public float gunDispersionDeg = 0.2f;
-        [Tooltip("탄속 (m/s)")]
+        [Tooltip("Muzzle velocity (m/s)")]
         public float gunMuzzleVelocity = 1500f;
-        [Tooltip("탄이 날아가는 거리 (m)")]
+        [Tooltip("Distance the rounds travel (m)")]
         public float gunRange = 2600f;
-        [Tooltip("발칸 락온 거리 (m)")]
+        [Tooltip("Vulcan lock range (m)")]
         public float gunLockRange = 2000f;
-        [Tooltip("공중 폭발탄: 근접신관 · 폭발 반경 (m) — 0이면 일반 철갑탄")]
+        [Tooltip("Airburst rounds: proximity fuze · blast radius (m) — 0 = regular AP rounds")]
         public float gunBurstRadius = 7f;
-        [Tooltip("락온 중이면 예측 요격 시간에 터지도록 시한신관 프로그래밍 (AHEAD식)")]
+        [Tooltip("When locked, program the time fuze to burst at the predicted intercept time (AHEAD style)")]
         public bool gunProgrammedFuse = true;
         [SerializeField, HideInInspector] int gunSpecVersion;
-        [Tooltip("한 발 피해 (분당 6000발 → 초당 25)")]
+        [Tooltip("Damage per round (6000 rpm → 25 per second)")]
         public float gunDamage = 0.25f;
-        [Tooltip("한 발 반동 (기체 질량 1 기준 충격량)")]
+        [Tooltip("Recoil per round (impulse relative to ship mass 1)")]
         public float gunRecoilPerRound = 0.02f;
         public float gunOverheatTime = 4f;
         public float gunOverheatCooldown = 4f;
         public float gunHeatCoolRate = 0.5f;
 
-        [Header("락온 없는 조준 (자유 조준)")]
-        [Tooltip("락온 없이 쏠 때 기체 속도 상속을 보정해 조준점(시선/기수 레이가 맞은 곳)으로 탄을 보냄")]
+        [Header("Aiming without lock (free aim)")]
+        [Tooltip("When firing without a lock, compensate for inherited ship velocity so rounds go to the aim point (where the gaze/nose ray hits)")]
         public bool compensateInheritedVelocity = true;
-        [Tooltip("조준 레이가 아무것도 안 맞을 때 탄을 모을 거리 (m)")]
+        [Tooltip("Distance at which rounds converge when the aim ray hits nothing (m)")]
         public float freeAimConvergence = 1000f;
 
         [Header("2 - Railgun")]
         public float rifleFireInterval = 0.2f;
         public int rifleMagazineSize = 15;
         public float rifleReloadTime = 5f;
-        [Tooltip("레일건 탄속 (m/s) — 실험용 함포 레일건 수준 (마하 ~9)")]
+        [Tooltip("Railgun muzzle velocity (m/s) — experimental naval railgun level (Mach ~9)")]
         public float railMuzzleVelocity = 3000f;
-        [Tooltip("탄이 날아가는 거리 (m)")]
+        [Tooltip("Distance the rounds travel (m)")]
         public float railRange = 5000f;
-        [Tooltip("레일건 락온 거리 (m)")]
+        [Tooltip("Railgun lock range (m)")]
         public float railLockRange = 4000f;
-        [Tooltip("한 발 피해 — SAM 사이트(체력 30)를 3발에 격파")]
+        [Tooltip("Damage per round — destroys a SAM site (health 30) in 3 rounds")]
         public float rifleDamage = 10f;
         [SerializeField, HideInInspector] int railSpecVersion;
         public float rifleRecoilImpulse = 2f;
-        [Tooltip("발사 궤적 빛줄기 길이 (m) · 색")]
+        [Tooltip("Firing trail beam length (m) · color")]
         public float railTrailLength = 600f;
         public Color railTrailColor = new Color(0.65f, 0.75f, 1f, 0.8f);
 
-        [Header("4 - Cannon (120 mm 활강포 · 고폭탄)")]
-        [Tooltip("재장전 시간 (s) — 르클레르 자동장전기(~5 s)보다 조금 김")]
+        [Header("4 - Cannon (120 mm smoothbore · HE)")]
+        [Tooltip("Reload time (s) — a bit longer than the Leclerc autoloader (~5 s)")]
         public float cannonReloadTime = 6f;
-        [Tooltip("포탄 탄속 (m/s)")]
+        [Tooltip("Shell muzzle velocity (m/s)")]
         public float cannonMuzzleVelocity = 1600f;
-        [Tooltip("포탄이 날아가는 거리 (m) — 끝나면 공중 폭발")]
+        [Tooltip("Distance the shell travels (m) — airburst at the end")]
         public float cannonRange = 4000f;
-        [Tooltip("포 락온 거리 (m)")]
+        [Tooltip("Cannon lock range (m)")]
         public float cannonLockRange = 3500f;
-        [Tooltip("폭발 반경 (m)")]
+        [Tooltip("Blast radius (m)")]
         public float cannonBlastRadius = 12f;
-        [Tooltip("폭발 반경 끝에서의 피해 비율 (중심 = 1)")]
+        [Tooltip("Damage fraction at the blast radius edge (center = 1)")]
         [Range(0f, 1f)] public float cannonEdgeDamageFraction = 0.4f;
-        [Tooltip("락온 중이면 예측 요격 시각에 터지도록 시한신관 프로그래밍")]
+        [Tooltip("When locked, program the time fuze to burst at the predicted intercept time")]
         public bool cannonProgrammedFuse = true;
-        [Tooltip("반동 (기체 질량 1 기준 충격량)")]
+        [Tooltip("Recoil (impulse relative to ship mass 1)")]
         public float cannonRecoilImpulse = 8f;
         public Color cannonFlashColor = new Color(1f, 0.75f, 0.35f, 0.9f);
         public Color cannonBlastColor = new Color(1f, 0.55f, 0.15f, 0.95f);
-        /// <summary>한 발 피해 = 미사일 피해 (missile.damage).</summary>
+        /// <summary>Damage per round = missile damage (missile.damage).</summary>
         public float CannonDamage => missile != null ? missile.damage : 1000f;
 
         [Header("3 - Missile")]
-        [Header("CIWS (발칸 자동 방어 — 음성 명령 toggle_ciws)")]
-        [Tooltip("CIWS 교전 거리 (m). 발칸 사거리보다 길면 발칸 사거리")]
+        [Header("CIWS (Vulcan auto defense — voice command toggle_ciws)")]
+        [Tooltip("CIWS engagement range (m). Capped at the Vulcan range if longer")]
         public float ciwsRange = 2000f;
-        [Tooltip("발칸 팔이 겨눌 수 있는 기수 기준 최대 각도 (°)")]
+        [Tooltip("Max angle from the nose the Vulcan arm can aim (°)")]
         [Range(10f, 180f)] public float ciwsMaxAngleDeg = 100f;
-        [Tooltip("CIWS 조준 선회 속도 (°/s)")]
+        [Tooltip("CIWS aim slew rate (°/s)")]
         public float ciwsSlewDeg = 240f;
-        [Tooltip("조준 오차가 이 안(°)이면 사격")]
+        [Tooltip("Fire when the aiming error is within this (°)")]
         public float ciwsFireConeDeg = 2f;
 
         public int missileSlots = 6;
         public int missileTotal = 30;
         public float missileSlotCooldown = 8f;
         public MissileSpec missile = MissileSpec.Player();
-        [Tooltip("미사일 사거리 (m) — 이만큼 날아가면 자폭. 락온 거리는 ShipTargeting.missileLockRange")]
+        [Tooltip("Missile range (m) — self-destructs after flying this far. Lock range is ShipTargeting.missileLockRange")]
         public float missileRange = 10000f;
 
-        // ── 상태 (HUD) ──
+        // ── State (HUD) ──
         public Weapon Current { get; private set; } = Weapon.Gun;
         public float GunHeat { get; private set; }
         public float GunOverheatLeft { get; private set; }
         public int RifleAmmo { get; private set; }
         public float RifleReloadLeft { get; private set; }
-        /// <summary>포 장전 남은 시간 (0 = 발사 가능).</summary>
+        /// <summary>Time left until the cannon is loaded (0 = ready to fire).</summary>
         public float CannonReloadLeft { get; private set; }
         public bool CannonReady => CannonReloadLeft <= 0f;
         public int MissilesLeft { get; private set; }
@@ -152,20 +152,20 @@ namespace DeltaAux.Combat
 
         public event Action<Weapon> WeaponChanged;
         public event Action<Weapon> WeaponFired;
-        public event Action<bool> MeleeSwung;                 // 돌진 여부
+        public event Action<bool> MeleeSwung;                 // whether it was a charge
         public event Action<Targetable> MeleeHit;
         public event Action<HomingMissile> MissileFired;
-        /// <summary>실탄이 나감 (무기, 이번 물리 스텝 발수) — 발칸은 스텝당 여러 발.</summary>
+        /// <summary>Live rounds fired (weapon, rounds this physics step) — the Vulcan fires several per step.</summary>
         public event Action<Weapon, int> RoundsFired;
 
-        /// <summary>발칸 총열 회전 0..1 (스핀업).</summary>
+        /// <summary>Vulcan barrel spin 0..1 (spin-up).</summary>
         public float GunSpin { get; private set; }
 
-        /// <summary>예전 CIWS 우선순위 — 지금은 받기만 하고 쓰지 않음 (CIWS는 날아오는 적 미사일만). 브리지 · 로그 호환용.</summary>
+        /// <summary>Legacy CIWS priority — now only received, not used (CIWS only engages incoming enemy missiles). For bridge · log compatibility.</summary>
         public enum CiwsPriority { Auto, Missile, Aircraft }
         /// <summary>
-        /// CIWS: 켜져 있으면 조종사가 발칸을 쏘지 않는 동안 AI가 발칸으로 <b>나에게 날아오는 적 미사일만</b> 자동 요격
-        /// (같은 탄 · 열 · 과열). 적 기체 · 지상 목표는 절대 쏘지 않음.
+        /// CIWS: when on, while the pilot isn't firing the Vulcan the AI automatically intercepts <b>only enemy missiles coming at me</b> with the Vulcan
+        /// (same rounds · heat · overheat). Never shoots enemy ships · ground targets.
         /// </summary>
         public bool CiwsActive { get; private set; }
         public CiwsPriority CiwsMode { get; private set; }
@@ -197,7 +197,7 @@ namespace DeltaAux.Combat
         Vector3 lungeEntryVelocity;
         float[] slotCd;
 
-        // ── 무기별 값 ──
+        // ── Per-weapon values ──
         public float SpeedOf(Weapon w) => w switch
         {
             Weapon.Rifle => railMuzzleVelocity,
@@ -228,7 +228,7 @@ namespace DeltaAux.Combat
         };
         public Vector3 ActiveMuzzleWorld => transform.TransformPoint(ActiveMuzzleLocal);
 
-        /// <summary>씬에 저장된 예전 발칸 값(탄속 1050 m/s · 사거리 1.8 km)을 30 mm 공중 폭발탄 값으로 한 번 올림.</summary>
+        /// <summary>Raises old Vulcan values saved in the scene (1050 m/s · 1.8 km range) to the 30 mm airburst values once.</summary>
         void UpgradeGunSpec()
         {
             if (gunSpecVersion >= 1) return;
@@ -239,7 +239,7 @@ namespace DeltaAux.Combat
             if (gunBurstRadius <= 0f) gunBurstRadius = 7f;
         }
 
-        /// <summary>씬에 저장된 예전 레일건 피해(4)를 SAM 3발 격파 값(10)으로 한 번 올림.</summary>
+        /// <summary>Raises the old railgun damage saved in the scene (4) to the 3-round SAM kill value (10) once.</summary>
         void UpgradeRailSpec()
         {
             if (railSpecVersion >= 1) return;
@@ -274,7 +274,7 @@ namespace DeltaAux.Combat
             if (sword == null) sword = GetComponentInChildren<EnergySwordFx>();
         }
 
-        /// <summary>탄약 · 쿨다운 · 근접 상태 초기화 (리스폰).</summary>
+        /// <summary>Resets ammo · cooldowns · melee state (respawn).</summary>
         public void ResetWeapons()
         {
             slotCd = new float[missileSlots];
@@ -293,7 +293,7 @@ namespace DeltaAux.Combat
             if (sword != null) sword.Hide();
         }
 
-        // ── one-shot 입력 (Update) ──
+        // ── One-shot input (Update) ──
         void Update()
         {
             var c = ship.Command;
@@ -308,12 +308,12 @@ namespace DeltaAux.Combat
             if (w == Current) return;
             Current = w;
             if (targeting != null) targeting.Release();
-            shootWasPressed = true;   // 전환 직후 누르고 있던 버튼으로 소총이 바로 나가지 않게
+            shootWasPressed = true;   // so a button held through the switch doesn't fire the rifle immediately
             CombatLog.Post($"<color=#77ddff>WEAPON</color>  {(int)w + 1} {Names[(int)w]}  RNG {RangeOf(w):0}m");
             WeaponChanged?.Invoke(w);
         }
 
-        // ── 방아쇠 (물리 스텝) ──
+        // ── Trigger (physics step) ──
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
@@ -328,14 +328,14 @@ namespace DeltaAux.Combat
             TickCannonReload(dt);
             TickMelee(dt);
 
-            bool justPressed = pressed && !shootWasPressed;   // 물리 스텝 기준 엣지
+            bool justPressed = pressed && !shootWasPressed;   // edge per physics step
             shootWasPressed = pressed;
             fireMode = c.lockOn && !locked;
             if (fireMode) fireGraceLeft = meleeReleaseGrace;
             else
             {
                 fireGraceLeft = Mathf.Max(fireGraceLeft - dt, 0f);
-                // (미사일 락온 추가는 락온 버튼 — ShipTargeting. 락온 버튼 + 발사 = 일제 발사)
+                // (missile locks are added with the lock button — ShipTargeting. Lock button + fire = salvo)
                 if (justPressed && fireGraceLeft <= 0f)
                 {
                     meleePress = true;
@@ -355,7 +355,7 @@ namespace DeltaAux.Combat
                         {
                             SpinGun(dt, true);
                             Vector3 muzzle = transform.TransformPoint(gunMuzzle);
-                            // 시한신관: 락온 중이면 예측 요격 시각에 (생성 스텝은 안 움직이므로 한 스텝 더)
+                            // time fuze: when locked, at the predicted intercept time (one extra step since it doesn't move on the spawn step)
                             float fuse = gunProgrammedFuse && targeting != null && targeting.HasLead && targeting.LeadTime > 0f
                                 ? targeting.LeadTime + Time.fixedDeltaTime : 0f;
                             FireVulcan(dt, AimFrom(muzzle), fuse);
@@ -365,7 +365,7 @@ namespace DeltaAux.Combat
                         if (justPressed && rifleCd <= 0.001f && RifleReloadLeft <= 0f)
                         {
                             if (RifleAmmo > 0) Fire(Weapon.Rifle);
-                            if (RifleAmmo <= 0) StartRifleReload();   // 빈 탄창 → 자동 재장전
+                            if (RifleAmmo <= 0) StartRifleReload();   // empty magazine → auto reload
                         }
                         break;
                     case Weapon.Missile:
@@ -376,7 +376,7 @@ namespace DeltaAux.Combat
                         break;
                 }
             }
-            // CIWS: 조종사가 발칸을 안 쏘는 동안만 (근접 공격 중엔 안 함)
+            // CIWS: only while the pilot isn't firing the Vulcan (not during melee)
             bool pilotGun = gunFiring;
             CiwsFiring = false;
             if (!pilotGun && CiwsActive && GunOverheatLeft <= 0f && !IsLunging && meleeActiveLeft <= 0f)
@@ -386,8 +386,8 @@ namespace DeltaAux.Combat
             TickGunHeat(dt, gunFiring);
         }
 
-        // ── CIWS (발칸 자동) ──
-        /// <summary>표적을 골라 발칸 조준을 선회 속도로 돌리고, 오차 안이면 이번 스텝 사격. 쐈으면 true.</summary>
+        // ── CIWS (Vulcan auto) ──
+        /// <summary>Picks a target, slews the Vulcan aim at the slew rate, and fires this step if within the error. true if fired.</summary>
         bool CiwsStep(float dt)
         {
             Vector3 muzzle = transform.TransformPoint(gunMuzzle);
@@ -396,7 +396,7 @@ namespace DeltaAux.Combat
             if (t == null) { ciwsAim = Vector3.RotateTowards(ciwsAim, transform.forward, ciwsSlewDeg * Mathf.Deg2Rad * dt, 0f); return false; }
 
             Vector3 rel = t.Velocity - ship.Body.linearVelocity;
-            Vector3 delayed = t.Position + t.Velocity * dt;   // 생성 스텝: 탄은 월드에 멈춰 있고 표적만 움직임
+            Vector3 delayed = t.Position + t.Velocity * dt;   // spawn step: the round stays put in the world and only the target moves
             float hitTime = Ballistics.InterceptTime(delayed - muzzle, rel, gunMuzzleVelocity);
             if (hitTime <= 0f || hitTime > LifetimeOf(Weapon.Gun)) return false;
             Vector3 want = (delayed + rel * hitTime - muzzle).normalized;
@@ -410,9 +410,9 @@ namespace DeltaAux.Combat
         }
 
         /// <summary>
-        /// CIWS 표적: 발칸 사거리 · 팔 각도 · 시야 안에서 <b>나에게 날아오는 적 미사일만</b> — 나를 노리거나(유도 표적 = 나),
-        /// 표적을 잃었어도 나에게 다가오는 중인 것. 충돌까지 가장 빠른 것부터 (거리 ÷ 접근 속도).
-        /// 적 기체 · 지상 목표 · 나를 지나쳐 멀어지는 미사일은 쏘지 않음.
+        /// CIWS targets: within Vulcan range · arm angle · line of sight, <b>only enemy missiles coming at me</b> — aimed at me (guidance target = me),
+        /// or approaching me even after losing their target. Soonest to impact first (distance ÷ closing speed).
+        /// Enemy ships · ground targets · missiles that passed me and are receding are not engaged.
         /// </summary>
         Targetable CiwsPick(Vector3 muzzle)
         {
@@ -429,10 +429,10 @@ namespace DeltaAux.Combat
                 float dist = d.magnitude;
                 if (dist > range) continue;
                 if (Vector3.Angle(transform.forward, d) > ciwsMaxAngleDeg) continue;
-                float closing = dist > 0.01f ? Vector3.Dot(t.Velocity - myVel, -d / dist) : 0f;   // 나에게 다가오는 속도
+                float closing = dist > 0.01f ? Vector3.Dot(t.Velocity - myVel, -d / dist) : 0f;   // speed approaching me
                 bool targetsMe = t.Missile != null && t.Missile.target != null && t.Missile.target.transform == transform;
-                if (!targetsMe && closing <= 1f) continue;   // 나를 노리지도, 다가오지도 않음
-                float score = closing > 1f ? dist / closing : dist / 1f;   // 충돌까지 예상 시간
+                if (!targetsMe && closing <= 1f) continue;   // neither aimed at me nor approaching
+                float score = closing > 1f ? dist / closing : dist / 1f;   // estimated time to impact
                 if (score >= bestScore) continue;
                 if (targeting != null && !targeting.HasLineOfSight(t)) continue;
                 bestScore = score;
@@ -444,11 +444,11 @@ namespace DeltaAux.Combat
         void SpinGun(float dt, bool firing)
         {
             float rate = 1f / Mathf.Max(gunSpinUpTime, 0.01f);
-            GunSpin = Mathf.Clamp01(GunSpin + (firing ? rate : -rate * 0.5f) * dt);   // 멈출 땐 천천히 감속
+            GunSpin = Mathf.Clamp01(GunSpin + (firing ? rate : -rate * 0.5f) * dt);   // spins down slowly when stopping
             if (!firing) gunRoundAccum = 0f;
         }
 
-        /// <summary>발칸: 이번 스텝에 나갈 발수 = 발사 속도(스핀업 반영) × dt, 남는 소수는 다음 스텝으로.</summary>
+        /// <summary>Vulcan: rounds this step = fire rate (with spin-up) × dt, leftover fraction carried to the next step.</summary>
         void FireVulcan(float dt, Vector3 dir, float fuse)
         {
             gunRoundAccum += gunRoundsPerMinute / 60f * Mathf.Max(GunSpin, 0.15f) * dt;
@@ -462,7 +462,7 @@ namespace DeltaAux.Combat
             {
                 Vector2 j = UnityEngine.Random.insideUnitCircle * spread;
                 Vector3 d = (q * new Vector3(j.x, j.y, 1f)).normalized;
-                // 같은 스텝의 탄은 진행 방향으로 조금씩 앞당겨 놓아 한 점에 겹치지 않게 (스텝 안 발사 시각 차)
+                // rounds in the same step are staggered slightly forward along the travel direction so they don't stack on one point (firing time differences within the step)
                 Vector3 o = muzzle + d * (gunMuzzleVelocity * dt * i / n);
                 if (gunBurstRadius > 0f)
                     BulletSystem.Instance.FireAirburst(o, d, ship.Body.linearVelocity, gunMuzzleVelocity, LifetimeOf(Weapon.Gun),
@@ -477,9 +477,9 @@ namespace DeltaAux.Combat
         }
 
         /// <summary>
-        /// 발사 방향. 락온이면 리드점. 락온이 없으면 겨눈 점(시선 레이가 맞은 곳, 아니면 기수/조준 방향 레이가 맞은 곳 ·
-        /// 안 맞으면 freeAimConvergence 거리)에 탄이 가도록 기체 속도 상속을 보정 — 기동 중엔 속도 벡터와 기수가
-        /// 어긋나 탄이 옆으로 흘러감 (300 m/s · 20° 어긋남 → 1 km에서 ~60 m).
+        /// Firing direction. Locked: the lead point. Without lock: compensates inherited ship velocity so rounds reach the aimed point (where the gaze ray hits, otherwise where the nose/aim ray hits ·
+        /// freeAimConvergence distance if nothing is hit) — while maneuvering the velocity vector and nose
+        /// diverge and rounds drift sideways (300 m/s · 20° off → ~60 m at 1 km).
         /// </summary>
         Vector3 AimFrom(Vector3 muzzle)
         {
@@ -499,8 +499,8 @@ namespace DeltaAux.Combat
         }
 
         /// <summary>
-        /// 정지한 점을 맞히는 발사 방향: 탄 속도 = 기체 속도 + dir·speed 이므로 탄 기준으론 점이 -기체속도로 움직임.
-        /// (탄은 생성 스텝에 월드 위치에 머무는데, 정지한 점도 안 움직이므로 지연 보정 없음.)
+        /// Firing direction to hit a stationary point: round velocity = ship velocity + dir·speed, so relative to the round the point moves at -ship velocity.
+        /// (The round stays at its world position on the spawn step, and the stationary point doesn't move either, so no delay correction.)
         /// </summary>
         public static Vector3 InheritCompensatedDir(Vector3 muzzle, Vector3 point, Vector3 shipVel, float speed)
         {
@@ -511,7 +511,7 @@ namespace DeltaAux.Combat
             return d.sqrMagnitude > 1e-6f ? d.normalized : (point - muzzle).normalized;
         }
 
-        // ── 레일건 ──
+        // ── Railgun ──
         void Fire(Weapon w)
         {
             rifleCd = rifleFireInterval;
@@ -520,15 +520,15 @@ namespace DeltaAux.Combat
             Vector3 dir = AimFrom(muzzle);
             BulletSystem.Instance.Fire(muzzle, dir, ship.Body.linearVelocity, railMuzzleVelocity, LifetimeOf(Weapon.Rifle),
                 rifleDamage, Faction.Player, CombatLayers.PlayerShotMask, "rifle", 0.22f, 40f);
-            // 이온화 궤적: 총구에서 앞으로 가늘어지며 사라지는 빛줄기 (명중 판정과 무관한 연출)
+            // ionization trail: a light beam tapering forward from the muzzle and fading (effect only, unrelated to hit detection)
             CombatFx.Beam(muzzle, muzzle + dir * railTrailLength, railTrailColor, 0.18f, 0.3f);
             ship.Body.AddForce(-transform.forward * rifleRecoilImpulse, ForceMode.Impulse);
             RoundsFired?.Invoke(Weapon.Rifle, 1);
             WeaponFired?.Invoke(w);
         }
 
-        // ── 120 mm 활강포 ──
-        /// <summary>장전돼 있으면 고폭탄 1발 → 자동 재장전. 쐈으면 true.</summary>
+        // ── 120 mm smoothbore ──
+        /// <summary>If loaded, fires 1 HE round → auto reload. true if fired.</summary>
         public bool FireCannon()
         {
             if (CannonReloadLeft > 0f)
@@ -538,13 +538,13 @@ namespace DeltaAux.Combat
             }
             Vector3 muzzle = transform.TransformPoint(cannonMuzzle);
             Vector3 dir = Current == Weapon.Cannon ? AimFrom(muzzle) : transform.forward;
-            // 시한신관: 락온 중이면 예측 요격 시각에 (생성 스텝은 안 움직이므로 한 스텝 더)
+            // time fuze: when locked, at the predicted intercept time (one extra step since it doesn't move on the spawn step)
             float fuse = cannonProgrammedFuse && Current == Weapon.Cannon && targeting != null && targeting.HasLead && targeting.LeadTime > 0f
                 ? targeting.LeadTime + Time.fixedDeltaTime : 0f;
             BulletSystem.Instance.FireShell(muzzle, dir, ship.Body.linearVelocity, cannonMuzzleVelocity, LifetimeOf(Weapon.Cannon),
                 CannonDamage, Faction.Player, CombatLayers.PlayerShotMask, "cannon", cannonBlastRadius, cannonEdgeDamageFraction,
                 fuse, cannonBlastColor, 0.35f, 3f);
-            CombatFx.Explosion(muzzle + dir * 1.5f, cannonFlashColor, 2.5f, 0.12f, sound: false);   // 포구 화염 (포성은 CombatAudio)
+            CombatFx.Explosion(muzzle + dir * 1.5f, cannonFlashColor, 2.5f, 0.12f, sound: false);   // muzzle flash (the gunshot is CombatAudio)
             ship.Body.AddForce(-dir * cannonRecoilImpulse, ForceMode.Impulse);
             CannonReloadLeft = cannonReloadTime;
             CombatLog.Post($"<color=#ffaa33>CANNON</color>  FIRE  RELOAD {cannonReloadTime:0}s");
@@ -606,8 +606,8 @@ namespace DeltaAux.Combat
             CombatLog.Post($"<color=#77ddff>RIFLE</color>  RELOADED  {RifleAmmo}");
         }
 
-        // ── 미사일 ──
-        /// <summary>미사일 락온 목록의 대상마다 1발 (목록이 비면 발사 안 함). 반환: 처음 발사된 미사일 (없으면 null).</summary>
+        // ── Missiles ──
+        /// <summary>One round per target in the missile lock list (no launch if empty). Returns: the first missile launched (null if none).</summary>
         public HomingMissile FireMissile()
         {
             var targets = new System.Collections.Generic.List<Targetable>();
@@ -650,7 +650,7 @@ namespace DeltaAux.Combat
         public enum MissileShot { Fired, NoTarget, Empty, Reloading }
 
         /// <summary>
-        /// 지정 대상 하나에 한 발 (음성 명령 등 락온 목록 밖에서). 칸 쿨다운 · 남은 발수는 FireMissile 과 같음.
+        /// One round at a single specified target (outside the lock list, e.g. voice commands). Slot cooldown · rounds left same as FireMissile.
         /// </summary>
         public MissileShot FireMissileAt(Targetable target, out HomingMissile fired)
         {
@@ -678,7 +678,7 @@ namespace DeltaAux.Combat
 
         HomingMissile LaunchMissile(Targetable target, int slot)
         {
-            float side = slot < missileSlots / 2 ? -1f : 1f;   // 좌 3 · 우 3, 칸마다 살짝 다른 위치
+            float side = slot < missileSlots / 2 ? -1f : 1f;   // 3 left · 3 right, slightly different position per slot
             Vector3 local = missileMuzzle + new Vector3(side * (0.6f + 0.25f * (slot % 3)), -0.2f, 0f);
             Vector3 pos = transform.TransformPoint(local);
             Quaternion rot = Quaternion.LookRotation(target.Position - pos, transform.up);
@@ -687,7 +687,7 @@ namespace DeltaAux.Combat
             return m;
         }
 
-        /// <summary>지금 쏠 수 있는 발사대 칸 수 (남은 미사일 수 이하).</summary>
+        /// <summary>Number of launcher slots ready to fire now (at most the missiles left).</summary>
         public int ReadySlots
         {
             get
@@ -698,7 +698,7 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>칸별 상태 (HUD): 1 = 발사 가능, 0~1 = 쿨다운 진행률, -1 = 남은 미사일 없음.</summary>
+        /// <summary>Per-slot state (HUD): 1 = ready, 0~1 = cooldown progress, -1 = no missiles left.</summary>
         public float[] MissileSlotStates()
         {
             var o = new float[slotCd.Length];
@@ -712,8 +712,8 @@ namespace DeltaAux.Combat
             return o;
         }
 
-        // ── 에너지 검 ──
-        /// <summary>정면 원뿔 안 maxDist 이내, 가리지 않은 적 중 조준선에 가장 가까운 것.</summary>
+        // ── Energy sword ──
+        /// <summary>Among unoccluded enemies within maxDist inside the frontal cone, the one closest to the reticle.</summary>
         public Targetable FindMeleeTarget(float maxDist)
         {
             Vector3 fwd = targeting != null ? targeting.AimDirection : transform.forward;
@@ -761,7 +761,7 @@ namespace DeltaAux.Combat
             if (sword != null) sword.Swing();
         }
 
-        /// <summary>돌진 종료: 들어갈 때의 속도로 되돌림 (적에게 그대로 들이받지 않게).</summary>
+        /// <summary>End of charge: restore the speed from when it started (so it doesn't ram straight into the enemy).</summary>
         void EndLunge()
         {
             lungeLeft = 0f;
@@ -777,7 +777,7 @@ namespace DeltaAux.Combat
             meleeActiveLeft -= dt;
             var t = FindMeleeTarget(meleeReach);
             if (t == null) return;
-            meleeActiveLeft = 0f;   // 한 번 휘두름에 한 명
+            meleeActiveLeft = 0f;   // one enemy per swing
             CombatLog.Post($"<color=#77ddff>SWORD HIT</color>  {t.Designation}");
             MeleeHit?.Invoke(t);
             t.GetComponent<IDamageable>()?.TakeDamage(meleeDamage, "sword");
@@ -788,7 +788,7 @@ namespace DeltaAux.Combat
             lungeLeft -= dt;
             if (ship.IsBoosting)
             {
-                lungeLeft = 0f;   // 부스트(조종사 · AI 회피)가 우선 — 속도는 건드리지 않음
+                lungeLeft = 0f;   // boost (pilot · AI evasion) wins — speed untouched
                 lungeTarget = null;
                 if (sword != null) sword.Hide();
                 return;
@@ -804,7 +804,7 @@ namespace DeltaAux.Combat
             bool blocked = ship.Assist != null && ship.Assist.IsBlockingDirection(dir);
             if (to.magnitude <= meleeReach || lungeLeft <= 0f || blocked)
             {
-                EndLunge();   // 도착 / 시간 초과 / 막힘 → 베기
+                EndLunge();   // arrived / timed out / blocked → slash
                 BeginSwing();
                 return;
             }

@@ -5,8 +5,8 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 표적이 될 수 있는 것 (적 기체 · 적 미사일 · 플레이어). Godot의 "enemy" / "enemy_missile" / "player" 그룹 대신.
-    /// 레이더(IRST) · 락온 · AI 우선순위 · HUD가 All 목록을 훑는다.
+    /// Anything that can be targeted (enemy craft · enemy missile · player). Replaces Godot's "enemy" / "enemy_missile" / "player" groups.
+    /// Radar (IRST) · lock-on · AI priority · HUD scan the All list.
     /// </summary>
     public sealed class Targetable : MonoBehaviour
     {
@@ -22,7 +22,7 @@ namespace DeltaAux.Combat
         IDamageable damageable;
         MissileBase missile;
 
-        /// <summary>HUD · 로그 지정명: BOT-123 / LNC-123 / MSL-123.</summary>
+        /// <summary>HUD · log designation: BOT-123 / LNC-123 / MSL-123.</summary>
         public string Designation
         {
             get
@@ -53,10 +53,10 @@ namespace DeltaAux.Combat
         void OnEnable() => all.Add(this);
         void OnDisable() => all.Remove(this);
 
-        /// <summary>파괴 · 기폭 직전에 소유 컴포넌트가 호출.</summary>
+        /// <summary>Called by the owning component right before destruction · detonation.</summary>
         public void NotifyDestroyed() => Destroyed?.Invoke(this);
 
-        /// <summary>충돌체 → 그 충돌체를 가진 표적 (자식 충돌체도 위로 찾아감).</summary>
+        /// <summary>Collider → the target that owns it (searches up from child colliders).</summary>
         public static Targetable Of(Component c) => c != null ? c.GetComponentInParent<Targetable>() : null;
 
         public static bool Valid(Targetable t) => t != null && t.IsAlive;

@@ -1,4 +1,4 @@
-"""recorder가 만든 *_raw.csv를 실시간 속도로 재생 (같은 세션을 설정만 바꿔 다시 돌려 볼 때)."""
+"""Replays a recorder *_raw.csv at real-time speed (to rerun the same session with different settings)."""
 from __future__ import annotations
 
 import time

@@ -1,1 +1,1 @@
-"""Passive BCI 파이프라인 — ingest → dsp → gating → state → output."""
+"""Passive BCI pipeline — ingest → dsp → gating → state → output."""

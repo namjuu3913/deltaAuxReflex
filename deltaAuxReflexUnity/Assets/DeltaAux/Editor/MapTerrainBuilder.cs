@@ -6,12 +6,12 @@ using UnityEngine;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 하이트맵(PNG) → 씬 지형 (DeltaAux > Map Terrain From Heightmap).
-    /// Real World Heightmaps V2 같은 에셋: 폴더마다 T_HeightMap(16비트) · T_ColorMap · T_NormalMap.
-    ///   · 하이트맵 임포트 설정을 지형용으로 바꿈 (선형 · 읽기 가능 · R16 무압축)
-    ///   · TerrainData(높이) + TerrainLayer(색 · 노멀을 지형 전체에 한 장으로) + URP 지형 재질을 Assets/DeltaAux/Terrain/에 저장
-    ///   · 지형 가운데를 PlayerShip 아래에 두고, 가운데 지면이 기체보다 clearance만큼 아래가 되게 높이를 맞춤
-    ///   · 이미 "Map Terrain"이 있으면 바꿔 끼움 (Undo 가능)
+    /// Heightmap (PNG) → scene terrain (DeltaAux > Map Terrain From Heightmap).
+    /// For assets like Real World Heightmaps V2: each folder has T_HeightMap (16-bit) · T_ColorMap · T_NormalMap.
+    ///   · switches the heightmap import settings for terrain use (linear · readable · R16 uncompressed)
+    ///   · saves TerrainData (heights) + TerrainLayer (color · normal as one sheet over the whole terrain) + URP terrain material to Assets/DeltaAux/Terrain/
+    ///   · places the terrain center under PlayerShip and adjusts height so the center ground is clearance below the ship
+    ///   · replaces an existing "Map Terrain" (Undo supported)
     /// </summary>
     public sealed class MapTerrainBuilder : EditorWindow
     {
@@ -40,12 +40,12 @@ namespace DeltaAux.EditorTools
 
         void OnGUI()
         {
-            EditorGUILayout.LabelField("하이트맵 → 지형", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Heightmap → Terrain", EditorStyles.boldLabel);
             EditorGUI.BeginChangeCheck();
             heightMap = (Texture2D)EditorGUILayout.ObjectField("Height Map", heightMap, typeof(Texture2D), false);
             if (EditorGUI.EndChangeCheck() && heightMap != null)
             {
-                // 같은 폴더의 색 · 노멀도 자동으로
+                // color · normal from the same folder automatically
                 string dir = Path.GetDirectoryName(AssetDatabase.GetAssetPath(heightMap)).Replace('\\', '/');
                 var c = AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/T_ColorMap.png");
                 var n = AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/T_NormalMap.png");
@@ -55,20 +55,20 @@ namespace DeltaAux.EditorTools
             colorMap = (Texture2D)EditorGUILayout.ObjectField("Color Map", colorMap, typeof(Texture2D), false);
             normalMap = (Texture2D)EditorGUILayout.ObjectField("Normal Map", normalMap, typeof(Texture2D), false);
             EditorGUILayout.Space();
-            size = EditorGUILayout.FloatField(new GUIContent("Size (m)", "가로 · 세로 길이"), size);
-            height = EditorGUILayout.FloatField(new GUIContent("Height (m)", "가장 낮은 곳 ~ 가장 높은 곳"), height);
+            size = EditorGUILayout.FloatField(new GUIContent("Size (m)", "width · length"), size);
+            height = EditorGUILayout.FloatField(new GUIContent("Height (m)", "lowest ~ highest point"), height);
             resolution = EditorGUILayout.IntPopup("Heightmap Resolution", resolution, new[] { "1025", "2049", "4097" }, new[] { 1025, 2049, 4097 });
-            normalize = EditorGUILayout.Toggle(new GUIContent("Normalize", "하이트맵의 최저 ~ 최고를 0 ~ Height로 펼침"), normalize);
-            clearance = EditorGUILayout.FloatField(new GUIContent("Clearance (m)", "지형 가운데 지면 ~ 기체 높이"), clearance);
+            normalize = EditorGUILayout.Toggle(new GUIContent("Normalize", "stretch the heightmap's min ~ max to 0 ~ Height"), normalize);
+            clearance = EditorGUILayout.FloatField(new GUIContent("Clearance (m)", "terrain center ground ~ ship height"), clearance);
             EditorGUILayout.Space();
             using (new EditorGUI.DisabledScope(heightMap == null || EditorApplication.isPlaying))
                 if (GUILayout.Button("Build Terrain", GUILayout.Height(30f))) Build();
-            EditorGUILayout.HelpBox("폴더(1~20)를 바꾸려면 Height Map 칸에 다른 폴더의 T_HeightMap을 끌어 놓으세요. 색 · 노멀은 같은 폴더에서 자동으로 찾습니다.", MessageType.Info);
+            EditorGUILayout.HelpBox("To switch folders (1~20), drag another folder's T_HeightMap into the Height Map field. Color · normal are found automatically in the same folder.", MessageType.Info);
         }
 
         void Build()
         {
-            EditorUtility.DisplayProgressBar("Map Terrain", "하이트맵 읽는 중…", 0.1f);
+            EditorUtility.DisplayProgressBar("Map Terrain", "Reading heightmap…", 0.1f);
             try
             {
                 string hPath = AssetDatabase.GetAssetPath(heightMap);
@@ -78,7 +78,7 @@ namespace DeltaAux.EditorTools
                 if (normalMap != null) PrepareColorImport(AssetDatabase.GetAssetPath(normalMap), true);
 
                 float[,] h = ReadHeights(heightMap, resolution, normalize);
-                EditorUtility.DisplayProgressBar("Map Terrain", "지형 만드는 중…", 0.6f);
+                EditorUtility.DisplayProgressBar("Map Terrain", "Building terrain…", 0.6f);
 
                 Directory.CreateDirectory(OutDir);
                 string tag = Path.GetFileName(Path.GetDirectoryName(hPath));
@@ -92,7 +92,7 @@ namespace DeltaAux.EditorTools
                     {
                         diffuseTexture = colorMap,
                         normalMapTexture = normalMap,
-                        tileSize = new Vector2(size, size),   // 지형 전체에 한 장
+                        tileSize = new Vector2(size, size),   // one sheet over the whole terrain
                         tileOffset = Vector2.zero,
                         smoothness = 0f,
                         metallic = 0f,
@@ -114,7 +114,7 @@ namespace DeltaAux.EditorTools
                 terrain.heightmapPixelError = 3f;
                 terrain.basemapDistance = 3000f;
 
-                // 지형 가운데를 기체 아래에
+                // terrain center under the ship
                 var ship = GameObject.Find("PlayerShip");
                 Vector3 p = ship != null ? ship.transform.position : Vector3.zero;
                 float center = data.GetInterpolatedHeight(0.5f, 0.5f);
@@ -122,7 +122,7 @@ namespace DeltaAux.EditorTools
 
                 Selection.activeGameObject = go;
                 EditorSceneManager.MarkSceneDirty(go.scene);
-                Debug.Log($"[DeltaAux] Map Terrain ({tag}) {size:0} × {size:0} m, 높이 {height:0} m — 기체 아래 {clearance:0} m. 씬을 저장하세요.");
+                Debug.Log($"[DeltaAux] Map Terrain ({tag}) {size:0} × {size:0} m, height {height:0} m — {clearance:0} m below the ship. Save the scene.");
             }
             finally
             {
@@ -148,7 +148,7 @@ namespace DeltaAux.EditorTools
             return m;
         }
 
-        /// <summary>높이 읽기용: 선형 · 읽기 가능 · R16 무압축 · 원본 크기.</summary>
+        /// <summary>For reading heights: linear · readable · R16 uncompressed · original size.</summary>
         static void PrepareHeightImport(string path)
         {
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
@@ -167,7 +167,7 @@ namespace DeltaAux.EditorTools
             ti.SaveAndReimport();
         }
 
-        /// <summary>색 · 노멀: 지형 한 장으로 쓰니 4096까지, 노멀은 노멀맵 타입.</summary>
+        /// <summary>Color · normal: up to 4096 since one sheet covers the terrain; normal uses the normal map type.</summary>
         static void PrepareColorImport(string path, bool normal)
         {
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
@@ -177,7 +177,7 @@ namespace DeltaAux.EditorTools
             if (changed) ti.SaveAndReimport();
         }
 
-        /// <summary>하이트맵 → 지형 높이 (res × res, 0..1, [z, x]). 쌍선형 리샘플.</summary>
+        /// <summary>Heightmap → terrain heights (res × res, 0..1, [z, x]). Bilinear resampling.</summary>
         static float[,] ReadHeights(Texture2D tex, int res, bool normalize)
         {
             int w = tex.width, hgt = tex.height;

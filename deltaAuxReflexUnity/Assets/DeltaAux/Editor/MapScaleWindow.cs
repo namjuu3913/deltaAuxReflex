@@ -8,15 +8,15 @@ using UnityEngine;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 지금 조립된 지도 전체(하이트맵 지도 + 캐니언 + 물)를 그대로 N배 (DeltaAux > Map > Scale Whole Map...).
-    ///   · Unity 지형은 Transform 스케일을 무시 → TerrainData 복사본(Assets/DeltaAux/Terrain/Scaled/)의 size를 키워 바꿔 끼움 (원본 에셋은 그대로)
-    ///   · 기준점 = PlayerShip 아래 지면 — 기체 위치 · 지면 위 고도는 그대로, 나머지가 그 점을 중심으로 늘어남
-    ///   · 지형 사이 상대 위치도 같은 배율 → 이미 맞춘 이음매(Join)는 그대로 맞음
-    ///   · 지도 전체에 한 장 깔린 레이어(위성 색 등)는 tileSize도 같이 키운 복사본, 반복 디테일 텍스처(바위 · 모래)는 그대로 (m당 밀도 유지)
-    ///   · 물: 위치와 가로 · 세로 크기, 캐니언 원거리 색 지도(FixFarMap)도 다시
-    ///   · Placed Enemies: 수평 위치를 같은 배율로, 지면 위 높이는 유지 (SAM은 지면에)
-    ///   · 하이트맵 지도가 *_joined면 원본도 같이 키운 복사본을 만들어 둠 → 키운 뒤에도 Join · Refit Seam이 그대로 동작
-    /// 주의: Use Canyon Map을 다시 실행하면 캐니언은 원본 8 km로 돌아감.
+    /// Scales the whole assembled map (heightmap map + canyon + water) by N as-is (DeltaAux > Map > Scale Whole Map...).
+    ///   · Unity terrain ignores Transform scale → swaps in TerrainData copies (Assets/DeltaAux/Terrain/Scaled/) with a larger size (original assets untouched)
+    ///   · pivot = the ground under PlayerShip — ship position · altitude above ground unchanged, everything else stretches around that point
+    ///   · relative positions between terrains scale by the same factor → seams already matched (Join) still match
+    ///   · layers laid once over the whole map (satellite color etc.) get copies with tileSize scaled too; repeating detail textures (rock · sand) stay as-is (density per m kept)
+    ///   · water: position and width · length, and the canyon far color map (FixFarMap) again
+    ///   · Placed Enemies: horizontal positions scaled by the same factor, height above ground kept (SAMs on the ground)
+    ///   · if the heightmap map is *_joined, a scaled copy of the original is made too → Join · Refit Seam keep working after scaling
+    /// Note: running Use Canyon Map again resets the canyon to the original 8 km.
     /// </summary>
     public sealed class MapScaleWindow : EditorWindow
     {
@@ -34,21 +34,21 @@ namespace DeltaAux.EditorTools
 
         void OnGUI()
         {
-            EditorGUILayout.LabelField("지도 전체 배율", EditorStyles.boldLabel);
-            horizontal = Mathf.Max(0.1f, EditorGUILayout.FloatField(new GUIContent("Horizontal ×", "가로 · 세로 (X · Z)"), horizontal));
-            uniform = EditorGUILayout.Toggle(new GUIContent("Vertical = Horizontal", "켜면 모양 그대로 (산 · 협곡 깊이도 같은 배율)"), uniform);
+            EditorGUILayout.LabelField("Whole map scale", EditorStyles.boldLabel);
+            horizontal = Mathf.Max(0.1f, EditorGUILayout.FloatField(new GUIContent("Horizontal ×", "width · length (X · Z)"), horizontal));
+            uniform = EditorGUILayout.Toggle(new GUIContent("Vertical = Horizontal", "on = keeps the shape (mountain · canyon depth scale by the same factor)"), uniform);
             using (new EditorGUI.DisabledScope(uniform))
-                vertical = Mathf.Max(0.1f, EditorGUILayout.FloatField(new GUIContent("Vertical ×", "높이 (Y)"), uniform ? horizontal : vertical));
+                vertical = Mathf.Max(0.1f, EditorGUILayout.FloatField(new GUIContent("Vertical ×", "height (Y)"), uniform ? horizontal : vertical));
             if (uniform) vertical = horizontal;
 
             var b = MapBounds(out int n);
             if (n > 0)
-                EditorGUILayout.HelpBox($"지금 지형 {n}장, 약 {b.size.x / 1000f:0.0} × {b.size.z / 1000f:0.0} km, 높이 차 {b.size.y:0} m\n" +
-                                        $"→ 약 {b.size.x * horizontal / 1000f:0.0} × {b.size.z * horizontal / 1000f:0.0} km, 높이 차 {b.size.y * vertical:0} m", MessageType.None);
+                EditorGUILayout.HelpBox($"Currently {n} terrain(s), about {b.size.x / 1000f:0.0} × {b.size.z / 1000f:0.0} km, height range {b.size.y:0} m\n" +
+                                        $"→ about {b.size.x * horizontal / 1000f:0.0} × {b.size.z * horizontal / 1000f:0.0} km, height range {b.size.y * vertical:0} m", MessageType.None);
             EditorGUILayout.Space();
             using (new EditorGUI.DisabledScope(n == 0 || EditorApplication.isPlaying))
                 if (GUILayout.Button("Scale Map", GUILayout.Height(30f))) Scale(horizontal, vertical);
-            EditorGUILayout.HelpBox("하이트맵 해상도는 그대로라 지면 샘플 간격도 같은 배율로 넓어집니다. 원점에서 15 km 넘게 날면 float 정밀도로 화면이 떨릴 수 있습니다.", MessageType.Info);
+            EditorGUILayout.HelpBox("Heightmap resolution stays the same, so the ground sample spacing widens by the same factor. Flying more than 15 km from the origin may cause jitter from float precision.", MessageType.Info);
         }
 
         static List<GameObject> MapRoots()
@@ -82,11 +82,11 @@ namespace DeltaAux.EditorTools
             foreach (var r in roots) allTerrains.AddRange(r.GetComponentsInChildren<Terrain>(true));
             if (allTerrains.Count == 0) return;
             if (!EditorUtility.DisplayDialog("Scale Map",
-                    $"지형 {allTerrains.Count}장과 물 · 적을 가로 ×{k:0.##}, 높이 ×{kv:0.##}로 키웁니다.\n" +
-                    $"TerrainData 복사본은 {OutDir}에 저장 (원본은 그대로). 씬 변경은 Undo 가능.", "키우기", "취소"))
+                    $"Scales {allTerrains.Count} terrain(s) plus water · enemies horizontally ×{k:0.##}, height ×{kv:0.##}.\n" +
+                    $"TerrainData copies are saved in {OutDir} (originals untouched). Scene changes can be undone.", "Scale", "Cancel"))
                 return;
 
-            // 기준점: 기체 아래 지면 (없으면 지도 가운데 바닥)
+            // pivot: the ground under the ship (otherwise the bottom of the map center)
             var ship = GameObject.Find("PlayerShip");
             var mb = MapBounds(out _);
             Vector3 pivot = new Vector3(mb.center.x, mb.min.y, mb.center.z);
@@ -99,7 +99,7 @@ namespace DeltaAux.EditorTools
             Vector3 S = new Vector3(k, kv, k);
             Vector3 About(Vector3 p) => pivot + Vector3.Scale(p - pivot, S);
 
-            // 적: 지금 지면 위 높이 기억
+            // enemies: remember the current height above ground
             var enemies = new List<(Transform t, float? agl)>();
             var placed = GameObject.Find("Placed Enemies");
             if (placed != null)
@@ -121,7 +121,7 @@ namespace DeltaAux.EditorTools
                 int i = 0;
                 foreach (var t in allTerrains)
                 {
-                    EditorUtility.DisplayProgressBar("Scale Map", $"지형 데이터 복사 ({t.name})", (float)i++ / allTerrains.Count);
+                    EditorUtility.DisplayProgressBar("Scale Map", $"Copying terrain data ({t.name})", (float)i++ / allTerrains.Count);
                     if (t.terrainData != null && !dataMap.ContainsKey(t.terrainData))
                         dataMap[t.terrainData] = ScaledCopy(t.terrainData, suffix);
                 }
@@ -131,10 +131,10 @@ namespace DeltaAux.EditorTools
                 AssetDatabase.StopAssetEditing();
                 EditorUtility.ClearProgressBar();
             }
-            // StopAssetEditing 뒤에 다시 불러서 size · 레이어 적용 (편집 중엔 복사본이 아직 임포트 전)
+            // reload after StopAssetEditing to apply size · layers (copies are not imported yet while editing)
             var finalMap = new Dictionary<TerrainData, TerrainData>();
             foreach (var kv2 in dataMap) finalMap[kv2.Key] = FinishCopy(kv2.Value, k, kv, suffix, layerMap);
-            // 하이트맵 *_joined의 원본도 키운 복사본 (Join · Refit Seam이 원본에서 다시 복사하므로)
+            // scaled copies of the originals of heightmap *_joined too (Join · Refit Seam copy again from the originals)
             foreach (var src in dataMap.Keys)
             {
                 string p = AssetDatabase.GetAssetPath(src);
@@ -144,7 +144,7 @@ namespace DeltaAux.EditorTools
             }
             AssetDatabase.SaveAssets();
 
-            // 씬: 지도 루트는 기준점 중심으로, 그 아래 지형 · 물은 지역 위치를 배율만큼
+            // scene: the map root around the pivot, terrains · water below it scaled in local position
             Undo.SetCurrentGroupName("Scale Map");
             foreach (var root in roots)
             {
@@ -176,7 +176,7 @@ namespace DeltaAux.EditorTools
                 if (perf != null) perf.Apply();
             }
 
-            // 적: 수평은 배율, 높이는 새 지면 + 기억한 높이
+            // enemies: horizontal scaled, height = new ground + remembered height
             int snapped = 0;
             foreach (var (t, agl) in enemies)
             {
@@ -193,8 +193,8 @@ namespace DeltaAux.EditorTools
             CanyonMapMenu.PutMapOnWorldLayer(false);
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
             var nb = MapBounds(out _);
-            Debug.Log($"[DeltaAux] 지도 ×{k:0.##} (높이 ×{kv:0.##}) — 약 {nb.size.x / 1000f:0.0} × {nb.size.z / 1000f:0.0} km, 지형 데이터 {finalMap.Count}장 → {OutDir}. " +
-                      $"적 {snapped}/{enemies.Count}개 지면 맞춤. 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] Map ×{k:0.##} (height ×{kv:0.##}) — about {nb.size.x / 1000f:0.0} × {nb.size.z / 1000f:0.0} km, {finalMap.Count} terrain data → {OutDir}. " +
+                      $"{snapped}/{enemies.Count} enemies snapped to the ground. Save the scene (Ctrl+S).");
         }
 
         static string NewPath(TerrainData src, string suffix)
@@ -205,13 +205,13 @@ namespace DeltaAux.EditorTools
             return $"{OutDir}/{name}.asset";
         }
 
-        /// <summary>복사만 (StartAssetEditing 안). 반환값은 경로를 담은 원본 — FinishCopy에서 새 경로로 불러옴.</summary>
+        /// <summary>Copy only (inside StartAssetEditing). Returns the original holding the path — FinishCopy loads it from the new path.</summary>
         static TerrainData ScaledCopy(TerrainData src, string suffix)
         {
             string dst = NewPath(src, suffix);
             AssetDatabase.DeleteAsset(dst);
             if (!AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(src), dst))
-                Debug.LogError($"[DeltaAux] {dst} 복사 실패");
+                Debug.LogError($"[DeltaAux] Failed to copy {dst}");
             return src;
         }
 
@@ -222,7 +222,7 @@ namespace DeltaAux.EditorTools
             Vector3 s = src.size;
             data.size = new Vector3(s.x * k, s.y * kv, s.z * k);
 
-            // 지도 전체에 한 장 깔린 레이어 (tileSize ≈ 지형 크기) → tileSize 키운 복사본
+            // layers laid once over the whole map (tileSize ≈ terrain size) → copy with tileSize scaled
             var layers = data.terrainLayers;
             bool changed = false;
             for (int i = 0; i < layers.Length; i++)

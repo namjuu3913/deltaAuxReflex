@@ -15,8 +15,8 @@ using UnityEngine.TestTools;
 namespace DeltaAux.Tests
 {
     /// <summary>
-    /// AI 우선순위 (LOCAL 규칙 · LLM 가짜 서버 · LLM 실패 시 대체) + 미사일 자동 락온 + HUD 그리기.
-    /// 실제 LLM 서버에는 요청하지 않는다 (127.0.0.1:47830 가짜 서버 / 닫힌 포트).
+    /// AI target priority (LOCAL rules · fake LLM server · fallback on LLM failure) + automatic missile lock + HUD drawing.
+    /// Never calls a real LLM server (fake server at 127.0.0.1:47830 / closed port).
     /// </summary>
     public sealed class PriorityHudTests
     {
@@ -96,7 +96,7 @@ namespace DeltaAux.Tests
             return t;
         }
 
-        /// <summary>IRST가 적을 볼 때까지 (카메라 시야 + 시야 레이).</summary>
+        /// <summary>Until the IRST sees the enemy (camera view + sight ray).</summary>
         IEnumerator UntilTracked(params Targetable[] ts)
         {
             float end = Time.realtimeSinceStartup + 2f;
@@ -107,7 +107,7 @@ namespace DeltaAux.Tests
                 if (all) yield break;
                 yield return null;
             }
-            Assert.Fail("IRST가 적을 감지하지 못함");
+            Assert.Fail("IRST did not detect the enemy");
         }
 
         IEnumerator UntilDone(float timeout)
@@ -127,9 +127,9 @@ namespace DeltaAux.Tests
             Assert.IsTrue(priority.Request());
             yield return UntilDone(2f);
             Assert.AreEqual("LOCAL", priority.Source);
-            Assert.AreEqual(lnc, priority.Ranking[0], "런처(사거리 안) > 드론");
+            Assert.AreEqual(lnc, priority.Ranking[0], "launcher (in range) > drone");
             Assert.AreEqual(0, priority.RankOf(lnc));
-            Assert.AreEqual(2, targeting.MissileLocks.Count, "미사일 무장 → 순위대로 자동 락온");
+            Assert.AreEqual(2, targeting.MissileLocks.Count, "missiles armed → automatic lock in priority order");
         }
 
         [UnityTest]
@@ -149,14 +149,14 @@ namespace DeltaAux.Tests
                 {
                     var ctx = listener.GetContext();
                     using (var rd = new System.IO.StreamReader(ctx.Request.InputStream)) body = rd.ReadToEnd();
-                    // E1 = 가까운 드론, E2 = 런처 (가까운 순). LLM은 런처를 먼저, 미사일은 런처에만
+                    // E1 = near drone, E2 = launcher (nearest first). The LLM picks the launcher first, missiles only on the launcher
                     string content = "{\\\"order\\\":[\\\"E2\\\",\\\"E1\\\"],\\\"missiles\\\":[\\\"E2\\\"],\\\"why\\\":\\\"E2 keeps firing missiles.\\\"}";
                     byte[] resp = Encoding.UTF8.GetBytes("{\"choices\":[{\"message\":{\"content\":\"" + content + "\"}}]}");
                     ctx.Response.ContentType = "application/json";
                     ctx.Response.OutputStream.Write(resp, 0, resp.Length);
                     ctx.Response.Close();
                 }
-                catch (System.Exception) { /* 리스너 종료 */ }
+                catch (System.Exception) { /* listener closed */ }
             }) { IsBackground = true };
             serve.Start();
 
@@ -168,7 +168,7 @@ namespace DeltaAux.Tests
             yield return UntilDone(3f);
             listener.Stop();
 
-            Assert.IsNotNull(body, "요청이 서버에 도착");
+            Assert.IsNotNull(body, "request reached the server");
             StringAssert.Contains("json_schema", body);
             StringAssert.Contains("E1 ", body);
             Assert.AreEqual("ok", ex?.status, ex?.status);
@@ -176,8 +176,8 @@ namespace DeltaAux.Tests
             Assert.AreEqual(lnc, priority.Ranking[0]);
             Assert.AreEqual(1, priority.MissilePick.Count);
             Assert.AreEqual(lnc, priority.MissilePick[0]);
-            StringAssert.Contains(lnc.Designation, priority.Reason, "E2 → HUD 지정명으로 바꿈");
-            Assert.AreEqual(1, targeting.MissileLocks.Count, "LLM이 고른 것만 락온");
+            StringAssert.Contains(lnc.Designation, priority.Reason, "E2 → replaced with the HUD designation");
+            Assert.AreEqual(1, targeting.MissileLocks.Count, "only the LLM's pick gets locked");
         }
 
         [UnityTest]
@@ -185,7 +185,7 @@ namespace DeltaAux.Tests
         {
             var bot = Enemy(false, new Vector3(0f, 0f, 200f));
             yield return UntilTracked(bot);
-            AIEndpoints.Override($"http://127.0.0.1:{LlmPort + 1}/v1/chat/completions");   // 아무도 안 듣는 포트
+            AIEndpoints.Override($"http://127.0.0.1:{LlmPort + 1}/v1/chat/completions");   // port nobody listens on
             priority.llmTimeout = 0.5f;
             LlmExchange ex = null;
             priority.LlmExchanged += e => ex = e;
@@ -206,7 +206,7 @@ namespace DeltaAux.Tests
             HomingMissile.Launch(MissileSpec.Enemy(), Faction.Enemy, new Vector3(-30f, 0f, 260f),
                 Quaternion.LookRotation(Vector3.back), ship.GetComponent<Targetable>(), Vector3.zero);
             HomingMissile.Launch(MissileSpec.Enemy(), Faction.Enemy, new Vector3(0f, 0f, -200f),
-                Quaternion.LookRotation(Vector3.forward), ship.GetComponent<Targetable>(), Vector3.zero);   // 뒤 → 위협 화살표
+                Quaternion.LookRotation(Vector3.forward), ship.GetComponent<Targetable>(), Vector3.zero);   // behind → threat arrow
             yield return UntilTracked(bot, lnc);
             cmd = new PilotCommand { lockOn = true, pitch = 0.3f, roll = 0.4f };
             for (int i = 0; i < 20; i++) yield return null;
@@ -217,8 +217,8 @@ namespace DeltaAux.Tests
             ship.GetComponent<PlayerHull>().TakeDamage(10f, "test");
             for (int i = 0; i < 10; i++) yield return null;
             var pen = ship.GetComponentInChildren<HudPen>();
-            Assert.IsNotNull(pen, "HUD 캔버스 생성");
-            Assert.Greater(ship.GetComponentsInChildren<UnityEngine.UI.Text>().Length, 5, "글자 표시");
+            Assert.IsNotNull(pen, "HUD canvas created");
+            Assert.Greater(ship.GetComponentsInChildren<UnityEngine.UI.Text>().Length, 5, "text shown");
         }
     }
 }

@@ -1,18 +1,18 @@
-"""모듈 사이에 오가는 데이터 구조."""
+"""Data structures passed between modules."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
-N_CHANNELS = 8   # 보드 구조 (ADS1299 8채널) — 활성 여부는 config.channels
+N_CHANNELS = 8   # board layout (ADS1299, 8 channels) — which are active is in config.channels
 
 
 @dataclass
 class EEGChunk:
-    """ingest → dsp. 새로 들어온 샘플 묶음 (8채널 구조 유지)."""
-    t: np.ndarray            # (n,) 유닉스 시각 (초)
-    data: np.ndarray         # (n, 8) µV, 원신호 (필터 전)
+    """ingest → dsp. A chunk of new samples (keeps the 8-channel layout)."""
+    t: np.ndarray            # (n,) Unix time (s)
+    data: np.ndarray         # (n, 8) µV, raw signal (before filtering)
     fs: float
 
     def __len__(self) -> int:
@@ -21,7 +21,7 @@ class EEGChunk:
 
 @dataclass
 class BandPowers:
-    """dsp → state. 활성 채널 이름 → 밴드 파워 (µV²)."""
+    """dsp → state. Active channel name → band power (µV²)."""
     t: float
     theta: dict[str, float]
     alpha: dict[str, float]
@@ -35,7 +35,7 @@ class BandPowers:
 class ChannelQuality:
     status: str              # ok / railed / flat / off
     railed_pct: float
-    rms_uv: float            # 필터 후
+    rms_uv: float            # after filtering
 
 
 @dataclass
@@ -46,32 +46,32 @@ class GateStatus:
 
 @dataclass
 class OverrideBasis:
-    """AI 강제 개입(오버라이드)의 근거 — 게임과 NIL이 그대로 인용할 수 있게."""
-    eligible: bool           # 개입해도 되는 생체 근거가 있음
-    level: float             # panic 점수 (0..1)
-    held_s: float            # 임계값 이상이 계속된 시간
-    reason: str              # 사람이 읽는 근거 (영어 — NIL/LLM 문장에 그대로 넣음)
-    latched: bool = False    # 지금은 조건이 아니지만 최근 확인된 근거를 유지 중 (state.override.latch_s)
+    """Basis for forced AI intervention (override) — so the game and NIL can quote it as-is."""
+    eligible: bool           # there is a physiological basis for intervening
+    level: float             # panic score (0..1)
+    held_s: float            # how long it has stayed above the threshold
+    reason: str              # human-readable basis (English — goes straight into NIL/LLM text)
+    latched: bool = False    # condition no longer met, but a recently confirmed basis is being held (state.override.latch_s)
     latch_left_s: float = 0.0
 
 
 @dataclass
 class StateEstimate:
-    """state → output / GUI / 기록."""
+    """state → output / GUI / recording."""
     t: float
     seq: int
     panic: float
     relax: float
     load: float
-    label: str               # CALM / FOCUS / PANIC (게임 Bio-FSM 호환)
+    label: str               # CALM / FOCUS / PANIC (compatible with the game's Bio-FSM)
     gated: bool
     gate_reasons: list[str]
     calibrated: bool
     quality: dict[str, str]
     override: OverrideBasis
-    z: dict[str, float] = field(default_factory=dict)       # 특징별 z (디버그 · 기록)
-    emg: float = 0.0         # 근육 잡음 수준 (최대 RMS / 임계값, 1 이상 = 근육 잡음)
-    readiness: float = 0.0   # 약한 개입용 빠른 지표 (0..1) — 빠른 평활 panic, 유지 조건 없음 (state.soft)
+    z: dict[str, float] = field(default_factory=dict)       # z per feature (debug · recording)
+    emg: float = 0.0         # muscle noise level (max RMS / threshold, 1 or more = muscle noise)
+    readiness: float = 0.0   # fast indicator for soft intervention (0..1) — fast-smoothed panic, no hold condition (state.soft)
     panic_fast: float = 0.0
     bands: dict[str, dict[str, float]] | None = None
 

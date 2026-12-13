@@ -7,18 +7,18 @@ using UnityEngine.SceneManagement;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 전체 지형 지도의 좌표 틀 — 씬의 모든 Terrain을 합친 수평 범위 (북쪽 위: +Z = 위, +X = 오른쪽).
-    /// 기준 Terrain(Anchor)에 상대적으로 저장 → Floating Origin이 월드를 옮겨도 (지형 · 기체가 같이 움직임) 지도 위치가 그대로.
+    /// Coordinate frame of the full terrain map — the horizontal extent of all Terrains in the scene (north up: +Z = up, +X = right).
+    /// Stored relative to a reference Terrain (Anchor) → the map position stays the same when Floating Origin shifts the world (terrain · ship move together).
     /// </summary>
     public sealed class TerrainMapLayout
     {
         public Transform Anchor { get; private set; }
-        /// <summary>굽던 때 기준의 수평 최솟값 (x, z) · 크기 (m).</summary>
+        /// <summary>Horizontal minimum (x, z) · size (m) at bake time.</summary>
         public Vector2 Min { get; private set; }
         public Vector2 Size { get; private set; }
         Vector3 anchorAtBake;
 
-        /// <summary>지금 월드에서 지도 원점 이동량 (Floating Origin 등으로 기준 Terrain이 옮겨진 만큼).</summary>
+        /// <summary>Map origin offset in the current world (how far the reference Terrain moved, e.g. by Floating Origin).</summary>
         Vector2 Drift
         {
             get
@@ -49,27 +49,27 @@ namespace DeltaAux.Hud
             };
         }
 
-        /// <summary>월드 위치 → 지도 UV (0..1, (0,0) = 남서쪽 끝, (1,1) = 북동쪽 끝). 범위 밖이면 0..1을 벗어남.</summary>
+        /// <summary>World position → map UV (0..1, (0,0) = southwest corner, (1,1) = northeast corner). Outside 0..1 if out of range.</summary>
         public Vector2 ToUv(Vector3 world)
         {
             Vector2 o = Min + Drift;
             return new Vector2((world.x - o.x) / Size.x, (world.z - o.y) / Size.y);
         }
 
-        /// <summary>UV → 지금 월드 수평 위치 (x, z).</summary>
+        /// <summary>UV → current world horizontal position (x, z).</summary>
         public Vector2 ToWorldXZ(Vector2 uv) => Min + Drift + Vector2.Scale(uv, Size);
     }
 
     /// <summary>
-    /// 전체 지형 지도 굽기 — 높이 샘플(Terrain.SampleHeight) → 고도 색 + 음영(북서쪽 빛) + 등고선 → Texture2D (북쪽 위).
-    /// 지형 밖은 투명. 여러 프레임에 나눠 샘플 (시작할 때 끊김 없게).
+    /// Bakes the full terrain map — height samples (Terrain.SampleHeight) → height color + shading (northwest light) + contours → Texture2D (north up).
+    /// Transparent outside the terrain. Sampling is spread over frames (no hitch at start).
     /// </summary>
     public static class TerrainMapBaker
     {
         static readonly Color Low = new Color(0.04f, 0.13f, 0.16f), Mid = new Color(0.12f, 0.34f, 0.36f), High = new Color(0.62f, 0.80f, 0.76f);
         static readonly Color ContourC = new Color(0.55f, 0.95f, 1f);
 
-        /// <summary>씬(비우면 활성 씬)의 켜진 Terrain 전부 (지형 데이터 있는 것만).</summary>
+        /// <summary>All enabled Terrains in the scene (active scene if empty), only those with terrain data.</summary>
         public static Terrain[] FindTerrains(Scene scene = default)
         {
             var all = UnityEngine.Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None);
@@ -77,11 +77,11 @@ namespace DeltaAux.Hud
             foreach (var t in all)
                 if (t != null && t.isActiveAndEnabled && t.terrainData != null && (!scene.IsValid() || t.gameObject.scene == scene))
                     list.Add(t);
-            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));   // 기준 Terrain이 매번 같게
+            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));   // so the reference Terrain is the same every time
             return list.ToArray();
         }
 
-        /// <summary>긴 변 = resolution 픽셀, 짧은 변은 비율대로.</summary>
+        /// <summary>Long side = resolution pixels, short side by aspect ratio.</summary>
         public static Vector2Int TextureSize(TerrainMapLayout layout, int resolution)
         {
             resolution = Mathf.Clamp(resolution, 16, 4096);
@@ -91,7 +91,7 @@ namespace DeltaAux.Hud
                 : new Vector2Int(Mathf.Max(2, Mathf.RoundToInt(resolution * a)), resolution);
         }
 
-        /// <summary>등고선 간격 자동: 높이 차의 약 1/12을 1 · 2 · 5 × 10ⁿ m로.</summary>
+        /// <summary>Automatic contour interval: about 1/12 of the height range, rounded to 1 · 2 · 5 × 10ⁿ m.</summary>
         public static float AutoContour(float heightRange)
         {
             float raw = Mathf.Max(heightRange / 12f, 1f);
@@ -101,8 +101,8 @@ namespace DeltaAux.Hud
         }
 
         /// <summary>
-        /// 지도 굽기 (코루틴). rowsPerFrame 줄씩 샘플 → 다 되면 done(텍스처, 최저 · 최고 높이).
-        /// contourInterval ≤ 0이면 자동.
+        /// Map bake (coroutine). Samples rowsPerFrame rows at a time → when finished, done(texture, min · max height).
+        /// contourInterval ≤ 0 means automatic.
         /// </summary>
         public static IEnumerator Bake(TerrainMapLayout layout, IList<Terrain> terrains, int resolution, float contourInterval,
                                        Action<Texture2D> done, int rowsPerFrame = 24)
@@ -130,7 +130,7 @@ namespace DeltaAux.Hud
             done?.Invoke(Colorize(heights, w, h, lo, hi, step, contourInterval));
         }
 
-        /// <summary>그 수평 위치의 지면 높이 (월드 y), 어느 Terrain에도 없으면 NaN.</summary>
+        /// <summary>Ground height at that horizontal position (world y), NaN if on no Terrain.</summary>
         public static float Sample(IList<Terrain> terrains, Vector2 xz)
         {
             foreach (var t in terrains)
@@ -143,13 +143,13 @@ namespace DeltaAux.Hud
             return float.NaN;
         }
 
-        /// <summary>높이 배열 → 지도 색 (고도 색 × 음영 + 등고선, 5번째마다 굵게 밝게).</summary>
+        /// <summary>Height array → map colors (height color × shading + contours, every 5th thicker and brighter).</summary>
         public static Texture2D Colorize(float[] heights, int w, int h, float lo, float hi, Vector2 stepMeters, float contourInterval)
         {
             if (float.IsInfinity(lo)) { lo = 0f; hi = 1f; }
             float range = Mathf.Max(hi - lo, 1f);
             float ci = contourInterval > 0f ? contourInterval : AutoContour(range);
-            Vector3 light = new Vector3(-1f, 1.4f, 1f).normalized;   // 북서쪽 위에서 (x = 동, y = 위, z = 북)
+            Vector3 light = new Vector3(-1f, 1.4f, 1f).normalized;   // from above the northwest (x = east, y = up, z = north)
             var px = new Color32[w * h];
             float H(int x, int y)
             {
@@ -178,7 +178,7 @@ namespace DeltaAux.Hud
                     Color c = t < 0.5f ? Color.Lerp(Low, Mid, t * 2f) : Color.Lerp(Mid, High, (t - 0.5f) * 2f);
                     c *= shade;
 
-                    // 등고선: 오른쪽 · 위쪽 이웃과 등고선 칸이 다르면 선
+                    // contours: a line where the contour band differs from the right · upper neighbor
                     int band = Mathf.FloorToInt(v / ci);
                     bool line = Mathf.FloorToInt(r / ci) != band || Mathf.FloorToInt(u / ci) != band;
                     if (line)
@@ -198,7 +198,7 @@ namespace DeltaAux.Hud
                 hideFlags = HideFlags.DontSave,
             };
             tex.SetPixels32(px);
-            tex.Apply(false, false);   // 읽기 가능하게 둠 (테스트 · 디버그)
+            tex.Apply(false, false);   // kept readable (tests · debug)
             return tex;
         }
     }

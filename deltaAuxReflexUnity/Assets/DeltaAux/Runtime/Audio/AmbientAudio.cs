@@ -5,11 +5,11 @@ using UnityEngine;
 namespace DeltaAux.Audio
 {
     /// <summary>
-    /// 조종석 환경음 — 반복음 3개를 기체 상태에 맞춰 섞는다 (소리는 SfxBank, 파일 있으면 파일).
-    ///   engine       추진기: 속도에 따라 높아지고, 가속(조종사 · AI 기동 모두)할수록 커짐
-    ///   boost_loop   부스트 중 굉음 (+ 시작할 때 boost 한 번)
-    ///   cockpit_hum  조종석 전자장비 험 (항상 작게)
-    /// 선체가 0이면 모두 멈춤. CockpitAudio.sfxEnabled가 꺼지면(소리 없음 조건) 함께 꺼짐.
+    /// Cockpit ambience — mixes 3 loops according to ship state (sounds from SfxBank, or files if present).
+    ///   engine       thrusters: pitch rises with speed, louder with acceleration (pilot · AI maneuvers alike)
+    ///   boost_loop   roar while boosting (+ a single boost sound at start)
+    ///   cockpit_hum  cockpit electronics hum (always quiet)
+    /// All stop when the hull is at 0. Turned off together when CockpitAudio.sfxEnabled is off (no-sound condition).
     /// </summary>
     public sealed class AmbientAudio : MonoBehaviour
     {
@@ -17,9 +17,9 @@ namespace DeltaAux.Audio
         [Range(-40f, 6f)] public float engineVolumeDb = -14f;
         [Range(-40f, 6f)] public float boostVolumeDb = -10f;
         [Range(-40f, 6f)] public float humVolumeDb = -30f;
-        [Tooltip("이 가속도(m/s²)에서 엔진이 가장 큼")]
+        [Tooltip("Engine is loudest at this acceleration (m/s²)")]
         public float fullLoadAccel = 40f;
-        [Tooltip("볼륨 변화 부드러움 (1/s)")]
+        [Tooltip("Volume smoothing (1/s)")]
         public float smoothing = 6f;
 
         ShipFlight ship;
@@ -75,7 +75,7 @@ namespace DeltaAux.Audio
             src.spatialBlend = 0f;
             src.clip = SfxBank.Get(id);
             src.volume = 0f;
-            src.time = src.clip != null ? Random.Range(0f, src.clip.length * 0.9f) : 0f;   // 반복음끼리 박자가 겹치지 않게
+            src.time = src.clip != null ? Random.Range(0f, src.clip.length * 0.9f) : 0f;   // so the loops do not line up rhythmically
             return src;
         }
 

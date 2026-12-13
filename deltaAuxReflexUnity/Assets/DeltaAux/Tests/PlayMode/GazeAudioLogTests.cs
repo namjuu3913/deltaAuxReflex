@@ -13,7 +13,7 @@ using UnityEngine.TestTools;
 
 namespace DeltaAux.Tests
 {
-    /// <summary>시선 조준 · 합성 효과음 · 세션 로그 (4c). 아이트래커는 Feed()로, 로그는 임시 폴더에.</summary>
+    /// <summary>Gaze aim · synthesized sound effects · session log (4c). The eye tracker is fed via Feed(), logs go to a temp folder.</summary>
     public sealed class GazeAudioLogTests
     {
         GameObject ship;
@@ -50,7 +50,7 @@ namespace DeltaAux.Tests
             targeting.viewCamera = cam;
             weapons = ship.AddComponent<ShipWeapons>();
             gaze = ship.AddComponent<GazeTracker>();
-            gaze.readXrDevices = false;   // 헤드셋이 연결돼 있어도 테스트 시선만
+            gaze.readXrDevices = false;   // test gaze only, even if a headset is connected
             gaze.receive = false;
             if (audio) ship.AddComponent<CockpitAudio>();
             if (logger)
@@ -86,7 +86,7 @@ namespace DeltaAux.Tests
             return t;
         }
 
-        /// <summary>그 월드 점을 보고 있다는 시선 패킷 (0~1, 위가 0).</summary>
+        /// <summary>A gaze packet looking at that world point (0~1, top is 0).</summary>
         void LookAt(Vector3 world)
         {
             Vector3 vp = cam.WorldToViewportPoint(world);
@@ -108,14 +108,14 @@ namespace DeltaAux.Tests
         {
             Build();
             var ahead = Bot(new Vector3(0f, 0f, 150f));
-            var side = Bot(Quaternion.Euler(0f, 35f, 0f) * Vector3.forward * 150f);   // 기수 영역(23.6°) 밖
+            var side = Bot(Quaternion.Euler(0f, 35f, 0f) * Vector3.forward * 150f);   // outside the nose zone (23.6°)
             cmd = new PilotCommand { gazeAim = true };
             yield return Frames(20, () => LookAt(side.Position));
-            Assert.IsTrue(gaze.IsActive, "버튼 + 신호 → 시선 조준");
-            Assert.AreEqual(side, targeting.LockTarget, "시선 주변 적 자동 락온 (우클릭 없이)");
+            Assert.IsTrue(gaze.IsActive, "button + signal → gaze aim");
+            Assert.AreEqual(side, targeting.LockTarget, "automatic lock on the enemy near the gaze (no right click)");
             Assert.AreEqual("gaze", targeting.LastLockSource);
-            Assert.IsTrue(gaze.IsSnapped, "조준 서클이 대상에 붙음");
-            cmd = new PilotCommand { lockOn = true };   // 시선 없이 우클릭 → 기수 기준
+            Assert.IsTrue(gaze.IsSnapped, "aim circle snaps to the target");
+            cmd = new PilotCommand { lockOn = true };   // right click without gaze → nose based
             yield return Frames(10);
             Assert.AreEqual(ahead, targeting.LockTarget);
             Assert.AreEqual("rightclick", targeting.LastLockSource);
@@ -126,7 +126,7 @@ namespace DeltaAux.Tests
         {
             Build();
             var ahead = Bot(new Vector3(0f, 0f, 150f));
-            cmd = new PilotCommand { gazeAim = true, lockOn = true };   // 패킷 없음
+            cmd = new PilotCommand { gazeAim = true, lockOn = true };   // no packets
             yield return Frames(10);
             Assert.IsFalse(gaze.IsActive);
             Assert.AreEqual(ahead, targeting.LockTarget);
@@ -141,33 +141,33 @@ namespace DeltaAux.Tests
             var left = Bot(Quaternion.Euler(0f, -25f, 0f) * Vector3.forward * 400f);
             weapons.Select(Weapon.Missile);
 
-            // 보기만 하면 후보만 (락온 안 됨)
+            // just looking only makes a candidate (no lock)
             cmd = default;
-            yield return Frames(12, () => LookAt(right.Position));   // IRST가 잡을 때까지
+            yield return Frames(12, () => LookAt(right.Position));   // until the IRST picks it up
             Assert.IsTrue(targeting.IsGazeMissileSelect);
             Assert.AreEqual(right, targeting.GazeMissileCandidate());
-            Assert.AreEqual(0, targeting.MissileLocks.Count, "보기만 해서는 락온 안 됨");
+            Assert.AreEqual(0, targeting.MissileLocks.Count, "looking alone does not lock");
 
-            // 락온 키 = 보고 있는 적 추가
+            // lock key = add the enemy being looked at
             cmd = new PilotCommand { lockOn = true };
             yield return Frames(3, () => LookAt(right.Position));
-            CollectionAssert.Contains(targeting.MissileLocks.ToList(), right, "시선 + 락온 키 = 락온");
-            Assert.AreEqual(1, targeting.MissileLocks.Count, "누르고 있는 동안 한 번만");
+            CollectionAssert.Contains(targeting.MissileLocks.ToList(), right, "gaze + lock key = lock");
+            Assert.AreEqual(1, targeting.MissileLocks.Count, "only once while held");
 
-            // 다른 적을 보고 다시 누름 → 추가 (최대 6)
+            // look at another enemy and press again → added (max 6)
             cmd = default;
             yield return Frames(3, () => LookAt(left.Position));
-            Assert.AreEqual(left, targeting.GazeMissileCandidate(), "이미 락온한 적은 후보에서 빠짐");
+            Assert.AreEqual(left, targeting.GazeMissileCandidate(), "already locked enemies drop out of the candidates");
             cmd = new PilotCommand { lockOn = true };
             yield return Frames(3, () => LookAt(left.Position));
             Assert.AreEqual(2, targeting.MissileLocks.Count);
             CollectionAssert.Contains(targeting.MissileLocks.ToList(), left);
-            Assert.AreEqual(weapons.missileTotal, weapons.MissilesLeft, "아직 발사 안 함");
+            Assert.AreEqual(weapons.missileTotal, weapons.MissilesLeft, "not fired yet");
 
-            // 락온 키를 누른 채 발사 = 락온된 적마다 1발씩 일제히
+            // firing while holding the lock key = one missile per locked enemy, all at once
             cmd = new PilotCommand { lockOn = true, shoot = true };
             yield return Frames(3, () => LookAt(left.Position));
-            Assert.AreEqual(weapons.missileTotal - 2, weapons.MissilesLeft, "2발 일제 발사");
+            Assert.AreEqual(weapons.missileTotal - 2, weapons.MissilesLeft, "2-missile salvo");
         }
 
         [UnityTest]
@@ -181,7 +181,7 @@ namespace DeltaAux.Tests
             int added = 0;
             foreach (var b in bots) if (targeting.AddMissileLock(b)) added++;
             Assert.AreEqual(targeting.MaxMissileLocks, added);
-            Assert.AreEqual(6, targeting.MissileLocks.Count, "최대 6");
+            Assert.AreEqual(6, targeting.MissileLocks.Count, "max 6");
         }
 
         [UnityTest]
@@ -206,7 +206,7 @@ namespace DeltaAux.Tests
             yield return Frames(30);
             var logger = ship.GetComponent<SessionLogger>();
             string stamp = logger.Stamp;
-            Object.Destroy(ship);   // 종료 → 요약 · 파일 닫기
+            Object.Destroy(ship);   // shutdown → summary · close file
             ship = null;
             yield return null;
 
@@ -215,10 +215,10 @@ namespace DeltaAux.Tests
             Assert.IsTrue(File.Exists(framesPath));
             Assert.IsTrue(File.Exists(Path.Combine(tempDir, $"session_{stamp}_summary.txt")));
             var lines = File.ReadAllLines(framesPath);
-            Assert.Greater(lines.Length, 2, "30 Hz 샘플");
+            Assert.Greater(lines.Length, 2, "30 Hz samples");
             int cols = lines[0].Split(',').Length;
-            Assert.AreEqual(58, cols, "Godot frames.csv와 같은 열 수");
-            Assert.AreEqual(cols, lines[1].Split(',').Length, "행의 열 수 = 머리글");
+            Assert.AreEqual(58, cols, "same column count as Godot frames.csv");
+            Assert.AreEqual(cols, lines[1].Split(',').Length, "row column count = header");
             var ev = File.ReadAllText(eventsPath);
             StringAssert.Contains(",clock,", ev);
             StringAssert.Contains(",lock,", ev);

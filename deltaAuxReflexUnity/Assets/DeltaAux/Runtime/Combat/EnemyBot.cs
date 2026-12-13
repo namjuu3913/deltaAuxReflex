@@ -5,12 +5,12 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 적 스웜 봇 (Godot enemy_bot.gd).
-    ///   거리 > far   → 플레이어에게 접근
-    ///   거리 < near  → 이탈
-    ///   그 사이      → 공전 + 사인파 수직 회피 + preferred 거리 스프링
-    /// 항상 플레이어를 바라봄. 교전 반경(engageRange)이 있으면 밖에서는 배치 위치에서 대기.
-    /// 지형 회피는 새 맵이 생기면 다시 붙인다 (Godot판은 HTerrain 전용이었음).
+    /// Enemy swarm bot (Godot enemy_bot.gd).
+    ///   distance > far   → approach the player
+    ///   distance < near  → break away
+    ///   in between       → orbit + sine-wave vertical evasion + spring toward the preferred distance
+    /// Always faces the player. With an engagement radius (engageRange), waits at its placement position while the player is outside it.
+    /// Terrain avoidance will be reattached once a new map exists (the Godot version was HTerrain-only).
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class EnemyBot : MonoBehaviour, IDamageable
@@ -21,10 +21,10 @@ namespace DeltaAux.Combat
         public float farDistance = 60f;
 
         [Header("Forces")]
-        [Tooltip("접근/이탈 추력 (N). 종단 속도 ≈ 힘 / (질량 × 감쇠 2)")]
+        [Tooltip("Approach/break-away thrust (N). Terminal speed ≈ force / (mass × damping 2)")]
         public float approachForce = 40f;
         public float orbitForce = 25f;
-        [Tooltip("적정 거리 안에서 preferred로 당기는 스프링 (N/m)")]
+        [Tooltip("Spring pulling toward preferred within the comfortable range (N/m)")]
         public float distanceSpring = 1.5f;
         public float evadeForce = 50f;
         public float evadeFrequency = 0.5f;
@@ -33,11 +33,11 @@ namespace DeltaAux.Combat
         public float maxHealth = 1f;
 
         [Header("Engagement")]
-        [Tooltip("이 거리 안에 플레이어가 들어오면 교전. 0 = 항상 추적")]
+        [Tooltip("Engage when the player comes within this distance. 0 = always pursue")]
         public float engageRange = 0f;
-        [Tooltip("교전 해제 거리 = engageRange × 이 값")]
+        [Tooltip("Disengage distance = engageRange × this value")]
         public float disengageFactor = 1.4f;
-        [Tooltip("대기 중 배치 위치로 돌아가는 스프링 (1/s²)")]
+        [Tooltip("Spring returning to the placement position while waiting (1/s²)")]
         public float homeSpring = 1.5f;
 
         public event Action<EnemyBot> DestroyedEvent;
@@ -60,7 +60,7 @@ namespace DeltaAux.Combat
         {
             body = GetComponent<Rigidbody>();
             body.useGravity = false;
-            body.freezeRotation = true;          // 회전은 코드가 결정 (Godot lock_rotation)
+            body.freezeRotation = true;          // rotation is decided by code (Godot lock_rotation)
             if (body.linearDamping <= 0f) body.linearDamping = 2f;
             targetable = GetComponent<Targetable>();
             health = maxHealth;
@@ -90,7 +90,7 @@ namespace DeltaAux.Combat
                 }
         }
 
-        /// <summary>체력을 maxHealth로 (값을 코드로 바꾼 뒤).</summary>
+        /// <summary>Resets health to maxHealth (after changing the value in code).</summary>
         public void ResetHealth() => health = maxHealth;
 
         public Targetable PlayerTarget => player != null ? player.GetComponent<Targetable>() : null;
@@ -131,7 +131,7 @@ namespace DeltaAux.Combat
         {
             if (dist > farDistance) return dir * approachForce;
             if (dist < nearDistance) return -dir * approachForce;
-            // 공전 접선 (플레이어 방향 × 위) + 거리 스프링 + 사인파 수직 회피
+            // orbit tangent (toward player × up) + distance spring + sine-wave vertical evasion
             Vector3 tangent = Vector3.Cross(dir, up).normalized * orbitSign;
             Vector3 f = tangent * orbitForce;
             f += dir * (dist - preferredDistance) * distanceSpring;
@@ -140,7 +140,7 @@ namespace DeltaAux.Combat
             return f;
         }
 
-        /// <summary>우주엔 절대 '위'가 없으므로 플레이어 기체의 위를 기준 (화면 기준 좌우 공전, 상하 회피).</summary>
+        /// <summary>Space has no absolute 'up', so the player ship's up is the reference (screen-relative left/right orbit, up/down evasion).</summary>
         Vector3 SafeUp(Vector3 dir)
         {
             Vector3 up = player.up;
@@ -155,7 +155,7 @@ namespace DeltaAux.Combat
 
         public void TakeDamage(float amount, string source)
         {
-            if (health <= 0f) return;   // 같은 스텝 다중 피격 중복 방지
+            if (health <= 0f) return;   // avoid duplicate kills from multiple hits in the same step
             health -= amount;
             if (health > 0f) return;
             DestroyedEvent?.Invoke(this);

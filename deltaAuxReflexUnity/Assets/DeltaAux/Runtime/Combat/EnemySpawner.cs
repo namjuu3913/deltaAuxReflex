@@ -5,10 +5,10 @@ using UnityEngine.InputSystem;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 시험용 적 배치 (맵과 무관 — 새 맵이 생기면 맵 쪽 배치로 교체).
-    /// 플레이어 앞쪽 반구에 봇 · 런처를 흩어 놓는다. F5 = 배치 / 다시 배치, 다 잡으면 autoRespawnDelay 뒤 다시.
-    /// spawnOnStart를 끄면(기본) 적 없이 시작 — 조이스틱 · 비행 시험용. F5를 누르면 그때부터 배치.
-    /// 고정 시드라 매번 같은 배치 (세션 로그끼리 비교 가능).
+    /// Test enemy placement (map-independent — replace with map-side placement once a new map exists).
+    /// Scatters bots · launchers in the hemisphere ahead of the player. F5 = place / re-place; once all are killed, respawns after autoRespawnDelay.
+    /// With spawnOnStart off (default), play starts without enemies — for joystick · flight testing. Placement starts when F5 is pressed.
+    /// Fixed seed, so the layout is the same every time (session logs are comparable).
     /// </summary>
     public sealed class EnemySpawner : MonoBehaviour
     {
@@ -18,17 +18,17 @@ namespace DeltaAux.Combat
         public int launchers = 2;
         public Vector2 botDistance = new Vector2(120f, 220f);
         public Vector2 launcherDistance = new Vector2(300f, 450f);
-        [Tooltip("플레이어 기수 기준 배치 원뿔 반각 (°)")]
+        [Tooltip("Placement cone half-angle relative to the player's nose (°)")]
         public float spreadDeg = 60f;
         public int seed = 2026;
-        [Tooltip("켜면 시작하자마자 배치. 끄면 적 없이 시작 (F5로 배치)")]
+        [Tooltip("On = place immediately at start. Off = start without enemies (place with F5)")]
         public bool spawnOnStart = false;
-        [Tooltip("0이면 자동 재배치 안 함")]
+        [Tooltip("0 = no automatic respawn")]
         public float autoRespawnDelay = 5f;
 
         readonly List<EnemyBot> alive = new List<EnemyBot>();
 
-        /// <summary>배치 완료 (이번에 놓은 적들) — 세션 로그 spawn.</summary>
+        /// <summary>Placement done (the enemies placed this time) — session log spawn.</summary>
         public event System.Action<IReadOnlyList<EnemyBot>> Spawned;
         float emptyFor;
         bool spawnedOnce;

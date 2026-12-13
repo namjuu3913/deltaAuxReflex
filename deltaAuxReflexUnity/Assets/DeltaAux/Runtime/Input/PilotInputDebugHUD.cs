@@ -4,11 +4,11 @@ using UnityEngine.InputSystem;
 namespace DeltaAux.Input
 {
     /// <summary>
-    /// 입력 확인용 화면 표시 (데스크톱 창에만 보임, VR 헤드셋 안에는 안 보임).
-    ///   F8  표시 켜기/끄기
-    ///   F9  HOTAS 좌우 식별 시작 → 오른손 스틱 트리거를 당기면 확정
-    ///   F10 연결된 조이스틱의 모든 컨트롤 이름을 Console에 출력
-    /// 원 안의 점 = 회전(오른손) / 이동(왼손) 입력, 막대 = roll · heave.
+    /// On-screen input check (desktop window only, not visible inside the VR headset).
+    ///   F8  toggle display
+    ///   F9  start HOTAS left/right identification → confirmed by pulling the right-hand stick trigger
+    ///   F10 print every control name of connected joysticks to the Console
+    /// Dot in the circle = rotation (right hand) / translation (left hand) input, bars = roll · heave.
     /// </summary>
     [RequireComponent(typeof(PilotInput))]
     public sealed class PilotInputDebugHUD : MonoBehaviour
@@ -37,10 +37,10 @@ namespace DeltaAux.Input
             if (KeyBindings.Pressed(KeyBindings.HotasIdentify) && input.Hotas != null)
             {
                 input.Hotas.BeginIdentify();
-                Debug.Log("[HOTAS] 오른손 스틱의 트리거를 당겨 주세요.");
+                Debug.Log("[HOTAS] Pull the trigger on the right-hand stick.");
             }
             if (KeyBindings.Pressed(KeyBindings.HotasDump))
-                Debug.Log("[HOTAS] 조이스틱 컨트롤 목록\n" + HotasDuoSource.DescribeDevices());
+                Debug.Log("[HOTAS] Joystick control list\n" + HotasDuoSource.DescribeDevices());
         }
 
         void OnCommand(PilotCommand c)
@@ -81,8 +81,8 @@ namespace DeltaAux.Input
             if (input.Hotas != null)
             {
                 var h = input.Hotas;
-                if (h.Identifying) Line(ref y, "  <color=yellow>HOTAS: 오른손 스틱 트리거를 당기세요</color>");
-                if (h.Right == null) Line(ref y, "  <color=#ffcc44>HOTAS: 조이스틱 없음 (F10 = 장치 목록)</color>");
+                if (h.Identifying) Line(ref y, "  <color=yellow>HOTAS: pull the right-hand stick trigger</color>");
+                if (h.Right == null) Line(ref y, "  <color=#ffcc44>HOTAS: no joystick (F10 = device list)</color>");
                 if (h.Right != null)
                 {
                     Line(ref y, $"  R stick #{h.Right.Device.deviceId}: {h.Right.Device.displayName}  btn {h.Right.PressedButtons()}");
@@ -108,7 +108,7 @@ namespace DeltaAux.Input
             if (c.hasSpeedLimitAxis) Line(ref y, $"throttle (speed limit): {c.speedLimitAxis:0.00}");
             bool fresh = Time.unscaledTime - lastOneShotTime < 1.5f;
             Line(ref y, $"last: {(fresh ? "<color=lime>" + lastOneShot + "</color>" : lastOneShot)}");
-            Line(ref y, "<size=11>F8 표시 · F9 HOTAS 좌우 식별 · F10 조이스틱 컨트롤 목록</size>");
+            Line(ref y, "<size=11>F8 display · F9 HOTAS left/right identify · F10 joystick control list</size>");
         }
 
         void Line(ref float y, string text)

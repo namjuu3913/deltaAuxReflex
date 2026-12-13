@@ -11,9 +11,9 @@ using UnityEngine.TestTools;
 namespace DeltaAux.Tests
 {
     /// <summary>
-    /// 예상 최근접 거리(Predicted CPA) 기반 막판 구제 + BCI 상태(FOCUS / CALM / PANIC) × AI 레이어 연동.
-    /// NIL 서버 없음. 조종사는 CommandProvider로 조작 중 (→ L4 무반응 arm은 안 걸림, 막판 구제만 판단).
-    /// AI 회피는 L3(LLM + NIL), 또는 L1 · L2에서 PANIC일 때만 (L1 평시 = AI 없음).
+    /// Last-moment rescue based on predicted closest approach (Predicted CPA) + BCI state (FOCUS / CALM / PANIC) × AI layer integration.
+    /// No NIL server. The pilot is flying via CommandProvider (→ the L4 no-response arm never triggers, only the last-moment rescue is judged).
+    /// AI evasion only on L3 (LLM + NIL), or on L1 · L2 when in PANIC (L1 normally = no AI).
     /// </summary>
     public sealed class BciRescueTests
     {
@@ -76,14 +76,14 @@ namespace DeltaAux.Tests
             modes.SetAssistLayer(layer);
             ship.AddComponent<OverrideLayers>();
             ship.AddComponent<TacticalAssistBridge>().udpEnabled = false;
-            ship.AddComponent<ThreatAdvisor>();   // BciLayerLink는 ThreatAdvisor가 붙임
+            ship.AddComponent<ThreatAdvisor>();   // ThreatAdvisor attaches BciLayerLink
             ship.SetActive(true);
             hull.Damaged += (a, _) => damage += a;
             hull.Respawned += () => destroyed = true;
             Advisor.BreakExecuted += b => breaks.Add(b);
         }
 
-        /// <summary>유도 없이 직진하는 SAM — 기체 정면 1500 m에서 옆으로 offset만큼 비켜 날아옴 (예상 최근접 거리 = offset).</summary>
+        /// <summary>Unguided SAM flying straight — comes from 1500 m ahead of the ship, offset sideways by offset (predicted closest approach = offset).</summary>
         MissileController StraightMissile(float offset, float range = 1500f)
         {
             var d = MissileData.CreateHeavySam();
@@ -103,10 +103,10 @@ namespace DeltaAux.Tests
         }
 
         // ─────────────────────────────────────────────
-        //  1. 막판 구제
+        //  1. Last-moment rescue
         // ─────────────────────────────────────────────
 
-        /// <summary>조종사가 앞으로 밀고 있지만(입력 있음 → 무반응 arm 아님) 미사일 경로에서 못 벗어남 → 예상 최근접 10 m → 구제.</summary>
+        /// <summary>The pilot is pushing forward (input present → not a no-response arm) but can't get out of the missile path → predicted closest 10 m → rescue.</summary>
         [UnityTest]
         public IEnumerator Rescue_PilotInputButPredictedHit_AiEvades()
         {
@@ -115,15 +115,15 @@ namespace DeltaAux.Tests
             cmd = new PilotCommand { surge = 1f };
             var m = StraightMissile(10f);
             yield return UntilDone(m);
-            Assert.IsTrue(breaks.Exists(b => b.armedBy == "rescue" && b.executed), "막판 구제 회피 실행");
+            Assert.IsTrue(breaks.Exists(b => b.armedBy == "rescue" && b.executed), "last-moment rescue evasion executed");
             var first = breaks.Find(b => b.armedBy == "rescue" && b.stage > 0);
-            Assert.LessOrEqual(first.ttc, Advisor.rescueTti + 0.02f, "충돌 1.8 s 안에서");
-            Assert.IsFalse(destroyed, "구제 — 생존");
+            Assert.LessOrEqual(first.ttc, Advisor.rescueTti + 0.02f, "within 1.8 s of impact");
+            Assert.IsFalse(destroyed, "rescue — survived");
         }
 
         /// <summary>
-        /// 실제 SAM(지령 유도) — 조종사가 계속 오른쪽으로 밀고 부스트를 눌렀지만 유도 미사일이 따라옴 →
-        /// 막판 구제 + 피격 직전 우선권, 첫 회피 방향은 조종사가 밀던 오른쪽 → 생존.
+        /// Real SAM (command guided) — the pilot keeps pushing right and boosting but the guided missile follows →
+        /// last-moment rescue + priority just before the hit, first evade direction = the right the pilot was pushing → survives.
         /// </summary>
         [UnityTest]
         public IEnumerator Rescue_PilotStickAndBoost_GuidedSam_Survives()
@@ -144,7 +144,7 @@ namespace DeltaAux.Tests
             float t0 = Time.time;
             while (m != null && !m.Done && Time.time - t0 < 40f && !destroyed)
             {
-                // 조종사: 오른쪽으로 계속 밀고, 미사일이 가까워지면 부스트도 (스스로 피하려 함)
+                // pilot: keeps pushing right, and boosts as the missile gets close (trying to dodge on their own)
                 float dist = m != null ? Vector3.Distance(m.transform.position, ship.transform.position) : 0f;
                 cmd = new PilotCommand { sway = 1f, boost = dist < 2500f };
                 priority |= Flight.AiPriorityActive;
@@ -152,28 +152,28 @@ namespace DeltaAux.Tests
             }
             yield return Seconds(0.3f);
             var rescue = breaks.FindAll(b => b.armedBy == "rescue" && b.executed && b.stage > 0);
-            Assert.Greater(rescue.Count, 0, "조종사 조작 중에도 막판 구제 발동");
-            Assert.AreEqual(Vector3.right, rescue[0].dir, "첫 회피 방향 = 조종사가 밀던 오른쪽");
-            Assert.IsTrue(priority, "피격 직전 우선권 (조종사 부스트 · 스틱보다 AI 회피 우선)");
-            Assert.IsFalse(destroyed, "생존");
+            Assert.Greater(rescue.Count, 0, "last-moment rescue fires even while the pilot is flying");
+            Assert.AreEqual(Vector3.right, rescue[0].dir, "first evade direction = the right the pilot was pushing");
+            Assert.IsTrue(priority, "priority just before the hit (AI evasion over pilot boost · stick)");
+            Assert.IsFalse(destroyed, "survived");
         }
 
-        /// <summary>조종사가 옆으로 빠져 예상 최근접 거리가 50 m 넘게 벌어짐 → AI 개입 없음.</summary>
+        /// <summary>The pilot slides sideways and the predicted closest approach opens past 50 m → no AI intervention.</summary>
         [UnityTest]
         public IEnumerator PilotDodgeWide_NoAiIntervention()
         {
             MakeShip(FlightMode.Normal, AssistLayer.L3_ActiveAI, new Vector3(0f, 1500f, 0f));
             yield return Seconds(0.5f);
-            cmd = new PilotCommand { sway = 1f, boost = true };   // 처음부터 옆으로 부스트
+            cmd = new PilotCommand { sway = 1f, boost = true };   // boost sideways from the start
             var m = StraightMissile(10f, 2000f);
             yield return UntilDone(m);
-            Assert.AreEqual(0, breaks.Count, "조종사 회피 존중 — AI 회피 없음");
+            Assert.AreEqual(0, breaks.Count, "pilot evasion respected — no AI evasion");
             Assert.AreEqual(0f, damage);
             Assert.AreNotEqual("rescue", Advisor.RescueState);
         }
 
         // ─────────────────────────────────────────────
-        //  2 · 3. BCI 상태 × 레이어, 히스테리시스
+        //  2 · 3. BCI state × layer, hysteresis
         // ─────────────────────────────────────────────
 
         [UnityTest]
@@ -191,7 +191,7 @@ namespace DeltaAux.Tests
             Assert.AreEqual(0.35f, Bci.EvadeThreshold, 1e-4f);
         }
 
-        /// <summary>예상 최근접 35 m: CALM(반경 40)은 구제, FOCUS(반경 30)는 조종사를 믿고 개입 안 함.</summary>
+        /// <summary>Predicted closest 35 m: CALM (radius 40) rescues, FOCUS (radius 30) trusts the pilot and does not intervene.</summary>
         [UnityTest]
         public IEnumerator Bci_FocusTightensRescueRadius([Values(BioState.Calm, BioState.Focus)] BioState state)
         {
@@ -202,11 +202,11 @@ namespace DeltaAux.Tests
             var m = StraightMissile(35f);
             yield return UntilDone(m);
             bool rescued = breaks.Exists(b => b.armedBy == "rescue");
-            if (state == BioState.Calm) Assert.IsTrue(rescued, "CALM: 35 m ≤ 40 m → 구제");
-            else Assert.IsFalse(rescued, "FOCUS: 35 m > 30 m → 개입 안 함");
+            if (state == BioState.Calm) Assert.IsTrue(rescued, "CALM: 35 m ≤ 40 m → rescue");
+            else Assert.IsFalse(rescued, "FOCUS: 35 m > 30 m → no intervention");
         }
 
-        /// <summary>L1 평시 = AI 없음: 예상 최근접 10 m여도 AI 회피 안 함. 같은 상황에서 PANIC이면 OpenDecider 자동 회피 → 구제.</summary>
+        /// <summary>L1 normally = no AI: no AI evasion even at predicted closest 10 m. In the same situation with PANIC, OpenDecider auto-evasion → rescue.</summary>
         [UnityTest]
         public IEnumerator L1_NoAiWhenCalm_PanicEnablesAutoEvasion([Values(false, true)] bool panic)
         {
@@ -214,22 +214,22 @@ namespace DeltaAux.Tests
             yield return Seconds(0.5f);
             if (panic) Flight.SetBioState(BioState.Panic);
             cmd = new PilotCommand { surge = 1f };
-            yield return Seconds(0.7f);   // PANIC 0.5 s 지속 → 자동 회피 켜짐
+            yield return Seconds(0.7f);   // PANIC held 0.5 s → auto-evasion on
             Assert.AreEqual(panic, Modes.PanicEvasionActive);
-            Assert.AreEqual(AssistLayer.L1_Minimal, Modes.EffectiveLayer, "레이어는 그대로 (임시 L3 아님)");
+            Assert.AreEqual(AssistLayer.L1_Minimal, Modes.EffectiveLayer, "layer unchanged (not a temporary L3)");
             var m = StraightMissile(10f);
             yield return UntilDone(m);
             bool evaded = breaks.Exists(b => b.executed);
             if (panic)
             {
-                Assert.IsTrue(evaded, "L1 + PANIC → 자동 회피");
-                Assert.AreEqual("C", breaks.Find(b => b.executed).plan, "L1 = 다단 기동만");
+                Assert.IsTrue(evaded, "L1 + PANIC → auto-evasion");
+                Assert.AreEqual("C", breaks.Find(b => b.executed).plan, "L1 = multi-stage maneuver only");
                 StringAssert.Contains("+panic", breaks[0].basis);
-                Assert.IsFalse(Modes.AllowsAiOverride, "회피만 — 오버라이드는 아님");
+                Assert.IsFalse(Modes.AllowsAiOverride, "evasion only — not override");
             }
             else
             {
-                Assert.IsFalse(evaded, "L1 평시 = AI 없음 (순수 수동)");
+                Assert.IsFalse(evaded, "L1 normally = no AI (pure manual)");
                 Assert.AreEqual(0, breaks.Count);
             }
         }
@@ -240,35 +240,35 @@ namespace DeltaAux.Tests
             MakeShip(FlightMode.Normal, layer, new Vector3(0f, 1500f, 0f));
             var modes = Modes;
             yield return Seconds(0.5f);
-            Assert.IsFalse(modes.AllowsAiEvasion, "평시 회피 없음");
+            Assert.IsFalse(modes.AllowsAiEvasion, "no evasion normally");
 
-            // 순간 노이즈 (0.3 s) → 무시
+            // momentary noise (0.3 s) → ignored
             Flight.SetBioState(BioState.Panic);
             yield return Seconds(0.3f);
             Flight.SetBioState(BioState.Calm);
             yield return Seconds(0.3f);
-            Assert.IsFalse(Bci.Promoted, "0.5 s 미만 PANIC 노이즈는 무시");
+            Assert.IsFalse(Bci.Promoted, "PANIC noise under 0.5 s is ignored");
             Assert.IsFalse(modes.PanicEvasionActive);
 
-            // 0.5 s 이상 지속 → OpenDecider 자동 회피만
+            // held 0.5 s or more → OpenDecider auto-evasion only
             Flight.SetBioState(BioState.Panic);
             yield return Seconds(0.7f);
-            Assert.IsTrue(Bci.Promoted, "0.5 s 이상 PANIC → 자동 회피");
+            Assert.IsTrue(Bci.Promoted, "PANIC 0.5 s or more → auto-evasion");
             Assert.IsTrue(modes.PanicEvasionActive && modes.AllowsAiEvasion && modes.AllowsNil);
-            Assert.AreEqual(layer, modes.EffectiveLayer, "레이어 승격 없음");
+            Assert.AreEqual(layer, modes.EffectiveLayer, "no layer promotion");
             Assert.IsFalse(modes.IsLayerOverridden);
-            Assert.IsFalse(modes.AllowsAiOverride, "오버라이드 · 협조 보조는 여전히 꺼짐");
-            Assert.AreEqual(layer == AssistLayer.L2_Coop, modes.AllowsLlm, "LLM은 레이어대로");
-            Assert.IsTrue(Bci.PanicPriority, "PANIC 동안 AI 회피 우선");
-            Assert.AreEqual(Flight.speedLimitMax + Flight.panicSpeedBonus, Flight.TopSpeed, 1e-3f, "PANIC 가속 + 60");
+            Assert.IsFalse(modes.AllowsAiOverride, "override · coop assist still off");
+            Assert.AreEqual(layer == AssistLayer.L2_Coop, modes.AllowsLlm, "LLM follows the layer");
+            Assert.IsTrue(Bci.PanicPriority, "AI evasion has priority during PANIC");
+            Assert.AreEqual(Flight.speedLimitMax + Flight.panicSpeedBonus, Flight.TopSpeed, 1e-3f, "PANIC speed + 60");
 
-            // 해제 → 3 s 유지 → 꺼짐
+            // release → held 3 s → off
             Flight.SetBioState(BioState.Calm);
             yield return Seconds(2.5f);
-            Assert.IsTrue(modes.PanicEvasionActive, "PANIC 해제 뒤 3 s 동안 유지");
+            Assert.IsTrue(modes.PanicEvasionActive, "held for 3 s after PANIC ends");
             float t0 = Time.time;
             while (Bci.Promoted && Time.time - t0 < 2f) yield return new WaitForFixedUpdate();
-            Assert.IsFalse(Bci.Promoted, "약 3 s 뒤 해제");
+            Assert.IsFalse(Bci.Promoted, "released after about 3 s");
             Assert.IsFalse(modes.PanicEvasionActive);
             Assert.IsFalse(modes.AllowsAiEvasion);
         }
@@ -278,18 +278,18 @@ namespace DeltaAux.Tests
         {
             MakeShip(FlightMode.Normal, AssistLayer.L1_Minimal, new Vector3(0f, 1500f, 0f));
             yield return Seconds(0.5f);
-            var m = StraightMissile(500f, 6000f);   // 경보만 (멀리, 빗나가는 경로)
+            var m = StraightMissile(500f, 6000f);   // warning only (far away, missing path)
             yield return new WaitForFixedUpdate();
             Flight.SetBioState(BioState.Panic);
             yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
-            Assert.IsTrue(Bci.Promoted, "PANIC + 미사일 경보 → 0.5 s 기다리지 않고");
+            Assert.IsTrue(Bci.Promoted, "PANIC + missile warning → without waiting 0.5 s");
             Assert.IsTrue(Modes.PanicEvasionActive);
             Assert.AreEqual(AssistLayer.L1_Minimal, Modes.EffectiveLayer);
             Object.Destroy(m.gameObject);
         }
 
-        /// <summary>Barebone: BCI 꺼짐 — 진행 중인 PANIC 자동 회피 해제, PANIC을 다시 넣어도 아무 일 없음, 임계값은 CALM.</summary>
+        /// <summary>Barebone: BCI off — ongoing PANIC auto-evasion released, re-entering PANIC does nothing, thresholds are CALM.</summary>
         [UnityTest]
         public IEnumerator Barebone_DisablesBci_ClearsPanicEvasion()
         {
@@ -302,23 +302,23 @@ namespace DeltaAux.Tests
             Modes.SetFlightMode(FlightMode.Barebone);
             yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
-            Assert.IsFalse(Modes.PanicEvasionActive, "Barebone → PANIC 회피 해제");
+            Assert.IsFalse(Modes.PanicEvasionActive, "Barebone → PANIC evasion released");
             Assert.IsFalse(Bci.Promoted);
-            Assert.IsFalse(Bci.Active, "BCI 꺼짐");
-            Assert.AreEqual(BioState.Calm, Flight.Bio, "PANIC 강제 해제");
+            Assert.IsFalse(Bci.Active, "BCI off");
+            Assert.AreEqual(BioState.Calm, Flight.Bio, "PANIC forcibly cleared");
 
-            Flight.SetBioState(BioState.Panic);   // EEG · 목업이 다시 PANIC을 넣어도
+            Flight.SetBioState(BioState.Panic);   // even if EEG · mockup feeds PANIC again
             yield return Seconds(1f);
             Assert.AreEqual(BioState.Calm, Flight.Bio);
-            Assert.IsFalse(Bci.Promoted || Modes.PanicEvasionActive || Modes.AllowsAiEvasion, "Barebone엔 PANIC 없음");
+            Assert.IsFalse(Bci.Promoted || Modes.PanicEvasionActive || Modes.AllowsAiEvasion, "no PANIC in Barebone");
             Assert.AreEqual(Bci.calmThreshold, Bci.EvadeThreshold, 1e-4f);
-            Assert.AreEqual(Flight.speedLimitMax + Flight.panicSpeedBonus, Flight.TopSpeed, 1e-3f, "Barebone 상시 360 (PANIC 보너스와 겹치지 않음)");
+            Assert.AreEqual(Flight.speedLimitMax + Flight.panicSpeedBonus, Flight.TopSpeed, 1e-3f, "Barebone always 360 (does not stack with the PANIC bonus)");
 
-            // 미사일이 와도 AI 회피 없음
+            // no AI evasion even when a missile comes
             cmd = new PilotCommand { surge = 1f };
             var m = StraightMissile(10f);
             yield return UntilDone(m);
-            Assert.AreEqual(0, breaks.Count, "Barebone = AI 회피 없음");
+            Assert.AreEqual(0, breaks.Count, "Barebone = no AI evasion");
         }
     }
 }

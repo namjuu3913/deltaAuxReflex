@@ -7,16 +7,16 @@ using Debug = UnityEngine.Debug;
 
 namespace DeltaAux.AI
 {
-    /// <summary>NIL 응답 하나.</summary>
+    /// <summary>One NIL response.</summary>
     public sealed class NilCommand
     {
         public uint id;
         public string set;
         public string text;
         public float rttMs, serverMs;
-        /// <summary>슬롯 이름 → 값 ("maneuver.index", "evade_now.prob", …)</summary>
+        /// <summary>Slot name → value ("maneuver.index", "evade_now.prob", …)</summary>
         public Dictionary<string, float> values = new Dictionary<string, float>();
-        /// <summary>choice 질문 → 선택지 이름 ("maneuver" → "evade_left")</summary>
+        /// <summary>choice question → option name ("maneuver" → "evade_left")</summary>
         public Dictionary<string, string> choices = new Dictionary<string, string>();
 
         public float Value(string key, float def = 0f) => values.TryGetValue(key, out var v) ? v : def;
@@ -24,22 +24,22 @@ namespace DeltaAux.AI
     }
 
     /// <summary>
-    /// NIL(OpenDecider 비행 명령 서버) UDP 링크 — OpenDecider/flight_server/server.py 와 짝 (Godot nil/nil_link.gd).
-    /// 역할은 통신만: 자연어를 보내고, 돌아온 숫자 배열에 슬롯 이름을 붙여 알림. 해석은 받는 쪽(ThreatAdvisor 등)이 한다.
+    /// NIL (OpenDecider flight command server) UDP link — pairs with OpenDecider/flight_server/server.py (Godot nil/nil_link.gd).
+    /// Communication only: sends natural language and announces the returned number array with slot names attached. Interpretation is up to the receiver (ThreatAdvisor etc.).
     ///
-    /// 프로토콜 (리틀 엔디안)
-    ///   요청  UTF-8 JSON {"id", "text", "set"?, "state"?} / {"cmd":"schema", "set"?}
-    ///   응답  "ODR1", id u32, status u8, reserved u8, n u16, server_ms f32  + n × f32
-    ///         스키마 응답은 JSON {"set", "slots":[…], "questions":{…}}
-    /// 지연 · 순서: staleMs(세트별 setStale)보다 늦은 응답, 더 새 요청의 응답을 받은 뒤 도착한 응답은 버림.
-    /// 스키마를 받기 전이거나 응답이 연속 2번 끊기면 offline → reconnectInterval마다 스키마 재요청.
+    /// Protocol (little-endian)
+    ///   request   UTF-8 JSON {"id", "text", "set"?, "state"?} / {"cmd":"schema", "set"?}
+    ///   response  "ODR1", id u32, status u8, reserved u8, n u16, server_ms f32  + n × f32
+    ///             schema response is JSON {"set", "slots":[…], "questions":{…}}
+    /// Latency · ordering: responses later than staleMs (per-set setStale) and responses arriving after a newer request's response are dropped.
+    /// Before the schema arrives, or after 2 consecutive missed responses, the link is offline → schema re-requested every reconnectInterval.
     /// </summary>
     public sealed class NilLink : MonoBehaviour
     {
         [Tooltip("Decision (OpenDecider) server. Left at 127.0.0.1:4300, DECISION_BASE_URL in .env replaces it")]
         public string serverHost = DefaultHost;
         public int serverPort = DefaultPort;
-        [Tooltip("이 시간(ms)보다 늦게 도착한 응답은 버림 (setStale에 없는 세트)")]
+        [Tooltip("Responses arriving later than this (ms) are dropped (for sets not in setStale)")]
         public float staleMs = 300f;
 
         [Serializable]
@@ -49,8 +49,8 @@ namespace DeltaAux.AI
             public float ms;
         }
 
-        [Tooltip("세트별 stale 기준 (ms). priority는 보이는 적마다 요청을 한꺼번에 보내고 서버는 하나씩 처리하므로 " +
-                 "(opendecider-small FP8 ≈ 55 ms/적) TargetPriority.timeout(0.8 s)과 맞춤")]
+        [Tooltip("Per-set stale threshold (ms). priority sends one request per visible enemy at once and the server processes them one by one " +
+                 "(opendecider-small FP8 ≈ 55 ms/enemy), so it matches TargetPriority.timeout (0.8 s)")]
         public SetStale[] setStale = { new SetStale { set = "priority", ms = 800f } };
 
         public float StaleMsFor(string set)
@@ -60,10 +60,10 @@ namespace DeltaAux.AI
                     if (s.set == set) return s.ms;
             return staleMs;
         }
-        [Tooltip("offline일 때 스키마 재요청 간격 (s)")]
+        [Tooltip("Schema re-request interval while offline (s)")]
         public float reconnectInterval = 2f;
-        [Tooltip("스키마를 요청할 세트. NIL은 tactical(미사일 회피 판단)만 — 자연어 명령 · 적 우선순위는 LLM 담당. " +
-                 "서버를 --all-sets로 띄우면 pilot · priority도 넣을 수 있음")]
+        [Tooltip("Sets to request schemas for. NIL handles only tactical (missile evasion decisions) — natural-language commands · enemy priority belong to the LLM. " +
+                 "pilot · priority can be added if the server runs with --all-sets")]
         public string[] questionSets = { "tactical" };
 
         public event Action<NilCommand> CommandReceived;
@@ -124,7 +124,7 @@ namespace DeltaAux.AI
                 return;
             }
             udp = UdpEndpoint.Connect(serverHost, serverPort);
-            UdpEndpoint.Warn("NilLink", $"{serverHost}:{serverPort} 연결", udp);
+            UdpEndpoint.Warn("NilLink", $"connect {serverHost}:{serverPort}", udp);
             RequestSchema();
         }
 
@@ -137,7 +137,7 @@ namespace DeltaAux.AI
 
         public bool HasSet(string set) => Online && schemas.ContainsKey(set);
 
-        /// <summary>자연어 명령 전송. 반환: 요청 id (offline이면 0).</summary>
+        /// <summary>Sends a natural-language command. Returns the request id (0 if offline).</summary>
         public uint SendCommand(string text, Dictionary<string, object> state = null, string set = "pilot")
         {
             text = text?.Trim();
@@ -179,7 +179,7 @@ namespace DeltaAux.AI
                 else OnJson(Encoding.UTF8.GetString(pkt));
             }
 
-            // 응답이 안 온 요청 정리 (타임아웃)
+            // clean up requests with no response (timeout)
             var expired = new List<uint>();
             foreach (var kv in pending)
                 if (MsSince(kv.Value.ticks) > StaleMsFor(kv.Value.set) * 3f) expired.Add(kv.Key);
@@ -205,7 +205,7 @@ namespace DeltaAux.AI
             var d = MiniJson.ParseObject(text);
             var slots = d.Arr("slots");
             if (slots == null) return;
-            string set = d.Str("set", "pilot");   // 예전 서버는 set 없음 → pilot
+            string set = d.Str("set", "pilot");   // older servers have no set → pilot
             var sch = new Schema();
             foreach (var s in slots) sch.slots.Add(Convert.ToString(s));
             var qs = d.Obj("questions");
@@ -217,7 +217,7 @@ namespace DeltaAux.AI
                     var opts = new List<string>();
                     if (q.TryGetValue("criteria", out var crit))
                     {
-                        if (crit is Dictionary<string, object> cd) opts.AddRange(cd.Keys);   // 서버가 보낸 순서 = index
+                        if (crit is Dictionary<string, object> cd) opts.AddRange(cd.Keys);   // order sent by the server = index
                         else if (crit is List<object> cl) foreach (var o in cl) opts.Add(Convert.ToString(o));
                     }
                     sch.choices[kv.Key] = opts;
@@ -233,7 +233,7 @@ namespace DeltaAux.AI
             byte status = p[8];
             int n = BitConverter.ToUInt16(p, 10);
             float serverMs = BitConverter.ToSingle(p, 12);
-            if (!pending.TryGetValue(id, out var sent)) return;   // 이미 타임아웃 처리 / 모르는 요청
+            if (!pending.TryGetValue(id, out var sent)) return;   // already timed out / unknown request
             pending.Remove(id);
             misses = 0;
             float rtt = MsSince(sent.ticks);

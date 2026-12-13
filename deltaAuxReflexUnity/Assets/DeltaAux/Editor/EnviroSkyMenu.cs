@@ -10,12 +10,12 @@ using UnityEngine.Rendering;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// Enviro 3 (Sky and Weather) 하늘 · 구름 · 안개 · 시간 · 날씨를 지금 씬에 연결 (DeltaAux > Lighting > Enviro Sky).
-    ///   1) ENVIRO_URP 정의 추가 (Enviro를 URP 모드로) → 재컴파일 뒤 자동으로 2)부터 이어감
-    ///   2) 사용 중인 URP 렌더러에 EnviroURPRenderFeature 추가
-    ///   3) Enviro 3 프리팹 배치, 카메라 = 씬의 MainCamera (CockpitCamera)
-    ///   4) 기존 Directional Light는 끔 (Enviro가 해 · 달 조명을 직접 만듦) — Remove Enviro Sky로 되돌림
-    /// Enviro는 git에 없는 외부 에셋 → 타입을 이름으로 찾음 (에셋이 없어도 이 코드는 컴파일됨).
+    /// Connects Enviro 3 (Sky and Weather) sky · clouds · fog · time · weather to the current scene (DeltaAux > Lighting > Enviro Sky).
+    ///   1) adds the ENVIRO_URP define (Enviro in URP mode) → after recompiling, continues automatically from 2)
+    ///   2) adds EnviroURPRenderFeature to the URP renderers in use
+    ///   3) places the Enviro 3 prefab, camera = the scene's MainCamera (CockpitCamera)
+    ///   4) disables existing Directional Lights (Enviro creates its own sun · moon lighting) — undo with Remove Enviro Sky
+    /// Enviro is an external asset not in git → types are looked up by name (this code compiles without the asset).
     /// </summary>
     [InitializeOnLoad]
     public static class EnviroSkyMenu
@@ -42,17 +42,17 @@ namespace DeltaAux.EditorTools
         [MenuItem("DeltaAux/Lighting/Enviro Sky")]
         static void Setup()
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Enviro Sky", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Enviro Sky", "Stop play mode first.", "OK"); return; }
             if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) == null)
             {
-                EditorUtility.DisplayDialog("Enviro Sky", $"{PrefabPath}이 없습니다. Enviro 3 - Sky and Weather를 임포트하세요.", "확인");
+                EditorUtility.DisplayDialog("Enviro Sky", $"{PrefabPath} not found. Import Enviro 3 - Sky and Weather.", "OK");
                 return;
             }
             if (!HasDefine())
             {
                 AddDefine();
                 SessionState.SetBool(PendingKey, true);
-                Debug.Log("[DeltaAux] Enviro: ENVIRO_URP 정의 추가 — 재컴파일 뒤 자동으로 이어서 설정합니다.");
+                Debug.Log("[DeltaAux] Enviro: added the ENVIRO_URP define — setup continues automatically after recompiling.");
                 return;
             }
             Finish();
@@ -71,7 +71,7 @@ namespace DeltaAux.EditorTools
                     l.gameObject.SetActive(true);
                 }
             SceneLightingMenu.Day();
-            Debug.Log("[DeltaAux] Enviro 제거 — 기본 하늘(Day)로 되돌림. 씬을 저장하세요.");
+            Debug.Log("[DeltaAux] Enviro removed — restored the default sky (Day). Save the scene.");
         }
 
         static void Finish()
@@ -80,7 +80,7 @@ namespace DeltaAux.EditorTools
             var managerType = FindType(ManagerType);
             if (featureType == null || managerType == null)
             {
-                Debug.LogError("[DeltaAux] Enviro 타입을 찾지 못함 (컴파일 오류가 있는지 Console 확인).");
+                Debug.LogError("[DeltaAux] Enviro types not found (check the Console for compile errors).");
                 return;
             }
 
@@ -98,7 +98,7 @@ namespace DeltaAux.EditorTools
                 mgr = go.GetComponent(managerType);
             }
 
-            // 카메라: 씬의 MainCamera 태그 카메라 (콕핏 바깥 풍경을 그리는 카메라)
+            // camera: the scene camera tagged MainCamera (renders the scenery outside the cockpit)
             Camera cam = null;
             foreach (var c in UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (c.CompareTag("MainCamera") && c.targetTexture == null) { cam = c; break; }
@@ -109,7 +109,7 @@ namespace DeltaAux.EditorTools
                 if (p != null) { p.objectReferenceValue = cam; so.ApplyModifiedProperties(); }
             }
 
-            // 기존 해 · 달 조명 끔 (Enviro 것만 남김)
+            // disable existing sun · moon lights (keep only Enviro's)
             int off = 0;
             foreach (var l in AllSceneLights())
             {
@@ -119,25 +119,25 @@ namespace DeltaAux.EditorTools
                 l.gameObject.SetActive(false);
                 off++;
             }
-            RenderSettings.fog = false;   // 안개는 Enviro Fog 모듈이
+            RenderSettings.fog = false;   // fog is handled by the Enviro Fog module
 
             if (mgr != null) Selection.activeObject = mgr.gameObject;
             EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-            Debug.Log($"[DeltaAux] Enviro Sky 설정 완료 — 렌더러 기능 {added}개 추가, 카메라 {(cam != null ? cam.name : "없음 (CameraTag=MainCamera로 자동)")}, " +
-                      $"기존 Directional Light {off}개 끔. 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] Enviro Sky setup done — {added} renderer feature(s) added, camera {(cam != null ? cam.name : "none (auto via CameraTag=MainCamera)")}, " +
+                      $"{off} existing Directional Light(s) disabled. Save the scene (Ctrl+S).");
         }
 
         [MenuItem("DeltaAux/Lighting/Enviro Sound Off")] static void SoundOff() => SetSound(false);
         [MenuItem("DeltaAux/Lighting/Enviro Sound On")] static void SoundOn() => SetSound(true);
 
-        /// <summary>Enviro 오디오 (환경음 · 날씨 · 천둥) 마스터 볼륨 0/1 — 씬 Enviro의 구성(configuration) 에셋 안 Audio 모듈.</summary>
+        /// <summary>Enviro audio (ambience · weather · thunder) master volume 0/1 — the Audio module inside the scene Enviro's configuration asset.</summary>
         static void SetSound(bool on)
         {
             var mgr = FindManager();
-            if (mgr == null) { Debug.LogWarning("[DeltaAux] 씬에 Enviro가 없습니다."); return; }
+            if (mgr == null) { Debug.LogWarning("[DeltaAux] No Enviro in the scene."); return; }
             var config = new SerializedObject(mgr).FindProperty("configuration")?.objectReferenceValue;
             var audio = config != null ? new SerializedObject(config).FindProperty("Audio")?.objectReferenceValue : null;
-            if (audio == null) { Debug.Log("[DeltaAux] Enviro 구성에 Audio 모듈이 없습니다 (이미 소리 없음)."); return; }
+            if (audio == null) { Debug.Log("[DeltaAux] The Enviro configuration has no Audio module (already silent)."); return; }
             var so = new SerializedObject(audio);
             foreach (var name in new[] { "Settings.ambientMasterVolume", "Settings.weatherMasterVolume", "Settings.thunderMasterVolume" })
             {
@@ -147,13 +147,13 @@ namespace DeltaAux.EditorTools
             so.ApplyModifiedProperties();
             EditorUtility.SetDirty(audio);
             AssetDatabase.SaveAssets();
-            Debug.Log($"[DeltaAux] Enviro 소리 {(on ? "켬" : "끔")}");
+            Debug.Log($"[DeltaAux] Enviro sound {(on ? "on" : "off")}");
         }
 
         [MenuItem("DeltaAux/Lighting/Enviro Clouds Off")] static void CloudsOff() => SetClouds(false);
         [MenuItem("DeltaAux/Lighting/Enviro Clouds On")] static void CloudsOn() => SetClouds(true);
 
-        /// <summary>Enviro 품질 프리셋 전부에서 구름(입체 · 평면 · 권운) 켜기/끄기 — 품질 프리셋이 매 프레임 구름 설정을 덮어쓰므로 거기서.</summary>
+        /// <summary>Toggles clouds (volumetric · flat · cirrus) in every Enviro quality preset — the presets overwrite cloud settings every frame, so it is done there.</summary>
         static void SetClouds(bool on)
         {
             if (!AssetDatabase.IsValidFolder(QualityDir)) return;
@@ -175,7 +175,7 @@ namespace DeltaAux.EditorTools
                 n++;
             }
             AssetDatabase.SaveAssets();
-            Debug.Log($"[DeltaAux] Enviro 구름 {(on ? "켬" : "끔")} — 품질 프리셋 {n}개");
+            Debug.Log($"[DeltaAux] Enviro clouds {(on ? "on" : "off")} — {n} quality preset(s)");
         }
 
         // ─────────────────────────────────────────────

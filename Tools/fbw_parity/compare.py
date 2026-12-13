@@ -1,4 +1,4 @@
-"""C++ / C# FBW 출력 CSV 비교. 사용: python compare.py cpp.csv cs.csv"""
+"""Compare C++ / C# FBW output CSVs. Usage: python compare.py cpp.csv cs.csv"""
 import sys
 
 a = [l.split(",") for l in open(sys.argv[1]).read().split()]

@@ -8,17 +8,17 @@ using UnityEngine.Rendering;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 랩 콘솔 중앙 아래 3D 구형 홀로그램: 500 m 근접 전술 맵 + 지형 + RWR.
-    ///   · 구(반지름 HoloRadius m) = 자가 기체 기준 반경 MaxRange m. 기체 로컬 좌표(InverseTransformPoint)를 그대로 → 적도면 = 기체 수평면, +Z = 기수.
-    ///   · 파란색/시안 반투명 발광(DeltaAux/HoloAdditive): 외곽 격자(낮은 알파) · 적도 링 · 반경 절반 링 · 방위각 눈금(10° · 30° · 기수) · 중심 자가 기체.
-    ///   · 3D 점: MaxRange 안의 적기 · 지상 위협 · 적 미사일. 각 점에서 적도면까지 수직선(Drop-line) + 발 표시 → 상/하 고도 차.
-    ///   · RWR: 위협 방향의 구 표면에 펄스 마커 — 탐색(방출 중 레이더 · engagedRwrRange 안 교전 중 적) = 주황, 락온 · 발사(나를 락온한 레이더 ·
-    ///     ThreatManager 위협 · 나를 노리는 미사일) = 빨강. 거리와 상관없이 표시.
-    ///   · GC 없음: 점 · RWR 마커는 오브젝트 풀(모자라면 늘어남), 수직선은 미리 잡은 버퍼 하나의 선 메시.
-    ///   · 지형: 기체 주변 지형 기복 격자 (아래로 레이캐스트한 높이, terrainRefresh 초마다 갱신) — 항상 켜짐.
-    ///   · LLM 명령 레이어(set_tactical_map_layer: threat · radar · terrain)는 이 구가 아니라 전방위 디스플레이(TacticalHud)에 뜬다.
-    /// 지오메트리는 실행 · 에디터에서 켜질 때 만들고 씬에는 저장하지 않는다 (DontSave). 이 RectTransform 크기는 지름에 맞춰
-    /// LapConsole 배치에 쓰인다 (HoloRadius를 바꾸면 콘솔이 다시 배치됨).
+    /// 3D spherical hologram below the center of the lap console: 500 m close-range tactical map + terrain + RWR.
+    ///   · sphere (radius HoloRadius m) = radius MaxRange m around own ship. Ship-local coordinates (InverseTransformPoint) used as-is → equator = ship horizontal plane, +Z = nose.
+    ///   · blue/cyan translucent glow (DeltaAux/HoloAdditive): outer grid (low alpha) · equator ring · half-radius ring · azimuth ticks (10° · 30° · nose) · own ship at the center.
+    ///   · 3D points: enemy aircraft · ground threats · enemy missiles within MaxRange. A drop-line from each point to the equator + foot mark → altitude difference above/below.
+    ///   · RWR: pulsing markers on the sphere surface in the threat direction — search (emitting radar · engaged enemy within engagedRwrRange) = orange, lock · launch (radar locked on me ·
+    ///     ThreatManager threat · missile aimed at me) = red. Shown regardless of distance.
+    ///   · No GC: points · RWR markers are object-pooled (grows if short), drop-lines are one line mesh with a preallocated buffer.
+    ///   · Terrain: terrain relief grid around the ship (heights raycast downward, refreshed every terrainRefresh seconds) — always on.
+    ///   · LLM command layers (set_tactical_map_layer: threat · radar · terrain) appear on the all-around display (TacticalHud), not on this sphere.
+    /// Geometry is built when enabled at runtime · in the editor and is not saved to the scene (DontSave). This RectTransform's size matches the diameter
+    /// and is used for the LapConsole layout (changing HoloRadius re-lays out the console).
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -29,48 +29,48 @@ namespace DeltaAux.Hud
         public const string RootName = "HoloRoot";
 
         public enum RwrLevel { Search, Lock }
-        [Header("지형 (항상 표시)")]
+        [Header("Terrain (always shown)")]
         [Range(5, 25)] public int terrainGrid = 17;
         [Min(0.05f)] public float terrainRefresh = 0.5f;
         [Range(0f, 1f)] public float terrainAlpha = 0.35f;
 
-        [Tooltip("데이터를 읽을 기체 (비우면 부모에서 찾음)")]
+        [Tooltip("Ship to read data from (empty = search parents)")]
         public ShipFlight ship;
 
-        [Header("홀로그램")]
-        [Tooltip("구 반지름 (m) — 이 반지름 = MaxRange")]
+        [Header("Hologram")]
+        [Tooltip("Sphere radius (m) — this radius = MaxRange")]
         [Min(0.02f)] public float HoloRadius = 0.07f;
-        [Tooltip("구 반지름에 해당하는 실제 거리 (m)")]
+        [Tooltip("Real distance corresponding to the sphere radius (m)")]
         [Min(100f)] public float MaxRange = 500f;
-        [Tooltip("격자 · 링 · 눈금 · 수직선 색 (#00A8FF)")]
+        [Tooltip("Grid · ring · tick · drop-line color (#00A8FF)")]
         [ColorUsage(true, true)] public Color HoloBaseColor = new Color(0f, 0.659f, 1f, 1f);
-        [Tooltip("자가 기체 · 3D 점 색 (#38D9FF)")]
+        [Tooltip("Own ship · 3D point color (#38D9FF)")]
         [ColorUsage(true, true)] public Color HoloAccentColor = new Color(0.22f, 0.851f, 1f, 1f);
         [Range(0f, 1f)] public float gridAlpha = 0.14f;
         [Range(0f, 1f)] public float equatorAlpha = 0.6f;
         [Range(0f, 1f)] public float tickAlpha = 0.45f;
         [Range(0f, 1f)] public float dropLineAlpha = 0.5f;
-        [Tooltip("경선 (대원) 수")]
+        [Tooltip("Number of meridians (great circles)")]
         [Range(2, 12)] public int meridians = 6;
-        [Tooltip("반구당 위선 수")]
+        [Tooltip("Number of parallels per hemisphere")]
         [Range(1, 8)] public int parallels = 2;
 
-        [Header("마커")]
-        [Tooltip("3D 점 크기 (m)")]
+        [Header("Markers")]
+        [Tooltip("3D point size (m)")]
         [Min(0.001f)] public float blipSize = 0.0045f;
         [Min(0.001f)] public float ownShipSize = 0.007f;
         [Min(0.001f)] public float rwrMarkerSize = 0.006f;
-        [Tooltip("RWR 탐색")]
+        [Tooltip("RWR search")]
         public Color searchColor = new Color(1f, 0.62f, 0.12f, 1f);
-        [Tooltip("RWR 락온 · 발사 · 나를 노리는 미사일")]
+        [Tooltip("RWR lock · launch · missiles aimed at me")]
         public Color lockColor = new Color(1f, 0.16f, 0.14f, 1f);
-        [Tooltip("교전 중 적(레이더 없음)을 RWR 탐색으로 표시하는 최대 거리 (m)")]
+        [Tooltip("Max distance for showing engaged enemies (no radar) as RWR search (m)")]
         [Min(0f)] public float engagedRwrRange = 8000f;
-        [Tooltip("켜면 IRST로 추적 중이거나 교전 중인 적만 3D 점으로 (끄면 MaxRange 안 전부)")]
+        [Tooltip("On = only enemies tracked by IRST or engaged become 3D points (off = everything within MaxRange)")]
         public bool requireSensorTrack;
-        [Tooltip("미리 만들어 두는 마커 수 (모자라면 늘어남)")]
+        [Tooltip("Number of markers created up front (grows if short)")]
         [Min(1)] public int poolCapacity = 24;
-        [Tooltip("가산 홀로그램 재질 (DeltaAux/HoloAdditive). 비우면 실행 중 임시")]
+        [Tooltip("Additive hologram material (DeltaAux/HoloAdditive). Empty = temporary one at runtime")]
         public Material material;
 
         static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -87,7 +87,7 @@ namespace DeltaAux.Hud
         Color32[] dropC = new Color32[0];
         int[] dropI = new int[0];
         int blipCount, rwrCount, dropCount, prevBlips, prevRwr, lineVerts;
-        Vector3[] terrainPts = new Vector3[0];   // 월드 좌표 지형 표본 (terrainGrid²)
+        Vector3[] terrainPts = new Vector3[0];   // terrain samples in world coordinates (terrainGrid²)
         int terrainN;
         float terrainNext;
         bool terrainReported;
@@ -97,14 +97,14 @@ namespace DeltaAux.Hud
         ShipTargeting targeting;
         ThreatManager threats;
 
-        /// <summary>테스트 · 디버그: 지금 표시 중인 3D 점 · RWR 마커 · 수직선 수.</summary>
+        /// <summary>Tests · debugging: number of 3D points · RWR markers · drop-lines currently shown.</summary>
         public int ActiveBlips => blipCount;
         public int ActiveRwrMarkers => rwrCount;
         public int DropLineCount => dropCount;
         public Transform Root => root;
-        /// <summary>i번째 3D 점 위치 (구 로컬, 반지름 1 = MaxRange).</summary>
+        /// <summary>Position of the i-th 3D point (sphere local, radius 1 = MaxRange).</summary>
         public Vector3 BlipLocal(int i) => blips[i].transform.localPosition;
-        /// <summary>i번째 RWR 마커 위치 (구 로컬, 표면) · 단계.</summary>
+        /// <summary>Position (sphere local, surface) · stage of the i-th RWR marker.</summary>
         public Vector3 RwrLocal(int i) => rwrMarks[i].transform.localPosition;
         public RwrLevel RwrLevelAt(int i) => rwrLevels[i];
 
@@ -155,9 +155,9 @@ namespace DeltaAux.Hud
             UpdateContacts();
         }
 
-        // ═════════════ 배치 ═════════════
+        // ═════════════ Layout ═════════════
 
-        /// <summary>RectTransform 크기 = 지름 (LapConsole이 이 크기로 배치 · 여백 계산).</summary>
+        /// <summary>RectTransform size = diameter (LapConsole uses this size for layout · margins).</summary>
         void SyncSlotSize()
         {
             sizeDirty = false;
@@ -170,7 +170,7 @@ namespace DeltaAux.Hud
             if (lap != null) lap.Apply();
         }
 
-        /// <summary>구 = 기체 축 정렬 (적도면 = 기체 수평, +Z = 기수), 1 로컬 = HoloRadius m.</summary>
+        /// <summary>Sphere = aligned with the ship axes (equator = ship horizontal, +Z = nose), 1 local unit = HoloRadius m.</summary>
         void Align()
         {
             var frame = ship != null ? ship.transform : frameFallback;
@@ -192,7 +192,7 @@ namespace DeltaAux.Hud
             r.SetPropertyBlock(mpb);
         }
 
-        // ═════════════ 실시간 표시 ═════════════
+        // ═════════════ Live display ═════════════
 
         void UpdateContacts()
         {
@@ -203,7 +203,7 @@ namespace DeltaAux.Hud
             var lockT = targeting != null ? targeting.LockTarget : null;
             float pulseFast = 0.5f + 0.5f * Mathf.Sin(time * 4f * Mathf.PI);   // 2 Hz
 
-            // RWR 1) 레이더: 나를 락온 = 빨강, 나를 탐지(탐색 접촉) = 탐색(주황) — 탐지 안 됐으면 모름
+            // RWR 1) radars: locked on me = red, detecting me (search contact) = search (orange) — unknown if not detected
             var radars = RadarSensor.Active;
             for (int i = 0; i < radars.Count; i++)
             {
@@ -215,20 +215,20 @@ namespace DeltaAux.Hud
                 if (!locked && !RwrSymbols.Detects(r, self)) continue;
                 Mark(Owner(r.transform), tr.InverseTransformDirection(d), locked ? RwrLevel.Lock : RwrLevel.Search);
             }
-            // RWR 2) ThreatManager 위협 (미사일 · CIWS · 레이더 락) = 빨강
+            // RWR 2) ThreatManager threats (missiles · CIWS · radar lock) = red
             if (threats != null)
             {
                 var list = threats.Threats;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var th = list[i];
-                    if (th.Category == ThreatCategory.AAA_Optical) continue;   // 광학 대공포: RWR 신호 없음 (눈으로 본 근접 탄)
+                    if (th.Category == ThreatCategory.AAA_Optical) continue;   // optical AAA: no RWR signal (near-miss rounds seen by eye)
                     var src = th.Radar != null ? Owner(th.Radar.transform) : th.ThreatSource;
                     Mark(src, th.Direction, RwrLevel.Lock);
                 }
             }
 
-            // 3D 점 · 수직선 + RWR 3) 나를 노리는 미사일 = 빨강 · 4) 교전 중인 적 = 탐색
+            // 3D points · drop-lines + RWR 3) missiles aimed at me = red · 4) engaged enemies = search
             var all = Targetable.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -236,7 +236,7 @@ namespace DeltaAux.Hud
                 if (t == null || !t.IsAlive || t.faction != Faction.Enemy) continue;
                 Vector3 world = t.Position - tr.position;
                 bool mine = t.IsMissile && t.Missile != null && t.Missile.target != null && t.Missile.target.transform == tr
-                            && RwrSymbols.MissileShown(t.Missile, threats);   // MANPADS: IRST가 화염을 잡기 전엔 무경보
+                            && RwrSymbols.MissileShown(t.Missile, threats);   // MANPADS: no warning until IRST picks up the plume
                 bool engaged = !t.IsMissile && !RwrSymbols.IsPassive(t) && Engaged(t);
                 if (mine) Mark(t.transform, tr.InverseTransformDirection(world), RwrLevel.Lock);
                 else if (engaged && world.sqrMagnitude <= engagedRwrRange * engagedRwrRange) Mark(t.transform, tr.InverseTransformDirection(world), RwrLevel.Search);
@@ -260,7 +260,7 @@ namespace DeltaAux.Hud
             UploadDrops();
         }
 
-        /// <summary>지형 격자: 기수 방위 기준 정사각 격자 점마다 아래로 레이캐스트한 지면 높이 → 구 안에 든 선분만.</summary>
+        /// <summary>Terrain grid: ground height raycast downward at each point of a square grid aligned to the nose heading → only segments inside the sphere.</summary>
         void DrawTerrain(Transform tr)
         {
             int n = terrainGrid;
@@ -279,7 +279,7 @@ namespace DeltaAux.Hud
                     if (x + 1 < n) Line(p, tr.InverseTransformPoint(terrainPts[z * n + x + 1]) / MaxRange, a);
                     if (z + 1 < n) Line(p, tr.InverseTransformPoint(terrainPts[(z + 1) * n + x]) / MaxRange, a);
                 }
-            if (!terrainReported)   // 진단: 켠 뒤 첫 그림 한 번
+            if (!terrainReported)   // diagnostics: once on the first draw after enabling
             {
                 terrainReported = true;
                 float below = tr.position.y - terrainPts[(n / 2) * n + n / 2].y;
@@ -314,7 +314,7 @@ namespace DeltaAux.Hud
 
         void Line(Vector3 a, Vector3 b, byte alpha)
         {
-            if (b.sqrMagnitude > 1f) return;   // 구 밖으로 나가는 선분은 생략
+            if (b.sqrMagnitude > 1f) return;   // skip segments that leave the sphere
             if (dropV.Length < lineVerts + 2) GrowDrops(lineVerts + 2);
             Seg(lineVerts, a, b, alpha, alpha);
             lineVerts += 2;
@@ -326,7 +326,7 @@ namespace DeltaAux.Hud
             return c;
         }
 
-        /// <summary>위협 방향 구 표면에 RWR 마커 (같은 위협원은 한 번만).</summary>
+        /// <summary>RWR marker on the sphere surface in the threat direction (once per threat source).</summary>
         void Mark(Transform src, Vector3 localDir, RwrLevel level)
         {
             if (src != null && !marked.Add(src)) return;
@@ -356,7 +356,7 @@ namespace DeltaAux.Hud
 
         MeshRenderer Take(List<MeshRenderer> pool, int i, bool rwr)
         {
-            while (pool.Count <= i) pool.Add(NewMarker(rwr));   // 모자랄 때만 늘어남
+            while (pool.Count <= i) pool.Add(NewMarker(rwr));   // grows only when short
             var r = pool[i];
             if (!r.gameObject.activeSelf) r.gameObject.SetActive(true);
             return r;
@@ -368,7 +368,7 @@ namespace DeltaAux.Hud
             prev = count;
         }
 
-        /// <summary>점 → 적도면 수직선 + 발 십자 (선 3개).</summary>
+        /// <summary>Point → drop-line to the equator + foot cross (3 lines).</summary>
         void AddDrop(Vector3 l)
         {
             int need = lineVerts + 6;
@@ -400,7 +400,7 @@ namespace DeltaAux.Hud
             dropI = new int[n];
             for (int i = 0; i < n; i++) dropI[i] = i;
             dropMesh.Clear();
-            dropMesh.SetVertices(dropV);   // 정점 수는 버퍼 크기로 고정 → 인덱스 수만 바뀜
+            dropMesh.SetVertices(dropV);   // vertex count fixed to the buffer size → only the index count changes
         }
 
         void UploadDrops()
@@ -414,11 +414,11 @@ namespace DeltaAux.Hud
 
         static readonly Bounds UnitBounds = new Bounds(Vector3.zero, Vector3.one * 2.6f);
 
-        // ═════════════ 지오메트리 ═════════════
+        // ═════════════ Geometry ═════════════
 
         void Build()
         {
-            var old = transform.Find(RootName);   // 도메인 리로드 뒤 남은 것
+            var old = transform.Find(RootName);   // leftover after a domain reload
             if (old != null) Kill(old.gameObject);
             DestroyMeshes();
             blips.Clear();
@@ -493,7 +493,7 @@ namespace DeltaAux.Hud
             var sh = Shader.Find(ShaderName);
             if (sh == null)
             {
-                Debug.LogWarning($"[HoloTacticalMap] {ShaderName} 셰이더 없음 — Sprites/Default로 (가산 발광 아님)");
+                Debug.LogWarning($"[HoloTacticalMap] {ShaderName} shader not found — falling back to Sprites/Default (not additive glow)");
                 sh = Shader.Find("Sprites/Default");
             }
             tempMat = new Material(sh) { name = "HoloAdditive (temp)", hideFlags = HideFlags.HideAndDontSave };
@@ -502,7 +502,7 @@ namespace DeltaAux.Hud
 
         static Mesh NewMesh(string name) => new Mesh { name = name, hideFlags = HideFlags.DontSave };
 
-        /// <summary>외곽 격자(위선 · 경선) · 적도 링 · 반경 절반 링 · 적도 십자 · 방위각 눈금 — 반지름 1, 선.</summary>
+        /// <summary>Outer grid (parallels · meridians) · equator ring · half-radius ring · equator cross · azimuth ticks — radius 1, lines.</summary>
         void FillGrid(Mesh mesh)
         {
             if (mesh == null) return;
@@ -536,12 +536,12 @@ namespace DeltaAux.Hud
                 float a = m * Mathf.PI / meridians, sa = Mathf.Sin(a), ca = Mathf.Cos(a);
                 Ring(t => new Vector3(Mathf.Cos(t) * sa, Mathf.Sin(t), Mathf.Cos(t) * ca), g);
             }
-            // 적도면: 링 · 반경 절반 링 · 십자
+            // equator plane: ring · half-radius ring · cross
             Ring(t => new Vector3(Mathf.Sin(t), 0f, Mathf.Cos(t)), A(equatorAlpha), 96);
             Ring(t => new Vector3(Mathf.Sin(t) * 0.5f, 0f, Mathf.Cos(t) * 0.5f), A(tickAlpha * 0.6f), 64);
             Seg(new Vector3(-1f, 0f, 0f), new Vector3(1f, 0f, 0f), g);
             Seg(new Vector3(0f, 0f, -1f), new Vector3(0f, 0f, 1f), g);
-            // 방위각 눈금 (10° · 30° 길게 · 기수 가장 길고 밝게)
+            // azimuth ticks (10° · 30° long · nose longest and brightest)
             for (int deg = 0; deg < 360; deg += 10)
             {
                 float a = deg * Mathf.Deg2Rad;
@@ -556,7 +556,7 @@ namespace DeltaAux.Hud
             mesh.bounds = UnitBounds;
         }
 
-        /// <summary>팔면체 (scale = 축 반지름). withNose면 앞(+Z) 꼭짓점을 더 밝게.</summary>
+        /// <summary>Octahedron (scale = axis radius). withNose makes the forward (+Z) vertex brighter.</summary>
         static Mesh Octa(string name, Vector3 s, bool withNose)
         {
             var m = NewMesh(name);
@@ -573,7 +573,7 @@ namespace DeltaAux.Hud
             return m;
         }
 
-        /// <summary>RWR 마커: 팔면체(0) + 표면에 붙는 고리 · 바깥 스파이크 선(1). 앞(+Z) = 구 바깥 방향.</summary>
+        /// <summary>RWR marker: octahedron (0) + ring hugging the surface · outward spike lines (1). Forward (+Z) = out of the sphere.</summary>
         static Mesh RwrMesh()
         {
             var m = NewMesh("HoloRwrMarker");

@@ -6,15 +6,15 @@ using UnityEngine;
 
 namespace DeltaAux.EditorTools
 {
-    /// <summary>DeltaAux > UI — 지금 씬의 플레이어에 가상 조종간 · FBW 수직 선택 메뉴를 한 번에 붙임 (메시 · 캔버스는 실행 때 자동 생성).</summary>
+    /// <summary>DeltaAux > UI — attaches the virtual control stick and the vertical FBW selector menu to the player in the current scene in one go (meshes · canvas are created at runtime).</summary>
     public static class CockpitUiMenu
     {
         [MenuItem("DeltaAux/UI/Add Virtual Joysticks & FBW Selector to Player")]
         static void Add()
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Cockpit UI", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Cockpit UI", "Stop play mode first.", "OK"); return; }
             var ship = Object.FindFirstObjectByType<ShipFlight>(FindObjectsInactive.Include);
-            if (ship == null) { EditorUtility.DisplayDialog("Cockpit UI", "씬에 ShipFlight(PlayerShip)가 없습니다.", "확인"); return; }
+            if (ship == null) { EditorUtility.DisplayDialog("Cockpit UI", "No ShipFlight (PlayerShip) in the scene.", "OK"); return; }
             var go = ship.gameObject;
             var sticks = go.GetComponent<VirtualJoystickAnimator>();
             if (sticks == null) sticks = Undo.AddComponent<VirtualJoystickAnimator>(go);
@@ -29,13 +29,13 @@ namespace DeltaAux.EditorTools
             Undo.RecordObject(menu, "FBW Selector");
             menu.sticks = sticks;
             if (go.GetComponent<FbwModeController>() == null)
-                Debug.LogWarning("[DeltaAux] 플레이어에 FbwModeController가 없어 FBW 선택 메뉴가 모드를 바꿀 수 없습니다 — DeltaAux > Flight > Add FBW Mode Controller to Player.");
+                Debug.LogWarning("[DeltaAux] The player has no FbwModeController, so the FBW selector menu cannot change modes — DeltaAux > Flight > Add FBW Mode Controller to Player.");
             EditorUtility.SetDirty(sticks);
             EditorUtility.SetDirty(menu);
             EditorSceneManager.MarkSceneDirty(go.scene);
             Selection.activeObject = menu;
-            Debug.Log($"[DeltaAux] {go.name}: 가상 조종간 + FBW 수직 선택 메뉴 — 좌석 조종간(GripBase/Grip/GripHat L·R)이 있으면 그것을, 없으면 프리미티브를 씀. " +
-                      "플레이 중 왼손 버튼 3 / Tab = 메뉴, 햇 / 방향키 = 선택. 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] {go.name}: virtual control stick + vertical FBW selector menu — uses the seat stick (GripBase/Grip/GripHat L·R) if present, otherwise primitives. " +
+                      "During play: left-hand button 3 / Tab = menu, hat / arrow keys = select. Save the scene (Ctrl+S).");
         }
     }
 }

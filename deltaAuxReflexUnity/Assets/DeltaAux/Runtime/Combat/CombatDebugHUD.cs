@@ -5,11 +5,11 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 전투 상태 임시 표시 (데스크톱 창 전용 — 본 HUD는 VR 월드 공간 HUD로 새로 만든다).
-    ///   적 마커: 레이더(IRST)에 보이는 적 [ ] + 지정명 · 거리, 락온 대상 빨간 ◇ + 리드 점, 미사일 락온 X,
-    ///            나를 쫓는 미사일 !
-    ///   아래: 무기 상태 · 선체 · 미사일 경보 · 전술 로그 (최근 8줄)
-    /// Tab(디버그 토글)으로 숨김.
+    /// Temporary combat status display (desktop window only — the real HUD is being built as a VR world-space HUD).
+    ///   enemy markers: enemies visible on radar (IRST) [ ] + designation · distance, lock target red ◇ + lead dot, missile lock X,
+    ///            missiles chasing me !
+    ///   bottom: weapon state · hull · missile warning · tactical log (last 8 lines)
+    /// Hidden with Tab (debug toggle).
     /// </summary>
     public sealed class CombatDebugHUD : MonoBehaviour
     {
@@ -56,7 +56,7 @@ namespace DeltaAux.Combat
 
             DrawMarkers();
 
-            // 무기 · 선체 (아래 가운데)
+            // weapons · hull (bottom center)
             float w = 520f, x = (Screen.width - w) * 0.5f, y = Screen.height - 74f;
             GUI.Label(new Rect(x, y, w, 20), WeaponLine(), center);
             if (hull != null)
@@ -65,14 +65,14 @@ namespace DeltaAux.Combat
             {
                 string sys = targeting.LockTarget != null ? "<color=#ff4444>SYS: TARGET LOCKED</color>"
                     : targeting.LockHeld ? "SYS: SCANNING" : "SYS: STANDBY";
-                if (targeting.CursorModeActive) sys = "<color=#ffcc44>MSL CURSOR — 적 클릭 = 락온, 빈 곳 = 일제 발사</color>";
+                if (targeting.CursorModeActive) sys = "<color=#ffcc44>MSL CURSOR — click enemy = lock, empty space = salvo</color>";
                 GUI.Label(new Rect(x, y + 40, w, 20), sys, center);
                 int inc = targeting.IncomingCount();
                 if (inc > 0 && Time.time % 0.5f < 0.3f)
                     GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 30), $"<color=#ff3322>MISSILE x{inc}</color>", warn);
             }
 
-            // 전술 로그 (왼쪽 아래)
+            // tactical log (bottom left)
             float ly = Screen.height - 20f * (log.Count + 1) - 10f;
             foreach (var line in log)
             {

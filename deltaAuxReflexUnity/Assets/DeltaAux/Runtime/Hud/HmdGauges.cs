@@ -4,18 +4,18 @@ using UnityEngine;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// HMD(시선 조준선) 옆 소형 계기 — GazeReticleView(콕핏 구면)와 TacticalHud(평면 대체)가 같은 규칙 · 치수로 그림.
-    ///   · 좌우 수평 잔량 바: 왼쪽 = 발칸 사격 여유(1 - 열), 오른쪽 = 레일건 잔탄. 조준선 쪽(안쪽) 끝 고정 → 쓸수록 안쪽으로 줄어듦,
-    ///     색은 잔량에 따라 흰 → 노랑 → 주황 → 빨강 (과열 = 빨강 깜빡임, 장전 = 호박색으로 차오름)
-    ///   · 지면 표시: 조준선 바깥 작은 땅 호 + 셰브론, 실제 중력 방향으로 돎 (뒤집히면 위로) — 방향이 애매하면 흐려짐
-    /// 치수는 조준선 반경 R 배수.
+    /// Small gauges beside the HMD (gaze reticle) — GazeReticleView (cockpit sphere) and TacticalHud (flat fallback) draw them with the same rules · sizes.
+    ///   · left/right horizontal remaining bars: left = Vulcan firing margin (1 - heat), right = railgun ammo. Anchored at the reticle (inner) end → shrink inward as used,
+    ///     color by remaining amount white → yellow → orange → red (overheat = blinking red, reloading = filling in amber)
+    ///   · ground indicator: small ground arc + chevrons outside the reticle, rotating with true gravity (upward when inverted) — fades when the direction is ambiguous
+    /// Sizes are multiples of the reticle radius R.
     /// </summary>
     public static class HmdGauges
     {
         public const float BarInner = 1.45f, BarOuter = 2.3f, BarThick = 0.1f;
         public const float DownRadius = 1.12f, ChevronInner = 1.2f, ChevronHalf = 0.08f;
 
-        // 지면 표시 모양 (반경 r 배수 · HMD와 중앙 HUD 롤 링이 같이 씀): 땅 호 + 빗금 + 이중 셰브론
+        // ground indicator shape (multiples of radius r · shared by the HMD and the central HUD roll ring): ground arc + hatching + double chevron
         public const float GroundSpan = 34f, HatchLen = 0.07f, HatchSlant = 0.05f, ChevronGap = 0.09f;
         public static readonly Color GroundHatch = new Color(1f, 0.55f, 0.15f, 0.6f);
 
@@ -24,7 +24,7 @@ namespace DeltaAux.Hud
         static readonly Color Full = new Color(0.9f, 0.97f, 1f, 0.85f), Half = new Color(1f, 0.85f, 0.25f, 0.9f),
             Low = new Color(1f, 0.55f, 0.2f, 0.95f), Empty = new Color(1f, 0.18f, 0.18f, 0.95f);
 
-        /// <summary>남은 양 0..1 → 색: 가득 흰색 → 50% 노랑 → 25% 주황 → 0 빨강 (사이는 부드럽게).</summary>
+        /// <summary>Remaining 0..1 → color: full white → 50% yellow → 25% orange → 0 red (smooth in between).</summary>
         public static Color AmmoColor(float v)
         {
             v = Mathf.Clamp01(v);
@@ -33,7 +33,7 @@ namespace DeltaAux.Hud
             return Color.Lerp(Empty, Low, v / 0.25f);
         }
 
-        /// <summary>발칸 바 채움 (과열 중 = 식는 진행) · 색.</summary>
+        /// <summary>Vulcan bar fill (during overheat = cooling progress) · color.</summary>
         public static float Gun(ShipWeapons w, float time, out Color col)
         {
             if (w.GunOverheatLeft > 0f)
@@ -46,7 +46,7 @@ namespace DeltaAux.Hud
             return v;
         }
 
-        /// <summary>오른쪽 바 채움 (레일건 탄창, 포를 고르면 포 장전) · 색. 장전 중 = 장전 진행.</summary>
+        /// <summary>Right bar fill (railgun magazine, or cannon loading if the cannon is selected) · color. While reloading = reload progress.</summary>
         public static float Rifle(ShipWeapons w, out Color col)
         {
             float v = RightBar(w, out bool loading);
@@ -54,7 +54,7 @@ namespace DeltaAux.Hud
             return v;
         }
 
-        /// <summary>오른쪽 바 값 0..1: 포(Cannon)를 골랐으면 포 장전 진행(장전 완료 = 1), 아니면 레일건 탄창.</summary>
+        /// <summary>Right bar value 0..1: cannon loading progress if the Cannon is selected (loaded = 1), otherwise the railgun magazine.</summary>
         public static float RightBar(ShipWeapons w, out bool loading)
         {
             if (w.Current == Weapon.Cannon)
@@ -68,8 +68,8 @@ namespace DeltaAux.Hud
         }
 
         /// <summary>
-        /// 지면 방향 (화면 각도 °, frame 기준): 월드 아래를 frame 좌우 · 위 평면에 투영 — 0 = 아래, + = 반시계
-        /// (오른 날개가 내려가면 오른쪽으로). strength = 표시 세기 (기수가 수직이라 방향이 애매하면 0).
+        /// Ground direction (screen angle °, relative to frame): world down projected onto the frame's right · up plane — 0 = down, + = counterclockwise
+        /// (toward the right when the right wing drops). strength = display intensity (0 when the nose is vertical and the direction is ambiguous).
         /// </summary>
         public static float DownAngle(Transform frame, out float strength)
         {

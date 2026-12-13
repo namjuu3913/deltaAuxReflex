@@ -4,12 +4,12 @@ using UnityEngine;
 
 namespace DeltaAux.Tests.EditMode
 {
-    /// <summary>락온 없는 조준: 기체 속도를 상속한 탄이 조준점에 가는지 (직선 탄도 — BulletSystem은 중력 · 항력 없음).</summary>
+    /// <summary>Aiming without lock-on: does a round inheriting the ship's velocity reach the aim point (straight trajectory — BulletSystem has no gravity · drag).</summary>
     public sealed class FreeAimCompensationTests
     {
         const float Dt = 0.02f;
 
-        /// <summary>BulletSystem처럼 적분 (생성 스텝은 제자리 — 정지한 점엔 영향 없음): 매 스텝 vel·dt. 조준점까지 최근접 거리.</summary>
+        /// <summary>Integrates like BulletSystem (the spawn step stays in place — no effect for a stationary point): vel·dt each step. Closest distance to the aim point.</summary>
         static float MissDistance(Vector3 muzzle, Vector3 dir, Vector3 shipVel, float speed, Vector3 point)
         {
             Vector3 p = muzzle, v = shipVel + dir * speed;
@@ -29,16 +29,16 @@ namespace DeltaAux.Tests.EditMode
         public void ManeuveringShip_CompensatedShotHitsAimPoint()
         {
             Vector3 muzzle = new Vector3(0f, 500f, 0f);
-            Vector3 point = new Vector3(0f, 0f, 1000f);                 // 지상 표적 (정지)
-            Vector3 shipVel = Quaternion.Euler(0f, 25f, 0f) * Vector3.forward * 300f;   // 기수와 25° 어긋난 속도
+            Vector3 point = new Vector3(0f, 0f, 1000f);                 // ground target (stationary)
+            Vector3 shipVel = Quaternion.Euler(0f, 25f, 0f) * Vector3.forward * 300f;   // velocity 25° off the nose
             const float speed = 1500f;
 
             float naive = MissDistance(muzzle, (point - muzzle).normalized, shipVel, speed, point);
             Vector3 dir = ShipWeapons.InheritCompensatedDir(muzzle, point, shipVel, speed);
             float comp = MissDistance(muzzle, dir, shipVel, speed, point);
 
-            Assert.Greater(naive, 30f, $"보정 없으면 크게 빗나감 ({naive:0.0} m)");
-            Assert.Less(comp, 1f, $"보정하면 조준점 통과 ({comp:0.00} m)");
+            Assert.Greater(naive, 30f, $"misses badly without compensation ({naive:0.0} m)");
+            Assert.Less(comp, 1f, $"passes through the aim point with compensation ({comp:0.00} m)");
         }
 
         [Test]

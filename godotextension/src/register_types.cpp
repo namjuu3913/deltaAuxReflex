@@ -25,7 +25,7 @@ void uninitialize_bci_module(ModuleInitializationLevel p_level)
 
 extern "C"
 {
-// bci.gdextension 의 entry_symbol 과 이름이 같아야 한다.
+// must match the entry_symbol name in bci.gdextension.
 GDExtensionBool GDE_EXPORT bci_library_init(GDExtensionInterfaceGetProcAddress p_get_proc_address,
                                             GDExtensionClassLibraryPtr p_library,
                                             GDExtensionInitialization *r_initialization)

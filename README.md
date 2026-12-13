@@ -272,14 +272,17 @@ The Unity client does not need this. It is kept as the reference implementation 
 
 ## Third-party notices
 
+- Warning voice assets were pre-generated locally using Qwen3-TTS (speaker: Vivian, Apache-2.0).
 - `Backend_python/eyetracker/models/`: Intel Open Model Zoo gaze / head-pose models (Apache-2.0)
 - `Backend_python/eyetracker/face_landmarker.task`: Google MediaPipe Face Landmarker (Apache-2.0)
 - OpenDecider models are downloaded from Hugging Face at runtime; see their model cards for licenses
-- Asset Store packages above are **not** redistributed
+- The Asset Store packages listed above are **not** redistributed
+
+See [NOTICE](./NOTICE) for details.
 
 ## License
 
-Not chosen yet. Until a `LICENSE` file is added, all rights are reserved by the author.
+Licensed under the [Apache License, Version 2.0](./LICENSE).
 
 ---
 

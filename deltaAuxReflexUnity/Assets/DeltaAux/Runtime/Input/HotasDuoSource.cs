@@ -8,21 +8,21 @@ using UnityEngine.InputSystem.Controls;
 namespace DeltaAux.Input
 {
     /// <summary>
-    /// Thrustmaster T.16000M FCS Space Sim Duo (스틱 2개) 또는 일반 HID 조이스틱 1~2개 — HOSAS.
+    /// Thrustmaster T.16000M FCS Space Sim Duo (2 sticks) or 1~2 generic HID joysticks — HOSAS.
     ///
-    /// 어떤 조이스틱을 쓰나: 키보드 수신기 · 페달 진동 장치처럼 조이스틱으로 보고하는 다른 장치가 많아서
-    ///   · 이름이 PilotInputSettings.hotasAllowProducts(기본 T.16000M · Thrustmaster)에 맞는 장치만 자동 사용
-    ///   · 그 밖의 장치는 손 지정(F1 메뉴의 [왼손/오른손 스틱 지정] 또는 F9) 때 그 장치 버튼을 누르면 허용 — 저장됨
+    /// Which joysticks are used: many other devices report as joysticks (keyboard receivers · pedal vibration devices, etc.), so
+    ///   · only devices whose name matches PilotInputSettings.hotasAllowProducts (default T.16000M · Thrustmaster) are used automatically
+    ///   · other devices are allowed by pressing one of their buttons during hand assignment (F1 menu [Assign left/right stick] or F9) — saved
     ///
-    /// 왼손 / 오른손: 같은 모델 2대는 장치 정보로 구분이 안 될 수 있어서
-    ///   · 지정한 장치의 ID(시리얼) + 같은 ID 중 연결 순서(deviceId 순위)를 hosas_bindings.json에 저장
-    ///     (같은 USB 포트에 꽂아 두면 다음 실행에도 유지. 좌우가 바뀌면 다시 지정)
-    ///   · 지정된 장치에 Input System usage 태그 LeftHand / RightHand를 붙이고, HOSAS 액션 바인딩은 모두
-    ///     "&lt;Joystick&gt;{RightHand}/..."처럼 손을 포함 → 같은 모델이어도 왼손 입력이 오른손 액션에 섞이지 않음
-    ///   · 지정이 없으면 연결 순서 첫 번째 = 오른손. 스틱이 1개면 오른손(회전)으로.
+    /// Left / right hand: two identical models may not be distinguishable by device info, so
+    ///   · the assigned device's ID (serial) + its connection order among the same ID (deviceId rank) are saved to hosas_bindings.json
+    ///     (kept across runs if plugged into the same USB ports. Reassign if left/right get swapped)
+    ///   · the assigned devices get Input System usage tags LeftHand / RightHand, and all HOSAS action bindings
+    ///     include the hand like "&lt;Joystick&gt;{RightHand}/..." → left-hand input never mixes into right-hand actions even with identical models
+    ///   · without an assignment, the first in connection order = right hand. With one stick, it is the right hand (rotation).
     ///
-    /// 축 · 버튼 배치는 HosasBindings (게임 안 F1 메뉴로 클릭 리바인딩, Invert). 기본값은 PilotInputSettings 축 배치 +
-    /// keybindings.json "hotas" 열. 각 축은 처음 값에서 한 번 움직이기 전까지 0 (가만히 있어도 값을 보내는 축 방지).
+    /// Axis · button layout lives in HosasBindings (click rebinding via the in-game F1 menu, Invert). Defaults come from the PilotInputSettings axis layout +
+    /// the keybindings.json "hotas" column. Each axis reads 0 until it moves once from its initial value (guards against axes that report values while idle).
     /// </summary>
     public sealed class HotasDuoSource : IPilotInputSource
     {
@@ -38,11 +38,11 @@ namespace DeltaAux.Input
         public bool IsConnected => right != null || pairing != null;
         public StickReader Right => right;
         public StickReader Left => left;
-        /// <summary>손 지정 대기 중 (그 손 스틱의 아무 버튼이나 누르면 확정).</summary>
+        /// <summary>Waiting for hand assignment (confirmed by pressing any button on that hand's stick).</summary>
         public bool Identifying => pairing != null;
         public HosasHand? Pairing => pairing;
 
-        /// <summary>손 지정이 끝남 (손, 장치).</summary>
+        /// <summary>Hand assignment finished (hand, device).</summary>
         public event Action<HosasHand, InputDevice> HandAssigned;
 
         public HotasDuoSource(PilotInputSettings settings)
@@ -68,15 +68,15 @@ namespace DeltaAux.Input
 
         public void Dispose() => Disable();
 
-        /// <summary>예전 F9: 다음에 버튼을 누른 조이스틱을 오른손으로.</summary>
+        /// <summary>Legacy F9: makes the joystick whose button is pressed next the right hand.</summary>
         public void BeginIdentify() => BeginPairing(HosasHand.Right);
 
-        /// <summary>다음에 아무 버튼이나 눌린 조이스틱을 그 손으로 지정 (연결된 모든 조이스틱 대상 — 허용 목록 밖 장치도).</summary>
+        /// <summary>Assigns the joystick whose button is pressed next to that hand (all connected joysticks — including devices outside the allow list).</summary>
         public void BeginPairing(HosasHand hand) => pairing = hand;
 
         public void CancelPairing() => pairing = null;
 
-        /// <summary>저장된 좌우 지정과 허용 목록을 지운다.</summary>
+        /// <summary>Clears the saved left/right assignment and the allow list.</summary>
         public void ClearIdentity()
         {
             PlayerPrefsSafe.Delete(RightIdPref);
@@ -86,7 +86,7 @@ namespace DeltaAux.Input
             Reassign();
         }
 
-        /// <summary>자동 허용(이름) 또는 손 지정으로 허용된 장치인가.</summary>
+        /// <summary>Whether the device is allowed automatically (by name) or via hand assignment.</summary>
         public bool IsEligible(InputDevice j)
         {
             string name = $"{j.description.manufacturer} {j.description.product} {j.displayName}";
@@ -115,21 +115,21 @@ namespace DeltaAux.Input
 
         void OnBindingsChanged()
         {
-            guards.Clear();   // 바인딩이 바뀌면 정지값 보호 다시
+            guards.Clear();   // re-arm idle-value guards when bindings change
         }
 
-        /// <summary>장치 → 손 지정 · 저장 (UI · 테스트에서도 직접 부를 수 있음).</summary>
+        /// <summary>Device → hand assignment · save (can also be called directly from UI · tests).</summary>
         public void AssignHand(InputDevice j, HosasHand hand)
         {
             Accept(j);
             HosasBindings.SetHand(hand, StableId(j), RankOf(j));
             if (hand == HosasHand.Right)
             {
-                PlayerPrefsSafe.SetString(RightIdPref, StableId(j));       // 예전 저장 위치도 맞춰 둠
+                PlayerPrefsSafe.SetString(RightIdPref, StableId(j));       // keep the legacy save location in sync too
                 PlayerPrefsSafe.SetString(RightRankPref, RankOf(j).ToString());
             }
             Reassign();
-            Debug.Log($"[HOTAS] {(hand == HosasHand.Right ? "오른손" : "왼손")} 스틱 지정: {Describe(j)} ({StableId(j)}, 같은 ID 중 {RankOf(j) + 1}번째)");
+            Debug.Log($"[HOTAS] {(hand == HosasHand.Right ? "Right" : "Left")} stick assigned: {Describe(j)} ({StableId(j)}, #{RankOf(j) + 1} among the same ID)");
             HandAssigned?.Invoke(hand, j);
         }
 
@@ -143,12 +143,12 @@ namespace DeltaAux.Input
             foreach (var j in Joystick.all) SetHandUsage(j, null);
             if (sticks.Count == 0) return;
 
-            sticks.Sort((a, b) => a.deviceId.CompareTo(b.deviceId));   // 연결 순서
+            sticks.Sort((a, b) => a.deviceId.CompareTo(b.deviceId));   // connection order
             int ri = Find(sticks, HosasBindings.RightId, HosasBindings.RightRank);
             int li = Find(sticks, HosasBindings.LeftId, HosasBindings.LeftRank);
             if (li == ri) li = -1;
-            if (sticks.Count == 1) { ri = 0; li = -1; }   // 스틱 1개 = 오른손 (회전)
-            if (ri < 0) ri = FirstOther(sticks.Count, li);    // 오른손 지정 없음: 왼손이 아닌 첫 스틱
+            if (sticks.Count == 1) { ri = 0; li = -1; }   // one stick = right hand (rotation)
+            if (ri < 0) ri = FirstOther(sticks.Count, li);    // no right-hand assignment: the first stick that isn't the left
             if (li < 0 && sticks.Count > 1) li = FirstOther(sticks.Count, ri);
 
             right = new StickReader(sticks[ri]);
@@ -159,8 +159,8 @@ namespace DeltaAux.Input
                 SetHandUsage(sticks[li], HosasBindings.LeftUsage);
             }
             guards.Clear();
-            Debug.Log($"[HOTAS] 오른손 = {Describe(right.Device)}" + (left != null ? $", 왼손 = {Describe(left.Device)}" : " (스틱 1개)")
-                      + (left != null && SameId(right.Device, left.Device) ? "  — 두 스틱 ID가 같음: 연결 순서로 구분, 좌우가 반대면 F1 메뉴에서 지정" : ""));
+            Debug.Log($"[HOTAS] Right = {Describe(right.Device)}" + (left != null ? $", Left = {Describe(left.Device)}" : " (1 stick)")
+                      + (left != null && SameId(right.Device, left.Device) ? "  — both sticks share an ID: told apart by connection order, assign in the F1 menu if left/right are swapped" : ""));
         }
 
         static int FirstOther(int count, int not)
@@ -178,7 +178,7 @@ namespace DeltaAux.Input
             else InputSystem.SetDeviceUsage(d, usage);
         }
 
-        /// <summary>저장된 손 찾기 (sticks = 연결 순서로 정렬). id 없음 · 못 찾음 = -1.</summary>
+        /// <summary>Finds a saved hand (sticks = sorted by connection order). No id · not found = -1.</summary>
         static int Find(IReadOnlyList<Joystick> sticks, string id, int rank)
         {
             if (string.IsNullOrEmpty(id)) return -1;
@@ -193,8 +193,8 @@ namespace DeltaAux.Input
         }
 
         /// <summary>
-        /// 저장된 오른손 찾기 (sticks는 연결 순서로 정렬된 상태). savedId = 오른손 ID,
-        /// savedRank = 같은 ID인 스틱들 중 몇 번째인지 (ID가 같은 스틱이 여럿일 때만 의미). 못 찾으면 0.
+        /// Finds the saved right hand (sticks sorted by connection order). savedId = right-hand ID,
+        /// savedRank = position among sticks with the same ID (only meaningful when several sticks share the ID). 0 if not found.
         /// </summary>
         public static int FindRight(IReadOnlyList<InputDevice> sticks, string savedId, string savedRank)
         {
@@ -210,7 +210,7 @@ namespace DeltaAux.Input
             return first >= 0 ? first : 0;
         }
 
-        /// <summary>같은 ID인 스틱들 중 d가 연결 순서로 몇 번째인지.</summary>
+        /// <summary>Position of d in connection order among sticks with the same ID.</summary>
         static int RankOf(InputDevice d)
         {
             int rank = 0;
@@ -223,14 +223,14 @@ namespace DeltaAux.Input
 
         static string Describe(InputDevice d) => $"{d.displayName} #{d.deviceId}";
 
-        /// <summary>재연결·재실행해도 같은 값이 나오는 장치 ID (시리얼이 있으면 시리얼).</summary>
+        /// <summary>Device ID that stays the same across reconnects · restarts (the serial if available).</summary>
         public static string StableId(InputDevice d)
         {
             var desc = d.description;
             return $"{desc.manufacturer}|{desc.product}|{desc.serial}";
         }
 
-        /// <summary>손 지정 대기 중이면 버튼이 눌린 조이스틱을 찾아 지정. 입력이 멈춘 동안(UI)에도 부름.</summary>
+        /// <summary>While waiting for hand assignment, finds and assigns the joystick whose button was pressed. Also called while input is paused (UI).</summary>
         public void UpdatePairing()
         {
             if (pairing == null) return;
@@ -239,7 +239,7 @@ namespace DeltaAux.Input
                 foreach (var c in j.allControls)
                 {
                     if (c is not ButtonControl b || b.synthetic || !b.wasPressedThisFrame) continue;
-                    if (b.parent is StickControl) continue;   // 스틱 기울임은 버튼이 아님
+                    if (b.parent is StickControl) continue;   // stick deflection is not a button
                     var hand = pairing.Value;
                     pairing = null;
                     AssignHand(j, hand);
@@ -248,7 +248,7 @@ namespace DeltaAux.Input
             }
         }
 
-        // 정지값 보호: 액션마다 처음 읽은 값에서 한 번 0.15 넘게 움직이기 전까지 0 / 슬라이더 -1..1 장치 감지
+        // idle-value guard: 0 until each action moves more than 0.15 once from its first read value / detects -1..1 slider devices
         sealed class AxisGuard
         {
             public float init = float.NaN;
@@ -265,7 +265,7 @@ namespace DeltaAux.Input
             return g.moved;
         }
 
-        /// <summary>센터 복귀 축: 정지값 보호 → Invert → 데드존 · expo.</summary>
+        /// <summary>Self-centering axis: idle-value guard → Invert → deadzone · expo.</summary>
         float StickAxis(string action)
         {
             float v = HosasBindings.ReadAxis(action);
@@ -274,7 +274,7 @@ namespace DeltaAux.Input
             return PilotCommand.Shape(v, s.hotasDeadzone, s.hotasExpo);
         }
 
-        /// <summary>슬라이더 축 → -1..1 (0..1 장치는 펼침) → Invert. 아직 안 움직였으면 false.</summary>
+        /// <summary>Slider axis → -1..1 (0..1 devices are expanded) → Invert. false if it hasn't moved yet.</summary>
         bool SliderAxis(string action, out float v)
         {
             v = HosasBindings.ReadAxis(action);
@@ -285,7 +285,7 @@ namespace DeltaAux.Input
             return true;
         }
 
-        /// <summary>UI 표시용: 지금 그 축이 비행에 들어가는 값 (보호 · 반전 · 데드존 반영). 슬라이더는 -1..1.</summary>
+        /// <summary>For UI display: the value this axis currently feeds into flight (guard · invert · deadzone applied). Sliders are -1..1.</summary>
         public float PreviewAxis(string action)
         {
             if (HosasBindings.IsSlider(action)) return SliderAxis(action, out float v) ? v : 0f;
@@ -294,7 +294,7 @@ namespace DeltaAux.Input
             return StickAxis(action);
         }
 
-        /// <summary>앞으로만 쓰로틀 모드의 후진 상태 (후진 버튼 Hold = 누르는 동안, Toggle = 눌러서 켜고 끔).</summary>
+        /// <summary>Reverse state in forward-only throttle mode (reverse button Hold = while pressed, Toggle = press to switch on/off).</summary>
         public bool ReverseOn { get; private set; }
 
         void UpdateReverse()
@@ -306,16 +306,16 @@ namespace DeltaAux.Input
             else ReverseOn = Held(KeyBindings.ReverseThrottle);
         }
 
-        /// <summary>버튼 읽기 — FBW 선택 메뉴가 가로챈 컨트롤(열린 동안의 햇, 토글 버튼)은 무시.</summary>
+        /// <summary>Button read — ignores controls captured by the FBW selector menu (the hat while open, the toggle button).</summary>
         static bool Held(string a) => HosasBindings.Held(a) && !HosasBindings.CapturedByRadial(a);
         static bool Pressed(string a) => HosasBindings.Pressed(a) && !HosasBindings.CapturedByRadial(a);
 
         public void Read(ref PilotCommand cmd, float dt)
         {
             UpdatePairing();
-            if (pairing != null || right == null) return;   // 지정 중엔 입력을 쓰지 않음 (누른 버튼이 사격으로 새지 않게)
+            if (pairing != null || right == null) return;   // input unused during assignment (so the pressed button doesn't leak into firing)
 
-            // ── 축 (HosasBindings: 손 태그 바인딩 + Invert) ──
+            // ── Axes (HosasBindings: hand-tagged bindings + Invert) ──
             cmd.pitch += StickAxis(HosasBindings.Pitch);
             cmd.roll += StickAxis(HosasBindings.Roll);
             cmd.yaw += StickAxis(HosasBindings.Yaw);
@@ -323,12 +323,12 @@ namespace DeltaAux.Input
             cmd.heave += StickAxis(HosasBindings.Heave);
             if (HosasBindings.Throttle == ThrottleMode.ForwardOnlyWithReverse)
             {
-                // HOTAS 쓰로틀 레버: 맨 아래 = 정지, 밀면 전진, 후진 버튼이면 같은 크기로 후진
+                // HOTAS throttle lever: bottom = stop, push for forward, same amount in reverse with the reverse button
                 UpdateReverse();
                 if (SliderAxis(HosasBindings.Surge, out float lever)) cmd.surge += HosasBindings.ForwardThrottle(lever, ReverseOn);
             }
             else cmd.surge += StickAxis(HosasBindings.Surge);
-            // 디지털 이동 (HOTAS 쓰로틀 햇 · 버튼): 좌우 · 상하
+            // digital translation (HOTAS throttle hat · buttons): left/right · up/down
             cmd.sway += (Held(KeyBindings.StrafeRight) ? 1f : 0f) - (Held(KeyBindings.StrafeLeft) ? 1f : 0f);
             cmd.heave += (Held(KeyBindings.Up) ? 1f : 0f) - (Held(KeyBindings.Down) ? 1f : 0f);
             if (SliderAxis(HosasBindings.CruiseThrottle, out float thr))
@@ -338,11 +338,11 @@ namespace DeltaAux.Input
             }
             if (SliderAxis(HosasBindings.SpeedLimit, out float sl))
             {
-                cmd.speedLimitAxis = (sl + 1f) * 0.5f;   // 기본 Invert(켜짐) = 앞으로 밀면 빠르게
+                cmd.speedLimitAxis = (sl + 1f) * 0.5f;   // default Invert (on) = pushing forward is faster
                 cmd.hasSpeedLimitAxis = true;
             }
 
-            // ── 버튼 ──
+            // ── Buttons ──
             cmd.shoot |= Held(KeyBindings.Shoot);
             cmd.lockOn |= Held(KeyBindings.LockOn);
             cmd.boost |= Held(KeyBindings.Boost);
@@ -361,7 +361,7 @@ namespace DeltaAux.Input
             if (Pressed(KeyBindings.SpeedUp)) cmd.speedLimitStep += 1;
             if (Pressed(KeyBindings.SpeedDown)) cmd.speedLimitStep -= 1;
 
-            // ── FBW 모드 · 보조 레이어 ──
+            // ── FBW mode · assist layer ──
             if (Pressed(KeyBindings.FbwModeCruise)) cmd.fbwModeSelect = 1;
             else if (Pressed(KeyBindings.FbwModeNormal)) cmd.fbwModeSelect = 2;
             else if (Pressed(KeyBindings.FbwModeExtreme)) cmd.fbwModeSelect = 3;
@@ -371,11 +371,11 @@ namespace DeltaAux.Input
             if (Pressed(KeyBindings.FbwLayerDown)) cmd.fbwLayerStep -= 1;
         }
 
-        /// <summary>연결된 조이스틱의 모든 컨트롤 이름 — 실물 스틱이 오면 배치 확인용.</summary>
+        /// <summary>All control names of connected joysticks — for checking the layout when a real stick arrives.</summary>
         public static string DescribeDevices()
         {
             var sb = new StringBuilder();
-            if (Joystick.all.Count == 0) sb.AppendLine("(조이스틱 없음)");
+            if (Joystick.all.Count == 0) sb.AppendLine("(no joystick)");
             foreach (var j in Joystick.all)
             {
                 sb.AppendLine($"{j.displayName}  id={j.deviceId}  layout={j.layout}  key={StableId(j)}");
@@ -385,7 +385,7 @@ namespace DeltaAux.Input
             return sb.ToString();
         }
 
-        /// <summary>조이스틱 하나에서 축·버튼·햇 읽기. HID 자동 레이아웃 이름에 맞춤.</summary>
+        /// <summary>Reads axes · buttons · hats from one joystick. Matches HID auto-layout names.</summary>
         public sealed class StickReader
         {
             public readonly Joystick Device;
@@ -407,7 +407,7 @@ namespace DeltaAux.Input
                 hat = j.hatswitch ?? j.TryGetChildControl<Vector2Control>("hat");
             }
 
-            // 정지값 보호: 축마다 처음 읽은 값에서 한 번 움직이기(0.15) 전까지는 0
+            // idle-value guard: 0 for each axis until it moves once (0.15) from its first read value
             readonly float[] init = { float.NaN, float.NaN, float.NaN, float.NaN };
             readonly bool[] moved = new bool[4];
 
@@ -423,22 +423,22 @@ namespace DeltaAux.Input
             public float Y => Guard(1, Device.stick != null ? Device.stick.y.ReadValue() : 0f);
             public float Twist => Guard(2, twist != null ? twist.ReadValue() : 0f);
             public bool HasSlider => slider != null;
-            /// <summary>햇 방향 (-1..1, 없으면 0) — 콕핏 가상 조이스틱 표시용.</summary>
+            /// <summary>Hat direction (-1..1, 0 if none) — for the cockpit virtual joystick display.</summary>
             public Vector2 Hat => hat != null ? hat.ReadValue() : Vector2.zero;
-            /// <summary>트리거 눌림 정도 0..1.</summary>
+            /// <summary>Trigger press amount 0..1.</summary>
             public float TriggerValue => buttons[1] != null ? buttons[1].ReadValue() : 0f;
 
-            /// <summary>디버그 표시용 원시 값 (정지값 보호 전).</summary>
+            /// <summary>Raw values for the debug display (before the idle-value guard).</summary>
             public string RawAxes()
             {
                 float x = Device.stick != null ? Device.stick.x.ReadValue() : 0f, y = Device.stick != null ? Device.stick.y.ReadValue() : 0f;
-                string tw = twist != null ? $"{twist.ReadValue():+0.00;-0.00}" : "없음";
-                string sl = slider != null ? $"{slider.ReadValue():0.00}" : "없음";
+                string tw = twist != null ? $"{twist.ReadValue():+0.00;-0.00}" : "none";
+                string sl = slider != null ? $"{slider.ReadValue():0.00}" : "none";
                 Vector2 h = hat != null ? hat.ReadValue() : Vector2.zero;
                 return $"X {x:+0.00;-0.00}  Y {y:+0.00;-0.00}  twist {tw}  slider {sl}  hat {h.x:0},{h.y:0}";
             }
 
-            /// <summary>슬라이더 0..1 (아직 안 움직였으면 -1). 장치가 -1..1로 보고하면 자동으로 감지해 변환.</summary>
+            /// <summary>Slider 0..1 (-1 if it hasn't moved yet). Detects and converts devices that report -1..1 automatically.</summary>
             public float Slider01
             {
                 get
@@ -453,8 +453,8 @@ namespace DeltaAux.Input
             }
 
             /// <summary>
-            /// 슬라이더 -1..1 (반전 없음). 아직 안 움직였으면 false (정지값 보호).
-            /// 장치가 0..1로 보고하면 -1..1로 펼침 (음수 값이 한 번이라도 오면 -1..1 장치로 봄).
+            /// Slider -1..1 (no invert). false if it hasn't moved yet (idle-value guard).
+            /// Devices reporting 0..1 are expanded to -1..1 (seen as a -1..1 device once any negative value arrives).
             /// </summary>
             public bool TryReadSliderSigned(out float v)
             {
@@ -482,7 +482,7 @@ namespace DeltaAux.Input
                 hatFrame = Time.frameCount;
             }
 
-            /// <summary>햇이 이번 프레임에 dir 방향으로 새로 눌렸는가 (4방향).</summary>
+            /// <summary>Whether the hat was newly pressed in direction dir this frame (4-way).</summary>
             public bool HatPressed(Vector2 dir)
             {
                 if (hat == null) return false;
@@ -490,7 +490,7 @@ namespace DeltaAux.Input
                 return hatNow == dir && prevHat != dir;
             }
 
-            /// <summary>햇을 dir 방향으로 누르고 있음.</summary>
+            /// <summary>The hat is held in direction dir.</summary>
             public bool HatHeld(Vector2 dir)
             {
                 if (hat == null) return false;
@@ -516,7 +516,7 @@ namespace DeltaAux.Input
         }
     }
 
-    /// <summary>PlayerPrefs는 환경에 따라 예외가 날 수 있어 감싸 둠. 좌우 지정 같은 편의 설정 전용.</summary>
+    /// <summary>PlayerPrefs can throw depending on the environment, so it's wrapped. Only for convenience settings like left/right assignment.</summary>
     static class PlayerPrefsSafe
     {
         public static string GetString(string key)
@@ -526,7 +526,7 @@ namespace DeltaAux.Input
 
         public static void SetString(string key, string value)
         {
-            try { PlayerPrefs.SetString(key, value); PlayerPrefs.Save(); } catch { /* 저장 실패해도 동작엔 지장 없음 */ }
+            try { PlayerPrefs.SetString(key, value); PlayerPrefs.Save(); } catch { /* a failed save doesn't affect behavior */ }
         }
 
         public static void Delete(string key)

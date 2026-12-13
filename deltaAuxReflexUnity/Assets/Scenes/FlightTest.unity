@@ -13786,8 +13786,8 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 457539057}
-  m_LocalRotation: {x: 0.41755345, y: 0.1398924, z: -0.065232895, w: 0.89544624}
-  m_LocalPosition: {x: 0, y: 0, z: 0.33140975}
+  m_LocalRotation: {x: 0.36823988, y: 0.20401278, z: -0.026794733, w: 0.9066754}
+  m_LocalPosition: {x: 0, y: 0, z: 0.29696316}
   m_LocalScale: {x: 0.0002, y: 0.0002, z: 0.0002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -13800,7 +13800,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.1830052, y: -0.4}
+  m_AnchoredPosition: {x: 0.2001124, y: -0.40054005}
   m_SizeDelta: {x: 760, y: 760}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &457539059
@@ -13815,11 +13815,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66f9115f760156c41b66a9e30452dd44, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Hud.LapPanel
-  angleOffset: 0
+  angleOffset: 0.6515255
   sideOffset: 0
-  heightOffset: 0
-  depthOffset: 0
-  rotationOffset: {x: 0, y: 0, z: 0}
+  heightOffset: -0.020999998
+  depthOffset: -0.016916094
+  rotationOffset: {x: -6.94, y: 5.94, z: 1.76}
   scale: 1
   followCenter: 1
 --- !u!114 &457539060
@@ -17669,11 +17669,11 @@ MonoBehaviour:
   modes: {fileID: 0}
   sticks: {fileID: 593651809}
   viewCamera: {fileID: 0}
-  heightAboveBase: 0.16
-  size: 0.2
+  heightAboveBase: 0.13
+  size: 0.18
   faceSmooth: 8
   desktopFallbackInView: 1
-  desktopViewOffset: {x: -0.2, y: -0.1, z: 0.55}
+  desktopViewOffset: {x: -0.2, y: -0.12, z: 0.55}
   repeatInterval: 0.22
   fadeTime: 0.15
 --- !u!114 &593651809
@@ -20115,9 +20115,9 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 627655212}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalRotation: {x: -0.08715578, y: 0, z: 0, w: 0.9961947}
+  m_LocalPosition: {x: 0, y: 0.0787, z: 0.1571}
+  m_LocalScale: {x: 1.2, y: 1.2, z: 1.2}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1285555745}
@@ -20127,7 +20127,7 @@ Transform:
   - {fileID: 457539058}
   - {fileID: 1785693717}
   m_Father: {fileID: 1477457858}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: -10, y: 0, z: 0}
 --- !u!114 &627655214
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -28143,8 +28143,8 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 931520432}
-  m_LocalRotation: {x: 0.4226183, y: 0, z: 0, w: 0.9063078}
-  m_LocalPosition: {x: 0, y: 0, z: 0.20985529}
+  m_LocalRotation: {x: 0.34202015, y: 0, z: 0, w: 0.9396926}
+  m_LocalPosition: {x: 0, y: 0, z: 0.154591}
   m_LocalScale: {x: 0.0002, y: 0.0002, z: 0.0002}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -28152,7 +28152,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: -0.42349118}
   m_SizeDelta: {x: 700, y: 700}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &931520434
@@ -28169,8 +28169,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Hud.LapPanel
   angleOffset: 0
   sideOffset: 0
-  heightOffset: 0
-  depthOffset: 0
+  heightOffset: 0.04886316
+  depthOffset: -0.12854554
   rotationOffset: {x: 0, y: 0, z: 0}
   scale: 1
   followCenter: 1
@@ -39114,8 +39114,8 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1285555744}
-  m_LocalRotation: {x: 0.40195987, y: -0.27989286, z: 0.13051619, w: 0.86200565}
-  m_LocalPosition: {x: 0, y: 0, z: 0.2455506}
+  m_LocalRotation: {x: 0.23528446, y: -0.5948712, z: 0.09719102, w: 0.7624457}
+  m_LocalPosition: {x: 0, y: 0, z: 0.0248}
   m_LocalScale: {x: 0.0002, y: 0.0002, z: 0.0002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -39140,10 +39140,10 @@ RectTransform:
   - {fileID: 969373967}
   - {fileID: 304986227}
   m_Father: {fileID: 627655213}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 28.465, y: -73.049, z: -8.504}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.35247782, y: -0.4}
+  m_AnchoredPosition: {x: -0.3653, y: -0.3228}
   m_SizeDelta: {x: 880, y: 550}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1285555746
@@ -39158,11 +39158,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66f9115f760156c41b66a9e30452dd44, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Hud.LapPanel
-  angleOffset: 0
+  angleOffset: -16.05616
   sideOffset: 0
-  heightOffset: 0
-  depthOffset: 0
-  rotationOffset: {x: 0, y: 0, z: 0}
+  heightOffset: -0.06437977
+  depthOffset: -0.15479848
+  rotationOffset: {x: -18.08, y: -22.27, z: 10.65}
   scale: 1
   followCenter: 1
 --- !u!114 &1285555747
@@ -44076,8 +44076,8 @@ Transform:
   m_GameObject: {fileID: 1477457857}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalPosition: {x: 0, y: 0.03, z: -0.172}
+  m_LocalScale: {x: 1.3, y: 1.3, z: 1.3}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1266703741}
@@ -53644,8 +53644,8 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1785693716}
-  m_LocalRotation: {x: 0.40195987, y: 0.27989286, z: -0.13051619, w: 0.86200565}
-  m_LocalPosition: {x: 0, y: 0, z: 0.2455506}
+  m_LocalRotation: {x: 0.2351818, y: 0.5956752, z: -0.09743917, w: 0.76181775}
+  m_LocalPosition: {x: 0, y: 0, z: 0.02479995}
   m_LocalScale: {x: 0.0002, y: 0.0002, z: 0.0002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -53658,7 +53658,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0.35247782, y: -0.4}
+  m_AnchoredPosition: {x: 0.36530003, y: -0.32280004}
   m_SizeDelta: {x: 880, y: 550}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1785693718
@@ -53673,11 +53673,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66f9115f760156c41b66a9e30452dd44, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Hud.LapPanel
-  angleOffset: 0
+  angleOffset: 16.05616
   sideOffset: 0
-  heightOffset: 0
-  depthOffset: 0
-  rotationOffset: {x: 0, y: 0, z: 0}
+  heightOffset: -0.06437977
+  depthOffset: -0.15479848
+  rotationOffset: {x: -18.08, y: 22.27, z: -10.65}
   scale: 1
   followCenter: 1
 --- !u!114 &1785693719
@@ -61550,8 +61550,8 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2001852086}
-  m_LocalRotation: {x: 0.41755345, y: -0.1398924, z: 0.065232895, w: 0.89544624}
-  m_LocalPosition: {x: 0, y: 0, z: 0.33140975}
+  m_LocalRotation: {x: 0.36828092, y: -0.20398971, z: 0.026778633, w: 0.9066644}
+  m_LocalPosition: {x: 0, y: 0, z: 0.29696316}
   m_LocalScale: {x: 0.0002, y: 0.0002, z: 0.0002}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -61576,10 +61576,10 @@ RectTransform:
   - {fileID: 333292437}
   - {fileID: 1099588409}
   m_Father: {fileID: 627655213}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 42.745, y: -28.479, z: -7.96}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -0.1830052, y: -0.4}
+  m_AnchoredPosition: {x: -0.2001124, y: -0.40054005}
   m_SizeDelta: {x: 760, y: 760}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2001852088
@@ -61594,11 +61594,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 66f9115f760156c41b66a9e30452dd44, type: 3}
   m_Name: 
   m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Hud.LapPanel
-  angleOffset: 0
+  angleOffset: -0.6515255
   sideOffset: 0
-  heightOffset: 0
-  depthOffset: 0
-  rotationOffset: {x: 0, y: 0, z: 0}
+  heightOffset: -0.020999998
+  depthOffset: -0.016916094
+  rotationOffset: {x: -6.94, y: -5.94, z: -1.76}
   scale: 1
   followCenter: 1
 --- !u!114 &2001852089
@@ -63200,9 +63200,9 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2044200570}
-  m_LocalRotation: {x: 0.4226183, y: 0, z: 0, w: 0.9063078}
-  m_LocalPosition: {x: 0, y: 0, z: 0.36}
-  m_LocalScale: {x: 0.0002, y: 0.0002, z: 0.0002}
+  m_LocalRotation: {x: 0.34202015, y: 0, z: 0, w: 0.9396926}
+  m_LocalPosition: {x: 0, y: 0, z: 0.36214933}
+  m_LocalScale: {x: 0.00023959999, y: 0.00023959999, z: 0.00023959999}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1739459271}
@@ -63223,10 +63223,10 @@ RectTransform:
   - {fileID: 1997991525}
   - {fileID: 106159713}
   m_Father: {fileID: 627655213}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 40, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: -0.4}
+  m_AnchoredPosition: {x: 0, y: -0.37611413}
   m_SizeDelta: {x: 760, y: 1140}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2044200572
@@ -63243,10 +63243,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Hud.LapPanel
   angleOffset: 0
   sideOffset: 0
-  heightOffset: 0
-  depthOffset: 0
-  rotationOffset: {x: 0, y: 0, z: 0}
-  scale: 1
+  heightOffset: 0.017000005
+  depthOffset: -0.016916094
+  rotationOffset: {x: -10, y: 0, z: 0}
+  scale: 1.198
   followCenter: 1
 --- !u!114 &2044200573
 MonoBehaviour:

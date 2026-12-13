@@ -5,11 +5,11 @@ using UnityEngine.UI;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 모서리가 둥근 사각형 · 원 Image (랩 콘솔 패널 바탕 · 테두리). 스프라이트는 코드로 만들어 공유한다
-    /// (에셋 없음 — 씬에는 저장되지 않고 켜질 때마다 다시 붙음).
-    ///   RoundedRect: 9-slice, cornerRadius = 캔버스 단위 모서리 반경 (rect 크기를 바꿔도 모서리 유지)
-    ///   Circle:      Simple, rect에 꽉 차는 원
-    ///   border:      속이 빈 테두리만 (같은 rect에 fill과 겹쳐 씀)
+    /// Rounded-rectangle · circle Image (lap console panel background · border). Sprites are generated in code and shared
+    /// (no assets — not saved in the scene, reattached whenever enabled).
+    ///   RoundedRect: 9-slice, cornerRadius = corner radius in canvas units (corners stay the same when the rect resizes)
+    ///   Circle:      Simple, a circle filling the rect
+    ///   border:      hollow outline only (used on the same rect overlapping a fill)
     /// </summary>
     [ExecuteAlways]
     [DisallowMultipleComponent]
@@ -19,9 +19,9 @@ namespace DeltaAux.Hud
         public enum Shape { RoundedRect, Circle }
 
         public Shape shape = Shape.RoundedRect;
-        [Tooltip("테두리만 그림 (끄면 꽉 찬 바탕)")]
+        [Tooltip("Draw the outline only (off = solid fill)")]
         public bool border;
-        [Tooltip("모서리 반경 (캔버스 단위, RoundedRect만)")]
+        [Tooltip("Corner radius (canvas units, RoundedRect only)")]
         [Min(1f)] public float cornerRadius = 44f;
 
         const int RectR = 32, RectBorderPx = RectR + 2, RectSize = RectBorderPx * 2 + 2, CircleSize = 256;
@@ -31,7 +31,7 @@ namespace DeltaAux.Hud
 
         void OnEnable() => Refresh();
 
-        void OnValidate() => dirty = true;   // OnValidate 안에서 Graphic을 고치면 경고 → 다음 Update에
+        void OnValidate() => dirty = true;   // modifying a Graphic inside OnValidate warns → do it in the next Update
 
         void Update()
         {
@@ -49,7 +49,7 @@ namespace DeltaAux.Hud
             if (shape == Shape.RoundedRect)
             {
                 if (img.type != Image.Type.Sliced) img.type = Image.Type.Sliced;
-                // 모서리 단위 = border px / multiplier (스프라이트 ppu 100 = 캔버스 기준 100)
+                // corner units = border px / multiplier (sprite ppu 100 = 100 canvas units)
                 float m = RectBorderPx / Mathf.Max(cornerRadius, 1f);
                 if (!Mathf.Approximately(img.pixelsPerUnitMultiplier, m)) img.pixelsPerUnitMultiplier = m;
             }
@@ -57,7 +57,7 @@ namespace DeltaAux.Hud
             img.fillCenter = true;
         }
 
-        /// <summary>공유 스프라이트 (모양 × 테두리 여부마다 하나).</summary>
+        /// <summary>Shared sprite (one per shape × border flag).</summary>
         public static Sprite Get(Shape shape, bool border)
         {
             int key = (int)shape * 2 + (border ? 1 : 0);
@@ -107,7 +107,7 @@ namespace DeltaAux.Hud
             return sp;
         }
 
-        /// <summary>부호 거리 d (안쪽 음수) → 알파. stroke &gt; 0이면 가장자리 띠만.</summary>
+        /// <summary>Signed distance d (negative inside) → alpha. If stroke &gt; 0, only the edge band.</summary>
         static byte Alpha(float d, float stroke)
         {
             float a = Mathf.Clamp01(0.5f - d);

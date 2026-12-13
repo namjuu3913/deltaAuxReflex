@@ -6,29 +6,29 @@ using UnityEngine;
 namespace DeltaAux.AI
 {
     /// <summary>
-    /// Passive BCI 파이프라인(BCI/passive_bci, Python) 상태 JSON 수신 — UDP 5007, 약 10 Hz (Godot bci_state_receiver.gd).
+    /// Receives the state JSON from the passive BCI pipeline (BCI/passive_bci, Python) — UDP 5007, about 10 Hz (Godot bci_state_receiver.gd).
     ///
     ///   {"v":1,"seq":…,"panic":0.81,"relax":0.12,"load":0.40,"label":"PANIC","gated":false,"calibrated":true,
     ///    "override":{"eligible":true,"level":0.81,"held_s":2.3,"latched":false,"reason":"pilot EEG panic …"},
     ///    "soft":{"readiness":0.7}}
     ///
-    /// 수신 중(IsActive)이면:
-    ///   · Bio-FSM: label(CALM/FOCUS/PANIC) → ShipFlight.SetBioState (캘리브레이션 전에는 반영 안 함)
+    /// While receiving (IsActive):
+    ///   · Bio-FSM: label (CALM/FOCUS/PANIC) → ShipFlight.SetBioState (not applied before calibration)
     ///   · VAD: panic/relax/load → ShipFlight.bioVad
-    ///   · AI 오버라이드 근거: OverrideLayers가 override.eligible을 씀
-    ///   · NIL 전술 문장 · LLM 우선순위 문장에 Describe()
-    /// 끊기면(staleS 동안 패킷 없음) 이 컴포넌트가 바꿔 둔 Bio 상태를 CALM으로 되돌리고 근거도 해제.
-    /// 튜닝 패널 시뮬레이션(ShipFlight.manualBioOverride) 중에는 수신만 하고 반영하지 않음.
+    ///   · AI override basis: OverrideLayers uses override.eligible
+    ///   · Describe() for NIL tactical text · LLM priority text
+    /// When the link drops (no packets for staleS), the Bio state this component set is returned to CALM and the basis is released.
+    /// During tuning panel simulation (ShipFlight.manualBioOverride) it only receives and does not apply.
     /// </summary>
     public sealed class BCIStateReceiver : MonoBehaviour
     {
         public bool receive = true;
         public int port = 5007;
-        [Tooltip("이 시간(s) 동안 패킷이 없으면 끊김")]
+        [Tooltip("Link is considered lost after this many seconds without packets")]
         public float staleS = 1f;
-        [Tooltip("label을 Bio-FSM에 반영")]
+        [Tooltip("Apply label to the Bio-FSM")]
         public bool driveBioState = true;
-        [Tooltip("캘리브레이션 전 값은 Bio-FSM · 오버라이드에 쓰지 않음")]
+        [Tooltip("Do not use pre-calibration values for the Bio-FSM · overrides")]
         public bool requireCalibrated = true;
 
         public event Action<bool> LinkChanged;
@@ -64,7 +64,7 @@ namespace DeltaAux.AI
         {
             if (!receive) return;
             udp = UdpEndpoint.Listen(port);
-            UdpEndpoint.Warn("BCIState", $"127.0.0.1:{port} 바인드", udp);
+            UdpEndpoint.Warn("BCIState", $"bind 127.0.0.1:{port}", udp);
         }
 
         void OnDisable()
@@ -73,13 +73,13 @@ namespace DeltaAux.AI
             udp = null;
         }
 
-        /// <summary>지금 EEG 상태를 게임에 반영하는 중 (수신 중 + 시뮬레이션 아님).</summary>
+        /// <summary>Currently applying EEG state to the game (receiving + not simulating).</summary>
         public bool IsActive => Online && ship != null && !ship.manualBioOverride;
 
-        /// <summary>AI 오버라이드 근거로 쓸 수 있음 (수신 중 + 캘리브레이션 + 파이프라인 eligible).</summary>
+        /// <summary>Usable as an AI override basis (receiving + calibrated + pipeline eligible).</summary>
         public bool CanJustifyOverride => IsActive && OverrideEligible && CalOk;
 
-        /// <summary>NIL / LLM 문장용 한 줄 (영어).</summary>
+        /// <summary>One line for NIL / LLM text (English).</summary>
         public string Describe()
         {
             if (!IsActive) return "";
@@ -90,7 +90,7 @@ namespace DeltaAux.AI
         void Update()
         {
             bool got = false;
-            if (udp != null)   // receive = false면 소켓 없이 Feed()로만 받음 (리플레이 · 테스트)
+            if (udp != null)   // with receive = false there is no socket; data only comes via Feed() (replay · tests)
                 foreach (var pkt in udp.Poll())
                     got |= Feed(Encoding.UTF8.GetString(pkt));
             float now = Time.realtimeSinceStartup;
@@ -102,7 +102,7 @@ namespace DeltaAux.AI
             if (!on) OnLost();
         }
 
-        /// <summary>패킷 하나 반영 (테스트 · 리플레이에서도 직접 호출 가능). 형식이 맞으면 true.</summary>
+        /// <summary>Applies one packet (can be called directly from tests · replay). true if the format is valid.</summary>
         public bool Feed(string json)
         {
             var d = MiniJson.ParseObject(json);
@@ -140,7 +140,7 @@ namespace DeltaAux.AI
                 LabelChanged?.Invoke(label);
             }
             if (ship == null || ship.manualBioOverride) return;
-            // VAD (0..1): V = 이완 쪽 +, A = 각성(패닉 · 부하 중 큰 것), D = 통제감 (패닉이면 낮음)
+            // VAD (0..1): V = toward relaxation +, A = arousal (larger of panic · load), D = sense of control (low when panicking)
             ship.bioVad = new Vector3(Mathf.Clamp01(0.5f + 0.5f * (Relax - Panic)), Mathf.Max(Panic, Load), 1f - Panic);
             if (driveBioState && CalOk && Enum.TryParse(label, true, out BioState s))
             {

@@ -7,10 +7,10 @@ using UnityEngine.InputSystem;
 namespace DeltaAux.AI
 {
     /// <summary>
-    /// AI · EEG 상태 임시 표시 + 전술 로그 연결 (Godot player.gd의 HUD 로그 부분).
-    ///   오른쪽 위(비행 표시 아래): NIL 연결 · RTT, EEG 링크 · 상태 · 근거, 개입 레이어 요약, Layer 2 상태, 마지막 회피 판단
-    ///   F6: AI 개입 켜기/끄기 (조종사 단독 비행 비교용)
-    /// Tab(디버그 토글)으로 숨김.
+    /// Temporary AI · EEG status display + tactical log hookup (the HUD log part of Godot player.gd).
+    ///   top right (below the flight display): NIL link · RTT, EEG link · state · basis, intervention layer summary, Layer 2 state, last evade decision
+    ///   F6: toggle AI intervention (to compare with pilot-only flight)
+    /// Hidden with Tab (debug toggle).
     /// </summary>
     public sealed class AIStatusHUD : MonoBehaviour
     {

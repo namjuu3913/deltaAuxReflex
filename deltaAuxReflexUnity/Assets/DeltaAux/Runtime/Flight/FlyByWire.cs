@@ -5,25 +5,25 @@ using UnityEngine;
 namespace DeltaAux.Flight
 {
     /// <summary>
-    /// FbwModeController가 매 틱 넣는 보조 배율 (Identity = 인스펙터 값 그대로 = 예전 동작).
-    /// rotationAssist 1 = FBW 회전 속도 제어 + 자세 유지, 0 = 스틱이 곧 토크 (뉴턴 회전) — 그 사이는 토크를 섞음.
+    /// Assist multipliers fed every tick by FbwModeController (Identity = Inspector values as-is = old behavior).
+    /// rotationAssist 1 = FBW rate control + attitude hold, 0 = the stick is torque directly (Newtonian rotation) — torques are blended in between.
     /// </summary>
     public struct FbwAssistScales
     {
         public float linDrag, sasLin, attitude, rateAuthority, rotationAssist;
-        /// <summary>피치 · 요 회전 속도 상한 (rad/s, 기동 한계 g / 속력). ∞ = 제한 없음.</summary>
+        /// <summary>Pitch · yaw rotation rate cap (rad/s, maneuver limit g / speed). ∞ = no limit.</summary>
         public float maxTurnRate;
 
         /// <summary>
-        /// 지평선 고정 (Normal · Ground Skim) 0..1 — 회전은 attitudeTarget 추종(월드 기준, 롤 0° · Ground Skim은 피치도 0°),
-        /// 이동은 headingFrame(Normal = 기수, Ground Skim = 수평 헤딩) 기준.
-        /// 0이면 아래 값은 안 씀. 그 사이는 FBW 코어 출력과 섞음 (모드 보간).
+        /// Horizon lock (Normal · Ground Skim) 0..1 — rotation tracks attitudeTarget (world-referenced, roll 0° · Ground Skim also pitch 0°),
+        /// translation is relative to headingFrame (Normal = nose, Ground Skim = horizontal heading).
+        /// At 0 the values below are unused. In between, blended with the FBW core output (mode blending).
         /// </summary>
         public float worldUp;
         public Quaternion attitudeTarget, headingFrame;
-        /// <summary>목표 자세가 움직이는 각속도 (월드, rad/s) — 추종 지연 없게 앞먹임.</summary>
+        /// <summary>Angular velocity of the moving target attitude (world, rad/s) — feed-forward so tracking does not lag.</summary>
         public Vector3 attitudeRate;
-        /// <summary>자세 추종 고유진동수 (rad/s, 임계 감쇠).</summary>
+        /// <summary>Attitude tracking natural frequency (rad/s, critically damped).</summary>
         public float attitudeOmega;
         public float antiSpin, antiSpinRate, antiSpinGain, antiSpinBase;
 
@@ -36,15 +36,15 @@ namespace DeltaAux.Flight
     }
 
     /// <summary>
-    /// Layer 1 — 6DoF 플라이바이와이어 (Godot fbw/fbw_controller.gd의 Unity판).
-    /// 제어 법칙은 FbwCore(C++ fbw_core 이식, 결과 동일 검증)에 있고, 이 컴포넌트는 어댑터:
-    /// 6축 목표 명령을 받아 Unity ↔ 코어 좌표 변환을 하고 Rigidbody에 힘/토크를 건다.
+    /// Layer 1 — 6DoF fly-by-wire (Unity version of Godot fbw/fbw_controller.gd).
+    /// The control law lives in FbwCore (port of the C++ fbw_core, verified to give identical results); this component is the adapter:
+    /// takes 6-axis target commands, converts Unity ↔ core coordinates and applies force/torque to the Rigidbody.
     ///
-    /// 목표 명령은 PilotCommand와 같은 "의미" 기준 (-1..1):
-    ///   translate = (sway +오른쪽, heave +위, surge +전진), rotate = (pitch +기수 올림, yaw +우선회, roll +우측 롤)
+    /// Target commands use the same "semantic" convention as PilotCommand (-1..1):
+    ///   translate = (sway +right, heave +up, surge +forward), rotate = (pitch +nose up, yaw +right turn, roll +right roll)
     ///
-    /// 켜져 있으면 Rigidbody의 linearDamping / angularDamping을 0으로 두고 내부 항력·SAS가 대신한다.
-    /// 기본값은 Godot player.tscn의 FBWController와 같다.
+    /// When enabled, the Rigidbody's linearDamping / angularDamping are set to 0 and the internal drag · SAS take over.
+    /// Defaults match the FBWController in Godot player.tscn.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public sealed class FlyByWire : MonoBehaviour
@@ -52,38 +52,38 @@ namespace DeltaAux.Flight
         [SerializeField] bool fbwEnabled = true;
 
         [Header("SAS")]
-        [Tooltip("SAS 강도 0..1 (회전 정지·자세 유지 이득 0.25+0.75×ratio 배, 이동 드리프트 상쇄 ratio 배)")]
+        [Tooltip("SAS strength 0..1 (rotation stop · attitude hold gains × (0.25+0.75×ratio), translation drift cancellation × ratio)")]
         [Range(0f, 1f)] public float sasDampingRatio = 0.8f;
-        [Tooltip("기본 항력 (1/s). 1.5 = Godot 예전 linear_damp와 같은 감속")]
+        [Tooltip("Base drag (1/s). 1.5 = same deceleration as the old Godot linear_damp")]
         [Range(0f, 5f)] public float linDrag = 1.5f;
-        [Tooltip("이동 SAS (1/s) — 입력 없는 측면/수직 축 드리프트 상쇄 (× sasDampingRatio)")]
+        [Tooltip("Translation SAS (1/s) — cancels drift on sway/heave axes with no input (× sasDampingRatio)")]
         [Range(0f, 15f)] public float sasLinGain = 1.5f;
 
         [Header("Rotation")]
-        [Tooltip("회전 반응 시간 (s) — 명령 필터 시정수. 작을수록 날카로움")]
+        [Tooltip("Rotation response time (s) — command filter time constant. Smaller is sharper")]
         [Range(0.02f, 0.4f)] public float responseTime = 0.16f;
-        [Tooltip("명령 1.0일 때 회전 속도 (°/s): 피치, 요, 롤")]
+        [Tooltip("Rotation rate at command 1.0 (°/s): pitch, yaw, roll")]
         public Vector3 maxRateDeg = new Vector3(196f, 200f, 237f);
         [Range(0.3f, 2f)] public float rateScale = 1f;
-        [Tooltip("축별 최대 각가속도 (rad/s²)")]
+        [Tooltip("Max angular acceleration per axis (rad/s²)")]
         public Vector3 maxAccel = new Vector3(30f, 26f, 45f);
         [Range(4f, 40f)] public float rateKp = 10f;
-        [Tooltip("자세 유지 복귀 강도 (1/s)")]
+        [Tooltip("Attitude hold return strength (1/s)")]
         [Range(0f, 15f)] public float attitudeKp = 3f;
         [Range(0.1f, 3f)] public float holdMaxRate = 0.8f;
-        [Tooltip("손을 뗀 뒤 회전이 이 속도(rad/s) 아래로 줄면 그 자세를 기억")]
+        [Tooltip("After release, remember the attitude once rotation slows below this rate (rad/s)")]
         [Range(0.02f, 0.5f)] public float holdEngageRate = 0.08f;
 
-        [Header("Thrust (소유자가 매 틱 갱신)")]
+        [Header("Thrust (updated by the owner every tick)")]
         public float thrustForce = 50f;
-        [Tooltip("전진 · 상승 메인 스러스터 배율")]
+        [Tooltip("Forward · climb main thruster multiplier")]
         public float mainThrustRatio = 1.8f;
 
-        [Header("Direct rotation (회전 보조 0 = 뉴턴 회전)")]
-        [Tooltip("회전 보조가 꺼졌을 때 스틱 1.0의 각가속도 (rad/s²): 피치, 요, 롤")]
+        [Header("Direct rotation (rotation assist 0 = Newtonian rotation)")]
+        [Tooltip("Angular acceleration at stick 1.0 with rotation assist off (rad/s²): pitch, yaw, roll")]
         public Vector3 directAccel = new Vector3(8f, 7f, 12f);
 
-        [Header("FBW 꺼짐일 때 Rigidbody 감쇠 (Godot player.tscn 값)")]
+        [Header("Rigidbody damping with FBW off (Godot player.tscn values)")]
         public float manualLinearDamping = 1.5f;
         public float manualAngularDamping = 6f;
 
@@ -91,7 +91,7 @@ namespace DeltaAux.Flight
         public Vector3 TargetRotate { get; private set; }
         public FbwOutput LastOutput { get; private set; }
 
-        /// <summary>모드 보조 배율 (FbwModeController가 매 틱 갱신, 없으면 Identity).</summary>
+        /// <summary>Mode assist multipliers (updated every tick by FbwModeController, Identity if absent).</summary>
         [NonSerialized] public FbwAssistScales Scales = FbwAssistScales.Identity;
 
         Rigidbody body;
@@ -110,7 +110,7 @@ namespace DeltaAux.Flight
 
         public bool IsActive => fbwEnabled && isActiveAndEnabled && body != null;
 
-        /// <summary>HUD용: MANUAL(꺼짐) / RATE(조종 중) / HOLD(자세 유지).</summary>
+        /// <summary>For the HUD: MANUAL (off) / RATE (flying) / HOLD (attitude hold).</summary>
         public string Status => !IsActive ? "MANUAL" : Scales.worldUp >= 0.5f ? "LEVEL" : Scales.rotationAssist < 0.5f ? "DIRECT" : core.Holding ? "HOLD" : "RATE";
 
         void Awake()
@@ -132,13 +132,13 @@ namespace DeltaAux.Flight
             TargetRotate = rotate;
         }
 
-        /// <summary>현재 자세를 기억하고 자세 유지로 다시 시작 (리스폰 · 순간이동 후).</summary>
+        /// <summary>Remembers the current attitude and restarts attitude hold (after respawn · teleport).</summary>
         public void ResetController()
         {
             if (body != null) core.Reset(FbwFrame.RotationToCore(body.rotation));
         }
 
-        /// <summary>물리 한 틱: 목표 명령 → FbwCore → 힘/토크. FixedUpdate에서 입력을 넣은 직후 호출.</summary>
+        /// <summary>One physics tick: target command → FbwCore → force/torque. Call in FixedUpdate right after setting input.</summary>
         public void Step(float dt)
         {
             if (!IsActive) return;
@@ -147,7 +147,7 @@ namespace DeltaAux.Flight
             Vector3 rate = maxRateDeg * (Mathf.Deg2Rad * rateScale);
             if (Scales.maxTurnRate < float.PositiveInfinity)
             {
-                // 기동 한계: 피치 · 요는 (한계 g / 속력)까지 — 권한 배율을 곱한 뒤 그 값이 되도록
+                // maneuver limit: pitch · yaw up to (limit g / speed) — so the value after applying the authority multiplier stays within it
                 float cap = Scales.maxTurnRate / Mathf.Max(Scales.rateAuthority, 0.01f);
                 rate.x = Mathf.Min(rate.x, cap);
                 rate.y = Mathf.Min(rate.y, cap);
@@ -163,7 +163,7 @@ namespace DeltaAux.Flight
             p.sas_damping_ratio = sasDampingRatio;
             p.lin_drag = linDrag * Scales.linDrag;
             p.sas_lin_gain = sasLinGain * Scales.sasLin;
-            // 추력 한계: (+오른쪽, +위, +전진) / (-왼쪽, -아래, -후진) — 전진·상승은 메인 스러스터
+            // thrust limits: (+right, +up, +forward) / (-left, -down, -backward) — forward · climb use the main thrusters
             p.thrust_pos = new Vec3(thrustForce, thrustForce * mainThrustRatio, thrustForce * mainThrustRatio);
             p.thrust_neg = new Vec3(thrustForce, thrustForce, thrustForce);
 
@@ -173,7 +173,7 @@ namespace DeltaAux.Flight
             var input = new FbwInput
             {
                 dt = dt,
-                // 의미 기준 → 코어 기준: 요·롤은 코어에서 + = 왼쪽
+                // semantic → core convention: in the core, yaw · roll + = left
                 stick = new Vec3(r.x, -r.y, -r.z),
                 translate = FbwFrame.ToVec3(TargetTranslate),
                 omega_body = FbwFrame.AxialToCore(inv * body.angularVelocity),
@@ -188,7 +188,7 @@ namespace DeltaAux.Flight
             float w = Mathf.Clamp01(Scales.rotationAssist);
             if (w < 0.999f)
             {
-                // 자세 유지 목표가 지금 자세를 따라가게 → 보조가 다시 켜질 때 옛 자세로 홱 돌아가지 않고 회전만 멈춤
+                // keep the attitude-hold target following the current attitude → when assist turns back on, rotation just stops instead of snapping back to the old attitude
                 core.Recapture(FbwFrame.RotationToCore(rot));
                 core.ClearIntegrator();
                 torque = Vector3.Lerp(rot * DirectTorqueLocal(inv * body.angularVelocity), torque, w);
@@ -198,7 +198,7 @@ namespace DeltaAux.Flight
             float wu = Mathf.Clamp01(Scales.worldUp);
             if (wu > 0.001f)
             {
-                // 지평선 고정: 코어의 자세 기억은 지금 자세를 따라가게 (나갈 때 옛 자세로 홱 돌지 않게)
+                // horizon lock: keep the core's remembered attitude following the current attitude (no snap back to the old attitude on exit)
                 core.Recapture(FbwFrame.RotationToCore(rot));
                 core.ClearIntegrator();
                 torque = Vector3.Lerp(torque, LevelTorque(rot, inv), wu);
@@ -209,8 +209,8 @@ namespace DeltaAux.Flight
         }
 
         /// <summary>
-        /// 지평선 고정 자세 추종 (월드 기준): 목표 자세까지의 회전 오차 × ω² + (목표 각속도 − 지금 각속도) × 2ω (임계 감쇠),
-        /// 축별 최대 각가속도로 제한 → 토크.
+        /// Horizon-lock attitude tracking (world-referenced): rotation error to the target attitude × ω² + (target angular velocity − current angular velocity) × 2ω (critically damped),
+        /// limited by the max angular acceleration per axis → torque.
         /// </summary>
         Vector3 LevelTorque(Quaternion rot, Quaternion inv)
         {
@@ -227,9 +227,9 @@ namespace DeltaAux.Flight
         }
 
         /// <summary>
-        /// 명령 좌표 기준 추력 (지평선 고정): headingFrame = 수평 헤딩(Ground Skim) 또는 기수(Normal, 헤딩 + 피치).
-        /// 좌우 · 상하 · 전후 = 그 좌표의 직교 축 (피치가 0이면 상하 = 월드 Y축).
-        /// 코어와 같은 법칙 — 추력 한계(전진 · 상승 = 메인), 기본 항력, 명령 없는 좌우 · 상하 축만 SAS.
+        /// Thrust in command coordinates (horizon lock): headingFrame = horizontal heading (Ground Skim) or nose (Normal, heading + pitch).
+        /// left/right · up/down · fore/aft = the orthogonal axes of that frame (with pitch 0, up/down = world Y).
+        /// Same law as the core — thrust limits (forward · climb = main), base drag, SAS only on left/right · up/down axes with no command.
         /// </summary>
         Vector3 HeadingForce()
         {
@@ -250,8 +250,8 @@ namespace DeltaAux.Flight
         }
 
         /// <summary>
-        /// 회전 보조 없음: 스틱 → 각가속도 (Unity 로컬 토크). 의미 기준 피치(+기수 올림) = -X, 요(+우) = +Y, 롤(+우) = -Z.
-        /// Anti-Spin: 각속도가 antiSpinRate를 넘는 부분을 강하게, 전체는 약하게 감쇠.
+        /// No rotation assist: stick → angular acceleration (Unity local torque). Semantic pitch (+nose up) = -X, yaw (+right) = +Y, roll (+right) = -Z.
+        /// Anti-Spin: strongly damps the part of angular velocity above antiSpinRate, weakly damps the whole.
         /// </summary>
         Vector3 DirectTorqueLocal(Vector3 omegaLocal)
         {
@@ -266,7 +266,7 @@ namespace DeltaAux.Flight
             return Vector3.Scale(body.inertiaTensor, acc);
         }
 
-        /// <summary>켜짐: 감쇠 0 (내부 항력/SAS가 대신) / 꺼짐: Godot 기본 감쇠.</summary>
+        /// <summary>On: damping 0 (internal drag/SAS take over) / off: Godot default damping.</summary>
         void ApplyMode()
         {
             if (body == null) return;

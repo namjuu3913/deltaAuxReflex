@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace DeltaAux.EditorTools
 {
-    /// <summary>DeltaAux > Flight — 지금 씬의 PlayerShip에 기동 모드 FBW를 붙이고 튜닝 에셋을 만듦.</summary>
+    /// <summary>DeltaAux > Flight — attaches the flight-mode FBW to the PlayerShip in the current scene and creates a tuning asset.</summary>
     public static class FbwMenu
     {
         const string TuningPath = "Assets/DeltaAux/FbwTuning.asset";
@@ -13,9 +13,9 @@ namespace DeltaAux.EditorTools
         [MenuItem("DeltaAux/Flight/Add FBW Mode Controller to Player")]
         static void AddController()
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("FBW", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("FBW", "Stop play mode first.", "OK"); return; }
             var ship = Object.FindFirstObjectByType<ShipFlight>(FindObjectsInactive.Include);
-            if (ship == null) { EditorUtility.DisplayDialog("FBW", "씬에 ShipFlight(PlayerShip)가 없습니다.", "확인"); return; }
+            if (ship == null) { EditorUtility.DisplayDialog("FBW", "No ShipFlight (PlayerShip) in the scene.", "OK"); return; }
             var c = ship.GetComponent<FbwModeController>();
             if (c == null) c = Undo.AddComponent<FbwModeController>(ship.gameObject);
             Undo.RecordObject(ship, "FBW Modes");
@@ -23,7 +23,7 @@ namespace DeltaAux.EditorTools
             EditorUtility.SetDirty(ship);
             EditorSceneManager.MarkSceneDirty(ship.gameObject.scene);
             Selection.activeObject = c;
-            Debug.Log($"[DeltaAux] {ship.name}에 FbwModeController — 모드 · 레이어 · 가중치는 인스펙터에서 (플레이 중 실시간). 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] FbwModeController on {ship.name} — set mode · layer · weights in the Inspector (live during play). Save the scene (Ctrl+S).");
         }
 
         [MenuItem("DeltaAux/Flight/Create FBW Tuning Asset")]
@@ -45,7 +45,7 @@ namespace DeltaAux.EditorTools
                 EditorSceneManager.MarkSceneDirty(c.gameObject.scene);
             }
             Selection.activeObject = t;
-            Debug.Log($"[DeltaAux] {TuningPath} — 컨트롤러에 지정하면 컴포넌트 값 대신 이 에셋 값을 씀 (플레이 중 바꾼 값이 남음).");
+            Debug.Log($"[DeltaAux] {TuningPath} — when assigned to the controller, this asset's values are used instead of the component's (values changed during play are kept).");
         }
     }
 }

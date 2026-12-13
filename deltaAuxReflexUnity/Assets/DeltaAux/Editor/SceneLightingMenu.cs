@@ -6,16 +6,16 @@ using UnityEngine.Rendering;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 씬 조명 바꾸기 (DeltaAux > Lighting > Night / Day). 열린 씬에 적용 · Undo 가능 · 씬 저장 필요.
-    ///   Night: 밤하늘 스카이박스(DeltaAux/NightSky — 별 · 달 · 은하수, Materials/NightSky.mat) +
-    ///          씬의 Directional Light = 달빛(약하고 푸름, 달 방향에서) + 어두운 환경광 · 반사 + 옅은 밤 안개
-    ///   Day:   Unity 기본 하늘(Skybox/Procedural) · 해 · 환경광으로 되돌림
-    /// 하늘 모양(별 수 · 밝기 · 달 크기 · 은하수)은 Materials/NightSky.mat에서.
+    /// Switch scene lighting (DeltaAux > Lighting > Night / Day). Applies to the open scene · supports Undo · save the scene afterwards.
+    ///   Night: night sky skybox (DeltaAux/NightSky — stars · moon · Milky Way, Materials/NightSky.mat) +
+    ///          scene Directional Light = moonlight (dim and bluish, from the moon direction) + dark ambient · reflections + light night fog
+    ///   Day:   restores the Unity default sky (Skybox/Procedural) · sun · ambient light
+    /// Sky look (star count · brightness · moon size · Milky Way) is in Materials/NightSky.mat.
     /// </summary>
     public static class SceneLightingMenu
     {
         const string NightMatPath = "Assets/DeltaAux/Materials/NightSky.mat";
-        static readonly Vector3 MoonDir = new Vector3(0.35f, 0.45f, 0.82f);   // 달이 있는 쪽 (월드)
+        static readonly Vector3 MoonDir = new Vector3(0.35f, 0.45f, 0.82f);   // direction of the moon (world)
 
         [MenuItem("DeltaAux/Lighting/Night")]
         public static void Night()
@@ -41,7 +41,7 @@ namespace DeltaAux.EditorTools
             sun.intensity = 0.18f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.6f;
-            sun.transform.rotation = Quaternion.LookRotation(-MoonDir.normalized);   // 달 쪽에서 비춤
+            sun.transform.rotation = Quaternion.LookRotation(-MoonDir.normalized);   // shines from the moon side
             RenderSettings.sun = sun;
             Finish();
         }
@@ -73,7 +73,7 @@ namespace DeltaAux.EditorTools
             SceneView.RepaintAll();
         }
 
-        /// <summary>씬의 Directional Light (없으면 만듦).</summary>
+        /// <summary>The scene's Directional Light (created if missing).</summary>
         static Light MainLight()
         {
             if (RenderSettings.sun != null) return RenderSettings.sun;

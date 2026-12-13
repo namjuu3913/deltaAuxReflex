@@ -1,575 +1,575 @@
 {
-    "note": "키 배치 — 줄을 고치고 재생을 다시 시작. keyboardMouse: \"q\" \"shift\" \"f1\" \"mouse:left\" 또는 \"<Keyboard>/...\" 경로 / hotas: \"R1\"~\"R16\" \"L1\"~ \"RHatUp\" \"LHatLeft\" / xr: \"RightTrigger\" \"LeftGrip\" \"RightPrimary\"(A) ... 빈 목록 = 안 씀",
-    "bindings": [
-        {
-            "action": "RollLeft",
-            "description": "롤 왼쪽",
-            "keyboardMouse": [
-                "q"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "RollRight",
-            "description": "롤 오른쪽",
-            "keyboardMouse": [
-                "e"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "StrafeLeft",
-            "description": "왼쪽 이동",
-            "keyboardMouse": [
-                "a"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "StrafeRight",
-            "description": "오른쪽 이동",
-            "keyboardMouse": [
-                "d"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Down",
-            "description": "아래 이동",
-            "keyboardMouse": [
-                "ctrl"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Up",
-            "description": "위 이동",
-            "keyboardMouse": [
-                "space"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Backward",
-            "description": "뒤 이동",
-            "keyboardMouse": [
-                "s"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Forward",
-            "description": "앞 이동",
-            "keyboardMouse": [
-                "w"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Boost",
-            "description": "부스트 (누르고 있기 + 방향)",
-            "keyboardMouse": [
-                "shift"
-            ],
-            "hotas": [
-                "L1"
-            ],
-            "xr": [
-                "LeftTrigger"
-            ]
-        },
-        {
-            "action": "Shoot",
-            "description": "사격 (락온 버튼 중) / 에너지 검",
-            "keyboardMouse": [
-                "mouse:left"
-            ],
-            "hotas": [
-                "R1"
-            ],
-            "xr": [
-                "RightTrigger"
-            ]
-        },
-        {
-            "action": "LockOn",
-            "description": "락온 · 발사 모드 (누르고 있기)",
-            "keyboardMouse": [
-                "mouse:right"
-            ],
-            "hotas": [
-                "R3"
-            ],
-            "xr": [
-                "RightGrip"
-            ]
-        },
-        {
-            "action": "GazeAim",
-            "description": "시선 조준 (누르고 있기)",
-            "keyboardMouse": [
-                "mouse:forward",
-                "alt"
-            ],
-            "hotas": [
-                "L2"
-            ],
-            "xr": [
-                "LeftStickClick"
-            ]
-        },
-        {
-            "action": "FireMissile",
-            "description": "미사일 발사",
-            "keyboardMouse": [
-                "mouse:middle",
-                "f"
-            ],
-            "hotas": [
-                "R2"
-            ],
-            "xr": [
-                "RightPrimary"
-            ]
-        },
-        {
-            "action": "AiPriority",
-            "description": "AI 우선순위 요청",
-            "keyboardMouse": [
-                "mouse:back",
-                "t"
-            ],
-            "hotas": [
-                "R4"
-            ],
-            "xr": [
-                "RightSecondary"
-            ]
-        },
-        {
-            "action": "VoicePtt",
-            "description": "음성 명령 PTT (누르고 있는 동안 송신)",
-            "keyboardMouse": [
-                "v"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Reload",
-            "description": "레일건 재장전",
-            "keyboardMouse": [
-                "r"
-            ],
-            "hotas": [
-                "L5"
-            ],
-            "xr": [
-                "LeftSecondary"
-            ]
-        },
-        {
-            "action": "ToggleDebug",
-            "description": "디버그 · 튜닝 패널",
-            "keyboardMouse": [
-                "backslash"
-            ],
-            "hotas": [
-                "L4"
-            ],
-            "xr": [
-                "RightStickClick"
-            ]
-        },
-        {
-            "action": "RadialMenuToggle",
-            "description": "원형 메뉴 열기/닫기 (기동 모드 · 보조 레이어, 한 번 누르기)",
-            "keyboardMouse": [
-                "tab"
-            ],
-            "hotas": [
-                "L3"
-            ],
-            "xr": []
-        },
-        {
-            "action": "RadialHatUp",
-            "description": "원형 메뉴 위 (키보드 대체 — 조이스틱은 왼손 햇)",
-            "keyboardMouse": [
-                "upArrow"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "RadialHatDown",
-            "description": "원형 메뉴 아래",
-            "keyboardMouse": [
-                "downArrow"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "RadialHatLeft",
-            "description": "원형 메뉴 뒤로",
-            "keyboardMouse": [
-                "leftArrow"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "RadialHatRight",
-            "description": "원형 메뉴 선택",
-            "keyboardMouse": [
-                "rightArrow"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Weapon1",
-            "description": "무기 1 발칸",
-            "keyboardMouse": [
-                "1"
-            ],
-            "hotas": [
-                "RHatUp"
-            ],
-            "xr": []
-        },
-        {
-            "action": "Weapon2",
-            "description": "무기 2 레일건",
-            "keyboardMouse": [
-                "2"
-            ],
-            "hotas": [
-                "RHatRight"
-            ],
-            "xr": []
-        },
-        {
-            "action": "Weapon3",
-            "description": "무기 3 미사일",
-            "keyboardMouse": [
-                "3"
-            ],
-            "hotas": [
-                "RHatDown"
-            ],
-            "xr": []
-        },
-        {
-            "action": "WeaponCannon",
-            "description": "무기 4 120 mm 활강포",
-            "keyboardMouse": [
-                "4"
-            ],
-            "hotas": [
-                "RHatLeft"
-            ],
-            "xr": []
-        },
-        {
-            "action": "WeaponNext",
-            "description": "다음 무기",
-            "keyboardMouse": [],
-            "hotas": [],
-            "xr": [
-                "LeftPrimary"
-            ]
-        },
-        {
-            "action": "SpeedUp",
-            "description": "최대 속도 +10 (마우스 휠도 됨)",
-            "keyboardMouse": [],
-            "hotas": [
-                "LHatUp"
-            ],
-            "xr": []
-        },
-        {
-            "action": "SpeedDown",
-            "description": "최대 속도 -10",
-            "keyboardMouse": [],
-            "hotas": [
-                "LHatDown"
-            ],
-            "xr": []
-        },
-        {
-            "action": "FbwModeCycle",
-            "description": "FBW 모드 순환 (Cruise → Normal → Extreme → Barebone)",
-            "keyboardMouse": [
-                "m"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "FbwModeCruise",
-            "description": "FBW 모드: Cruise",
-            "keyboardMouse": [],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "FbwModeNormal",
-            "description": "FBW 모드: Normal",
-            "keyboardMouse": [],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "FbwModeExtreme",
-            "description": "FBW 모드: Extreme",
-            "keyboardMouse": [],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "FbwModeBarebone",
-            "description": "FBW 모드: Barebone",
-            "keyboardMouse": [],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "FbwLayerUp",
-            "description": "보조 레이어 올림 (L1 → L2 → L3)",
-            "keyboardMouse": [
-                "pageUp"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "FbwLayerDown",
-            "description": "보조 레이어 내림 (L3 → L2 → L1)",
-            "keyboardMouse": [
-                "pageDown"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "ReverseThrottle",
-            "description": "쓰로틀 후진 (HOTAS: 앞으로만 쓰로틀 모드에서 누르는 동안/토글)",
-            "keyboardMouse": [],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Chaff",
-            "description": "채프 투하",
-            "keyboardMouse": [
-                "c"
-            ],
-            "hotas": [
-                "LHatLeft"
-            ],
-            "xr": []
-        },
-        {
-            "action": "Flare",
-            "description": "플레어 투하",
-            "keyboardMouse": [
-                "x"
-            ],
-            "hotas": [
-                "LHatRight"
-            ],
-            "xr": []
-        },
-        {
-            "action": "MockCalm",
-            "description": "Bio 목업 CALM",
-            "keyboardMouse": [
-                "backquote"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "MockFocus",
-            "description": "Bio 목업 FOCUS",
-            "keyboardMouse": [
-                "f2"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "MockPanic",
-            "description": "Bio 목업 PANIC",
-            "keyboardMouse": [
-                "f3"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "ReleaseCursor",
-            "description": "마우스 커서 풀기 (클릭하면 다시 잡음)",
-            "keyboardMouse": [
-                "escape"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "XrStickAlt",
-            "description": "VR: 누르는 동안 왼 스틱 = 롤 · 상하",
-            "keyboardMouse": [],
-            "hotas": [],
-            "xr": [
-                "LeftGrip"
-            ]
-        },
-        {
-            "action": "MissileCursor",
-            "description": "미사일 커서 모드 (누르는 동안, 데스크톱)",
-            "keyboardMouse": [
-                "alt"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "ThreatOverlay",
-            "description": "위협 목록 화면 표시",
-            "keyboardMouse": [
-                "f4"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "SpawnEnemies",
-            "description": "적 스폰",
-            "keyboardMouse": [
-                "f5"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "ToggleAi",
-            "description": "AI 개입 켜기/끄기",
-            "keyboardMouse": [
-                "f6"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "Recenter",
-            "description": "VR 좌석 · 모니터 중심 다시 맞춤",
-            "keyboardMouse": [
-                "f7"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "InputDebug",
-            "description": "입력 디버그 표시",
-            "keyboardMouse": [
-                "f8"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "RebindMenu",
-            "description": "HOSAS 바인딩 메뉴 열기/닫기 (손 지정 · 클릭 리바인딩)",
-            "keyboardMouse": [
-                "f1"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "HotasIdentify",
-            "description": "HOTAS 오른손 스틱 지정 (그 뒤 트리거)",
-            "keyboardMouse": [
-                "f9"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "HotasDump",
-            "description": "HOTAS 컨트롤 목록 콘솔 출력",
-            "keyboardMouse": [
-                "f10"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "SessionSummary",
-            "description": "세션 요약 출력",
-            "keyboardMouse": [
-                "f11"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "TestLaunchIr",
-            "description": "시험 발사: IR 단거리",
-            "keyboardMouse": [
-                "7"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "TestLaunchArh",
-            "description": "시험 발사: ARH 중거리",
-            "keyboardMouse": [
-                "8"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "TestLaunchSam",
-            "description": "시험 발사: 대형 SAM",
-            "keyboardMouse": [
-                "9"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "TestClear",
-            "description": "시험 미사일 전부 제거",
-            "keyboardMouse": [
-                "0"
-            ],
-            "hotas": [],
-            "xr": []
-        },
-        {
-            "action": "TerrainDebug",
-            "description": "지형 부하 진단: 나무 · 풀 · 지형 차례로 끄기 + GPU 시간 표시",
-            "keyboardMouse": [
-                "f12"
-            ],
-            "hotas": [],
-            "xr": []
-        }
-    ]
+  "note": "Key bindings — edit a line and restart play. keyboardMouse: \"q\" \"shift\" \"f1\" \"mouse:left\" or a \"<Keyboard>/...\" path / hotas: \"R1\"~\"R16\" \"L1\"~ \"RHatUp\" \"LHatLeft\" / xr: \"RightTrigger\" \"LeftGrip\" \"RightPrimary\"(A) ... empty list = unused",
+  "bindings": [
+    {
+      "action": "RollLeft",
+      "description": "Roll left",
+      "keyboardMouse": [
+        "q"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "RollRight",
+      "description": "Roll right",
+      "keyboardMouse": [
+        "e"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "StrafeLeft",
+      "description": "Strafe left",
+      "keyboardMouse": [
+        "a"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "StrafeRight",
+      "description": "Strafe right",
+      "keyboardMouse": [
+        "d"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Down",
+      "description": "Move down",
+      "keyboardMouse": [
+        "ctrl"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Up",
+      "description": "Move up",
+      "keyboardMouse": [
+        "space"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Backward",
+      "description": "Move backward",
+      "keyboardMouse": [
+        "s"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Forward",
+      "description": "Move forward",
+      "keyboardMouse": [
+        "w"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Boost",
+      "description": "Boost (hold + direction)",
+      "keyboardMouse": [
+        "shift"
+      ],
+      "hotas": [
+        "L1"
+      ],
+      "xr": [
+        "LeftTrigger"
+      ]
+    },
+    {
+      "action": "Shoot",
+      "description": "Fire (while lock button held) / energy sword",
+      "keyboardMouse": [
+        "mouse:left"
+      ],
+      "hotas": [
+        "R1"
+      ],
+      "xr": [
+        "RightTrigger"
+      ]
+    },
+    {
+      "action": "LockOn",
+      "description": "Lock-on / fire mode (hold)",
+      "keyboardMouse": [
+        "mouse:right"
+      ],
+      "hotas": [
+        "R3"
+      ],
+      "xr": [
+        "RightGrip"
+      ]
+    },
+    {
+      "action": "GazeAim",
+      "description": "Gaze aim (hold)",
+      "keyboardMouse": [
+        "mouse:forward",
+        "alt"
+      ],
+      "hotas": [
+        "L2"
+      ],
+      "xr": [
+        "LeftStickClick"
+      ]
+    },
+    {
+      "action": "FireMissile",
+      "description": "Launch missile",
+      "keyboardMouse": [
+        "mouse:middle",
+        "f"
+      ],
+      "hotas": [
+        "R2"
+      ],
+      "xr": [
+        "RightPrimary"
+      ]
+    },
+    {
+      "action": "AiPriority",
+      "description": "Request AI target priority",
+      "keyboardMouse": [
+        "mouse:back",
+        "t"
+      ],
+      "hotas": [
+        "R4"
+      ],
+      "xr": [
+        "RightSecondary"
+      ]
+    },
+    {
+      "action": "VoicePtt",
+      "description": "Voice command PTT (transmits while held)",
+      "keyboardMouse": [
+        "v"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Reload",
+      "description": "Reload railgun",
+      "keyboardMouse": [
+        "r"
+      ],
+      "hotas": [
+        "L5"
+      ],
+      "xr": [
+        "LeftSecondary"
+      ]
+    },
+    {
+      "action": "ToggleDebug",
+      "description": "Debug / tuning panel",
+      "keyboardMouse": [
+        "backslash"
+      ],
+      "hotas": [
+        "L4"
+      ],
+      "xr": [
+        "RightStickClick"
+      ]
+    },
+    {
+      "action": "RadialMenuToggle",
+      "description": "Open/close FBW selector menu (flight mode · AI layer vertical list, single press)",
+      "keyboardMouse": [
+        "tab"
+      ],
+      "hotas": [
+        "L3"
+      ],
+      "xr": []
+    },
+    {
+      "action": "RadialHatUp",
+      "description": "FBW menu up (keyboard fallback — joystick uses the left hat)",
+      "keyboardMouse": [
+        "upArrow"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "RadialHatDown",
+      "description": "FBW menu down",
+      "keyboardMouse": [
+        "downArrow"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "RadialHatLeft",
+      "description": "FBW menu back",
+      "keyboardMouse": [
+        "leftArrow"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "RadialHatRight",
+      "description": "FBW menu select",
+      "keyboardMouse": [
+        "rightArrow"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Weapon1",
+      "description": "Weapon 1 Vulcan",
+      "keyboardMouse": [
+        "1"
+      ],
+      "hotas": [
+        "RHatUp"
+      ],
+      "xr": []
+    },
+    {
+      "action": "Weapon2",
+      "description": "Weapon 2 Railgun",
+      "keyboardMouse": [
+        "2"
+      ],
+      "hotas": [
+        "RHatRight"
+      ],
+      "xr": []
+    },
+    {
+      "action": "Weapon3",
+      "description": "Weapon 3 Missile",
+      "keyboardMouse": [
+        "3"
+      ],
+      "hotas": [
+        "RHatDown"
+      ],
+      "xr": []
+    },
+    {
+      "action": "WeaponCannon",
+      "description": "Weapon 4 120 mm smoothbore cannon",
+      "keyboardMouse": [
+        "4"
+      ],
+      "hotas": [
+        "RHatLeft"
+      ],
+      "xr": []
+    },
+    {
+      "action": "WeaponNext",
+      "description": "Next weapon",
+      "keyboardMouse": [],
+      "hotas": [],
+      "xr": [
+        "LeftPrimary"
+      ]
+    },
+    {
+      "action": "SpeedUp",
+      "description": "Max speed +10 (mouse wheel also works)",
+      "keyboardMouse": [],
+      "hotas": [
+        "LHatUp"
+      ],
+      "xr": []
+    },
+    {
+      "action": "SpeedDown",
+      "description": "Max speed -10",
+      "keyboardMouse": [],
+      "hotas": [
+        "LHatDown"
+      ],
+      "xr": []
+    },
+    {
+      "action": "FbwModeCycle",
+      "description": "Cycle FBW mode (Cruise → Normal → Extreme → Barebone)",
+      "keyboardMouse": [
+        "m"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "FbwModeCruise",
+      "description": "FBW mode: Cruise",
+      "keyboardMouse": [],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "FbwModeNormal",
+      "description": "FBW mode: Normal",
+      "keyboardMouse": [],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "FbwModeExtreme",
+      "description": "FBW mode: Extreme",
+      "keyboardMouse": [],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "FbwModeBarebone",
+      "description": "FBW mode: Barebone",
+      "keyboardMouse": [],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "FbwLayerUp",
+      "description": "AI layer up (L1 NONE → L2 LLM → L3 LLM+NIL)",
+      "keyboardMouse": [
+        "pageUp"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "FbwLayerDown",
+      "description": "AI layer down (L3 → L2 → L1)",
+      "keyboardMouse": [
+        "pageDown"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "ReverseThrottle",
+      "description": "Throttle reverse (HOTAS: hold/toggle in forward-only throttle mode)",
+      "keyboardMouse": [],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Chaff",
+      "description": "Drop chaff",
+      "keyboardMouse": [
+        "c"
+      ],
+      "hotas": [
+        "LHatLeft"
+      ],
+      "xr": []
+    },
+    {
+      "action": "Flare",
+      "description": "Drop flares",
+      "keyboardMouse": [
+        "x"
+      ],
+      "hotas": [
+        "LHatRight"
+      ],
+      "xr": []
+    },
+    {
+      "action": "MockCalm",
+      "description": "Bio mock CALM",
+      "keyboardMouse": [
+        "backquote"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "MockFocus",
+      "description": "Bio mock FOCUS",
+      "keyboardMouse": [
+        "f2"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "MockPanic",
+      "description": "Bio mock PANIC",
+      "keyboardMouse": [
+        "f3"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "ReleaseCursor",
+      "description": "Release mouse cursor (click to capture again)",
+      "keyboardMouse": [
+        "escape"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "XrStickAlt",
+      "description": "VR: while held, left stick = roll · up/down",
+      "keyboardMouse": [],
+      "hotas": [],
+      "xr": [
+        "LeftGrip"
+      ]
+    },
+    {
+      "action": "MissileCursor",
+      "description": "Missile cursor mode (while held, desktop)",
+      "keyboardMouse": [
+        "alt"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "ThreatOverlay",
+      "description": "Show threat list",
+      "keyboardMouse": [
+        "f4"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "SpawnEnemies",
+      "description": "Spawn enemies",
+      "keyboardMouse": [
+        "f5"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "ToggleAi",
+      "description": "Toggle AI intervention",
+      "keyboardMouse": [
+        "f6"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "Recenter",
+      "description": "Recenter VR seat · monitor",
+      "keyboardMouse": [
+        "f7"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "InputDebug",
+      "description": "Show input debug",
+      "keyboardMouse": [
+        "f8"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "RebindMenu",
+      "description": "Open/close HOSAS binding menu (assign hands · click to rebind)",
+      "keyboardMouse": [
+        "f1"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "HotasIdentify",
+      "description": "Assign HOTAS right-hand stick (then press any button)",
+      "keyboardMouse": [
+        "f9"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "HotasDump",
+      "description": "Print HOTAS control list to console",
+      "keyboardMouse": [
+        "f10"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "SessionSummary",
+      "description": "Print session summary",
+      "keyboardMouse": [
+        "f11"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "TestLaunchIr",
+      "description": "Test launch: IR short range",
+      "keyboardMouse": [
+        "7"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "TestLaunchArh",
+      "description": "Test launch: ARH medium range",
+      "keyboardMouse": [
+        "8"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "TestLaunchSam",
+      "description": "Test launch: large SAM",
+      "keyboardMouse": [
+        "9"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "TestClear",
+      "description": "Remove all test missiles",
+      "keyboardMouse": [
+        "0"
+      ],
+      "hotas": [],
+      "xr": []
+    },
+    {
+      "action": "TerrainDebug",
+      "description": "Terrain load diagnostics: toggle trees · grass · terrain in turn + show GPU time",
+      "keyboardMouse": [
+        "f12"
+      ],
+      "hotas": [],
+      "xr": []
+    }
+  ]
 }

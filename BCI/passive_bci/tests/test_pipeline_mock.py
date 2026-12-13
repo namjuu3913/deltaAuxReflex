@@ -1,7 +1,7 @@
-"""가상 신호로 파이프라인 전체 검증 (하드웨어 · 실시간 대기 없음).
+"""End-to-end pipeline check with synthetic signal (no hardware, no real-time waiting).
 
   python tests/test_pipeline_mock.py
-calm(캘리브레이션) → panic → focus → relax 순서로 신호를 바꾸며, 각 구간 끝의 상태를 확인한다.
+Switches the signal calm (calibration) → panic → focus → relax and checks the state at the end of each phase.
 """
 from __future__ import annotations
 

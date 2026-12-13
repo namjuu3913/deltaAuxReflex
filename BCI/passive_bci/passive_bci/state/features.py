@@ -1,13 +1,13 @@
-"""밴드파워 → 상태 특징 (자연로그 파워). 채널은 번호가 아니라 config의 role로 찾는다.
+"""Band power → state features (natural-log power). Channels are found by config role, not by number.
 
-  low_beta    : 전두 좌우(F3, F4) ln 로우베타 평균              → 긴장 · 패닉
-  beta_alpha  : 전두 좌우 ln(로우베타 / 알파)                    → 각성
-  withdrawal  : ln α_왼 − ln α_오른 (오른쪽 알파↓ = 오른쪽 활성↑) → 위축 · 부정 정서 (전두 알파 비대칭의 반대 부호)
-  alpha       : 전두 좌우 ln 알파 평균                            → 이완 · 방심
-  theta_mid   : 전두 중앙(Fz) ln 세타                             → 인지 부하
-  theta_alpha : 전두 중앙 ln(세타 / 알파)                         → 인지 부하
-역할 채널이 없으면 대체(예: Fz 없으면 좌우 평균) 또는 그 특징을 뺀다 → 가중치는 있는 것끼리 다시 정규화.
-나중에 8채널(정수리 · 뒤통수)이 켜지면 여기에 역할별 특징을 추가하면 된다.
+  low_beta    : mean ln low beta, frontal left/right (F3, F4)    → tension · panic
+  beta_alpha  : frontal left/right ln(low beta / alpha)           → arousal
+  withdrawal  : ln α_left − ln α_right (right alpha↓ = right activity↑) → withdrawal · negative affect (opposite sign of frontal alpha asymmetry)
+  alpha       : mean ln alpha, frontal left/right                 → relaxation · inattention
+  theta_mid   : ln theta, frontal midline (Fz)                    → cognitive load
+  theta_alpha : frontal midline ln(theta / alpha)                 → cognitive load
+If a role channel is missing, a substitute is used (e.g. left/right mean without Fz) or that feature is dropped → weights are renormalized over what remains.
+When all 8 channels (parietal · occipital) are enabled later, add per-role features here.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from ..config import Config
 from ..types import BandPowers
 
 EPS = 1e-6
-FEATURE_NAMES = ("low_beta", "beta_alpha", "withdrawal", "alpha", "theta_mid", "theta_alpha")   # 기록 열 순서
+FEATURE_NAMES = ("low_beta", "beta_alpha", "withdrawal", "alpha", "theta_mid", "theta_alpha")   # recording column order
 
 
 def _ln(p: float) -> float:

@@ -5,36 +5,36 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 기체 선체 내구도 · 충돌 피해 · 리스폰 (Godot player.gd 선체 부분).
-    ///   적 미사일 1발 25 → 4발에 파괴. 충돌: 충격 속도 변화가 12 m/s를 넘으면 1 m/s당 2.5.
-    ///   파괴되면 시작 위치에서 즉시 복구 (프로토타입용 간이 리스폰) — 날아오던 적 미사일 제거.
+    /// Ship hull integrity · collision damage · respawn (the hull part of Godot player.gd).
+    ///   One enemy missile = 25 → destroyed by 4. Collisions: 2.5 per m/s once the impact velocity change exceeds 12 m/s.
+    ///   When destroyed, restores instantly at the start position (simple prototype respawn) — removes incoming enemy missiles.
     /// </summary>
     [RequireComponent(typeof(ShipFlight))]
     public sealed class PlayerHull : MonoBehaviour, IDamageable
     {
         public float maxHull = 100f;
-        [Tooltip("Floating Origin을 이 기체에 붙임 — 원점에서 2 km 넘게 멀어지면 월드를 옮겨 VR 콕핏 UI 떨림(float 정밀도)을 막음")]
+        [Tooltip("Attach Floating Origin to this ship — shifts the world when more than 2 km from the origin to prevent VR cockpit UI jitter (float precision)")]
         public bool attachFloatingOrigin = true;
-        [Tooltip("충돌 피해가 시작되는 충격 속도 변화량 (m/s)")]
+        [Tooltip("Impact velocity change at which collision damage starts (m/s)")]
         public float impactDamageThreshold = 12f;
-        [Tooltip("임계값을 넘는 1 m/s당 피해")]
+        [Tooltip("Damage per m/s above the threshold")]
         public float impactDamagePerMps = 2.5f;
-        [Tooltip("충돌 한 번 피해 상한 — 고속 충돌로 즉사하지 않게 (0 = 상한 없음)")]
+        [Tooltip("Damage cap per collision — so high-speed collisions are not instant death (0 = no cap)")]
         public float maxImpactDamage = 40f;
-        [Tooltip("이 시간(s) 안의 연속 충돌(벽 긁기 · 튕김)은 한 번으로 보고 합쳐서 상한 적용")]
+        [Tooltip("Consecutive collisions within this time (s) (wall scraping · bouncing) count as one, with the cap applied to the total")]
         public float impactRepeatWindow = 0.5f;
 
         public float Hull { get; private set; }
-        /// <summary>마지막으로 부딪힌 것 ("이름 [레이어]") — Impacted 직전에 갱신.</summary>
+        /// <summary>What was hit last ("name [layer]") — updated right before Impacted.</summary>
         public string LastImpactWith { get; private set; } = "";
         public Faction Faction => Faction.Player;
         public bool IsAlive => Hull > 0f;
 
-        /// <summary>피해 (양, 출처).</summary>
+        /// <summary>Damage (amount, source).</summary>
         public event Action<float, string> Damaged;
-        /// <summary>충돌 (속도 변화량 m/s, 피해 여부) — 가벼운 접촉도 보고.</summary>
+        /// <summary>Collision (velocity change m/s, whether it caused damage) — reported even for light contact.</summary>
         public event Action<float, bool> Impacted;
-        /// <summary>선체 파괴 → 리스폰 직후.</summary>
+        /// <summary>Right after hull destruction → respawn.</summary>
         public event Action Respawned;
 
         ShipFlight ship;
@@ -45,13 +45,13 @@ namespace DeltaAux.Combat
         {
             ship = GetComponent<ShipFlight>();
             Hull = maxHull;
-            // 플레이어 기체가 Floating Origin 기준 (원점에서 멀어지면 월드를 옮김 — VR 콕핏 UI 떨림 방지)
+            // the player ship is the Floating Origin reference (shifts the world when far from the origin — prevents VR cockpit UI jitter)
             if (attachFloatingOrigin && FloatingOrigin.AutoAttach && GetComponent<FloatingOrigin>() == null) gameObject.AddComponent<FloatingOrigin>();
         }
 
         void OnEnable() => FloatingOrigin.Shifted += OnOriginShift;
         void OnDisable() => FloatingOrigin.Shifted -= OnOriginShift;
-        void OnOriginShift(Vector3 delta) => spawn.position += delta;   // 리스폰 지점
+        void OnOriginShift(Vector3 delta) => spawn.position += delta;   // respawn point
 
         void Start()
         {
@@ -88,14 +88,14 @@ namespace DeltaAux.Combat
                 impactWindowDamage += Mathf.Max(dmg, 0f);
             }
             if (dmg <= 0f) return;
-            CombatLog.Post($"<color=#ff8844>COLLISION  {dv:0} m/s</color>  {LastImpactWith}");   // 무엇에 부딪혔는지
+            CombatLog.Post($"<color=#ff8844>COLLISION  {dv:0} m/s</color>  {LastImpactWith}");   // what was hit
             TakeDamage(dmg, "impact");
         }
 
         void Breach()
         {
             CombatLog.Post("<color=#ff2222><b>HULL BREACH — SYSTEM RESET</b></color>");
-            // 날아오던 적 미사일 제거 (리스폰 직후 연속 피격 방지)
+            // remove incoming enemy missiles (prevents repeated hits right after respawn)
             var all = Targetable.All;
             for (int i = all.Count - 1; i >= 0; i--)
                 if (all[i].IsMissile && all[i].faction == Faction.Enemy) Destroy(all[i].gameObject);
@@ -108,7 +108,7 @@ namespace DeltaAux.Combat
             Respawned?.Invoke();
         }
 
-        /// <summary>시작 위치를 지금 위치로 바꿈 (스폰 지점 이동).</summary>
+        /// <summary>Sets the start position to the current position (moves the spawn point).</summary>
         public void SetSpawnHere() => spawn = new Pose(transform.position, transform.rotation);
     }
 }

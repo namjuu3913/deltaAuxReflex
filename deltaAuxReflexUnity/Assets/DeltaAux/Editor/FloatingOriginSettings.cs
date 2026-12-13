@@ -4,8 +4,8 @@ using UnityEngine;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// Floating Origin(DeltaAux.Flight.FloatingOrigin)은 월드 전체를 옮기는데, 정적 배칭으로 합쳐진 메시는 옮길 수 없다
-    /// (캐니언 소품 407개가 Static) → 에디터를 열 때 정적 배칭이 켜져 있으면 끈다 (URP SRP Batcher가 드로콜을 대신 줄임).
+    /// Floating Origin (DeltaAux.Flight.FloatingOrigin) shifts the whole world, but meshes merged by static batching cannot move
+    /// (407 canyon props are Static) → disables static batching when the editor opens (the URP SRP Batcher reduces draw calls instead).
     /// </summary>
     [InitializeOnLoad]
     static class FloatingOriginSettings
@@ -27,7 +27,7 @@ namespace DeltaAux.EditorTools
             if (changed)
             {
                 AssetDatabase.SaveAssets();
-                Debug.Log("[DeltaAux] Floating Origin: 정적 배칭을 껐습니다 (합쳐진 메시는 월드 이동을 따라가지 못함). SRP Batcher가 대신 드로콜을 줄입니다.");
+                Debug.Log("[DeltaAux] Floating Origin: static batching disabled (merged meshes cannot follow world shifts). The SRP Batcher reduces draw calls instead.");
             }
         }
     }

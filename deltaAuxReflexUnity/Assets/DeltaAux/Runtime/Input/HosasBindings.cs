@@ -8,37 +8,37 @@ namespace DeltaAux.Input
 {
     public enum HosasHand { Left, Right }
 
-    /// <summary>전후(Surge) 축 해석: 중앙 0 (HOSAS 스틱) / 맨 아래 0에서 밀면 전진 + 후진 버튼 (HOTAS 쓰로틀 레버).</summary>
+    /// <summary>Surge axis interpretation: centered 0 (HOSAS stick) / 0 at the bottom, push for forward + reverse button (HOTAS throttle lever).</summary>
     public enum ThrottleMode { CenterZero, ForwardOnlyWithReverse }
 
-    /// <summary>후진 버튼: 누르는 동안 / 한 번 눌러 켜고 끔.</summary>
+    /// <summary>Reverse button: while held / press once to switch on and off.</summary>
     public enum ReverseMode { Hold, Toggle }
 
     /// <summary>
-    /// 듀얼 조이스틱(HOSAS) 바인딩 — 코드로 만든 InputActionMap "HOSAS" + 로컬 JSON (persistentDataPath/hosas_bindings.json).
+    /// Dual joystick (HOSAS) bindings — InputActionMap "HOSAS" built in code + local JSON (persistentDataPath/hosas_bindings.json).
     ///
-    /// 왼손/오른손 구분: 같은 모델 2대는 경로로 구분이 안 되므로, HotasDuoSource가 지정된 장치에 usage 태그
-    /// (LeftHand / RightHand)를 붙이고 모든 바인딩은 "&lt;Joystick&gt;{RightHand}/button3"처럼 손을 포함한다.
-    /// → 오른손 바인딩은 왼손 스틱 입력을 절대 받지 않음 (장치 인스턴스 기준).
+    /// Left/right hand: two identical models can't be told apart by path, so HotasDuoSource puts a usage tag
+    /// (LeftHand / RightHand) on the assigned devices and every binding includes the hand, like "&lt;Joystick&gt;{RightHand}/button3".
+    /// → right-hand bindings never receive left-stick input (per device instance).
     ///
-    /// 기본 바인딩 = 기존 설정에서: 축은 PilotInputSettings(rightX → Roll …), 버튼은 keybindings.json의 "hotas" 열("R1", "LHatUp").
-    /// 그 위에 클릭 리바인딩 결과(SaveBindingOverridesAsJson) · Invert · 좌우 장치 지정을 JSON에 저장.
-    /// 바뀔 때마다 자동 저장, 처음 쓰일 때(HotasDuoSource.Enable) 자동 로드.
+    /// Default bindings = from existing settings: axes from PilotInputSettings (rightX → Roll …), buttons from the "hotas" column of keybindings.json ("R1", "LHatUp").
+    /// On top of that, click-rebinding results (SaveBindingOverridesAsJson) · Invert · left/right device assignment are saved to JSON.
+    /// Auto-saved on every change, auto-loaded on first use (HotasDuoSource.Enable).
     /// </summary>
     public static class HosasBindings
     {
         public const string FileName = "hosas_bindings.json";
         public const string LeftUsage = "LeftHand", RightUsage = "RightHand";
 
-        // ── 축 액션 ──
+        // ── Axis actions ──
         public const string Pitch = "Pitch", Roll = "Roll", Yaw = "Yaw", Strafe = "Strafe", Heave = "Heave", Surge = "Surge",
             CruiseThrottle = "CruiseThrottle", SpeedLimit = "SpeedLimit";
-        /// <summary>FBW 선택 메뉴 햇 (Vector2 / Dpad) — 기본 왼손 상단 햇. (액션 이름은 저장된 바인딩 호환으로 그대로)</summary>
+        /// <summary>FBW selector menu hat (Vector2 / Dpad) — default is the left-hand top hat. (Action name kept for saved binding compatibility)</summary>
         public const string RadialMenuHat = "RadialMenuHat";
 
         /// <summary>
-        /// FBW 선택 메뉴가 열려 있음 (CockpitFbwSelector가 설정). 열려 있는 동안 햇을 쓰는 다른 버튼 동작(속도 ± · 채프 · 플레어 등)은
-        /// 발동하지 않음. 메뉴 토글 버튼과 같은 컨트롤을 쓰는 다른 동작은 늘 막힘. 비행 축은 영향 없음.
+        /// The FBW selector menu is open (set by CockpitFbwSelector). While open, other button actions using the hat (speed ± · chaff · flares etc.)
+        /// do not fire. Other actions sharing the menu toggle button's control are always blocked. Flight axes are unaffected.
         /// </summary>
         public static bool RadialMenuOpen;
 
@@ -49,7 +49,7 @@ namespace DeltaAux.Input
             public bool isHat;
         }
 
-        /// <summary>HOTAS가 읽는 버튼 동작 (KeyBindings 이름 그대로 — 키보드 · VR과 같은 동작).</summary>
+        /// <summary>Button actions read by HOTAS (same names as KeyBindings — same actions as keyboard · VR).</summary>
         public static readonly string[] ButtonActions =
         {
             KeyBindings.RadialMenuToggle,
@@ -65,18 +65,18 @@ namespace DeltaAux.Input
 
         static readonly (string action, string label)[] AxisList =
         {
-            (Pitch, "Pitch — 기수 올림/내림"), (Roll, "Roll — 좌우 롤"), (Yaw, "Yaw — 좌우 선회"),
-            (Strafe, "Strafe (X) — 좌우 이동"), (Heave, "Heave (Y) — 상하 이동"), (Surge, "Surge (Z) — 전후 이동"),
-            (CruiseThrottle, "Cruise Throttle Slider — 순항 쓰로틀"), (SpeedLimit, "Speed Limit Slider — 최고속 설정"),
+            (Pitch, "Pitch — nose up/down"), (Roll, "Roll — roll left/right"), (Yaw, "Yaw — turn left/right"),
+            (Strafe, "Strafe (X) — move left/right"), (Heave, "Heave (Y) — move up/down"), (Surge, "Surge (Z) — move fore/aft"),
+            (CruiseThrottle, "Cruise Throttle Slider — cruise throttle"), (SpeedLimit, "Speed Limit Slider — top speed setting"),
         };
 
         static readonly HashSet<string> SliderAxes = new HashSet<string> { CruiseThrottle, SpeedLimit };
 
-        /// <summary>테스트용: 저장 경로를 바꿈 (null = persistentDataPath).</summary>
+        /// <summary>For tests: changes the save path (null = persistentDataPath).</summary>
         public static string FilePathOverride;
         public static string FilePath => FilePathOverride ?? Path.Combine(Application.persistentDataPath, FileName);
 
-        /// <summary>바인딩 · Invert · 좌우 지정이 바뀜 (UI 갱신 · 정지값 보호 초기화).</summary>
+        /// <summary>Bindings · Invert · left/right assignment changed (UI refresh · idle-value guard reset).</summary>
         public static event Action Changed;
 
         static InputActionAsset asset;
@@ -87,7 +87,7 @@ namespace DeltaAux.Input
         static PilotInputSettings source;
         static InputActionRebindingExtensions.RebindingOperation rebind;
 
-        // 좌우 장치 지정 (HotasDuoSource.StableId + 같은 ID 중 연결 순서)
+        // left/right device assignment (HotasDuoSource.StableId + connection order among the same ID)
         public static string RightId { get; private set; } = "";
         public static int RightRank { get; private set; } = -1;
         public static string LeftId { get; private set; } = "";
@@ -96,15 +96,15 @@ namespace DeltaAux.Input
         public static InputActionMap Map { get { Ensure(); return map; } }
 
         /// <summary>
-        /// HotasDuoSource가 맵을 만들고 켰음. 외부(음성 PTT 등)는 이걸 먼저 확인 — Map에 먼저 손대면
-        /// PilotInputSettings 없이 기본 축 배치로 맵이 만들어져 버림.
+        /// HotasDuoSource has built and enabled the map. External code (voice PTT etc.) checks this first — touching Map first
+        /// would build the map with the default axis layout, without PilotInputSettings.
         /// </summary>
         public static bool IsActive => map != null && map.enabled;
         public static IReadOnlyList<Item> Items { get { Ensure(); return items; } }
         public static bool IsRebinding => rebind != null;
         public static string LoadedFrom { get; private set; } = "";
 
-        /// <summary>기본 바인딩의 근거 (축 배치). 처음 쓰이기 전에 부르면 그 설정으로 만듦.</summary>
+        /// <summary>Basis for the default bindings (axis layout). If called before first use, the map is built with these settings.</summary>
         public static void Initialize(PilotInputSettings settings)
         {
             if (map != null) return;
@@ -120,7 +120,7 @@ namespace DeltaAux.Input
         }
 
         // ─────────────────────────────────────────────
-        //  액션 · 기본 바인딩
+        //  Actions · default bindings
         // ─────────────────────────────────────────────
         static void Build()
         {
@@ -135,10 +135,10 @@ namespace DeltaAux.Input
             foreach (var (action, label) in AxisList)
             {
                 map.AddAction(action, InputActionType.Value).expectedControlType = "Axis";
-                items.Add(new Item { action = action, label = label, group = "비행 축", isAxis = true });
+                items.Add(new Item { action = action, label = label, group = "Flight axes", isAxis = true });
                 defaultInvert[action] = false;
             }
-            // 축 기본값: PilotInputSettings의 물리 축 → 대상
+            // axis defaults: PilotInputSettings physical axis → target
             AddAxisDefault(s.rightX, RightUsage, "stick/x");
             AddAxisDefault(s.rightY, RightUsage, "stick/y");
             AddAxisDefault(s.rightTwist, RightUsage, "{Twist}");
@@ -147,7 +147,7 @@ namespace DeltaAux.Input
             AddAxisDefault(s.leftY, LeftUsage, "stick/y");
             AddAxisDefault(s.leftTwist, LeftUsage, "{Twist}");
             AddAxisDefault(s.leftSlider, LeftUsage, "slider", "throttle");
-            // 순항 쓰로틀: 왼손 베이스 슬라이더 (최고속 슬라이더와 같은 물리 축 — Cruise에선 쓰로틀로 씀)
+            // cruise throttle: left-hand base slider (same physical axis as the top speed slider — used as the throttle in Cruise)
             AddPaths(map.FindAction(CruiseThrottle), LeftUsage, "slider", "throttle");
 
             foreach (var action in ButtonActions)
@@ -157,30 +157,30 @@ namespace DeltaAux.Input
                 items.Add(new Item
                 {
                     action = action, label = e?.description ?? action, isAxis = false,
-                    group = action.StartsWith("Fbw") ? "FBW 모드 · 보조 레이어" : action.StartsWith("Radial") ? "FBW 선택 메뉴 (왼손)"
-                        : IsDigitalMove(action) ? "이동 — HOTAS (햇 · 버튼 디지털 이동, 후진)" : "무기 · 기타",
+                    group = action.StartsWith("Fbw") ? "FBW mode · assist layer" : action.StartsWith("Radial") ? "FBW selector menu (left hand)"
+                        : IsDigitalMove(action) ? "Translation — HOTAS (hat · button digital translation, reverse)" : "Weapons · misc",
                 });
                 foreach (var tok in KeyBindings.Hotas(action))
                 {
                     var p = TokenToPath(tok);
                     if (p != null) a.AddBinding(p);
                 }
-                if (a.bindings.Count == 0) a.AddBinding("");   // 빈 자리 (리바인딩 대상)
+                if (a.bindings.Count == 0) a.AddBinding("");   // empty slot (rebinding target)
             }
-            // FBW 선택 메뉴 햇: 왼손 상단 햇 전체 (Vector2)
+            // FBW selector menu hat: the whole left-hand top hat (Vector2)
             var hatAction = map.AddAction(RadialMenuHat, InputActionType.Value);
             hatAction.expectedControlType = "Dpad";
             hatAction.AddBinding($"<Joystick>{{{LeftUsage}}}/hat");
             items.Insert(items.FindIndex(i => i.action == KeyBindings.RadialMenuToggle) + 1,
-                new Item { action = RadialMenuHat, label = "FBW 선택 메뉴 햇 (▲▼ 이동 · ▶ 선택 · ◀ 뒤로)", group = "FBW 선택 메뉴 (왼손)", isHat = true });
+                new Item { action = RadialMenuHat, label = "FBW selector menu hat (▲▼ move · ▶ select · ◀ back)", group = "FBW selector menu (left hand)", isHat = true });
 
             foreach (var kv in defaultInvert) invert[kv.Key] = kv.Value;
             foreach (var a in map.actions) FixBindingIds(a);
         }
 
         /// <summary>
-        /// 바인딩 ID를 "동작 이름 + 순서"로 고정 — 코드로 만든 바인딩은 실행마다 새 GUID라서,
-        /// ID로만 찾는 LoadBindingOverridesFromJson이 지난번 저장분을 못 찾게 됨.
+        /// Binding IDs are fixed as "action name + index" — bindings created in code get a new GUID every run,
+        /// so LoadBindingOverridesFromJson, which matches by ID only, would not find the previous save.
         /// </summary>
         static void FixBindingIds(InputAction a)
         {
@@ -208,7 +208,7 @@ namespace DeltaAux.Input
             };
             if (action == null) return;
             var a = map.FindAction(action);
-            if (a.bindings.Count == 0) defaultInvert[action] = b.invert;   // 첫 물리 축의 반전을 기본값으로
+            if (a.bindings.Count == 0) defaultInvert[action] = b.invert;   // the first physical axis's invert is the default
             AddPaths(a, hand, controls);
         }
 
@@ -217,7 +217,7 @@ namespace DeltaAux.Input
             foreach (var c in controls) a.AddBinding($"<Joystick>{{{hand}}}/{c}");
         }
 
-        /// <summary>keybindings.json 토큰 → 경로. "R1" = 오른손 트리거, "L5" = 왼손 button5, "RHatUp" = 오른손 햇 위.</summary>
+        /// <summary>keybindings.json token → path. "R1" = right-hand trigger, "L5" = left-hand button5, "RHatUp" = right-hand hat up.</summary>
         public static string TokenToPath(string tok)
         {
             if (string.IsNullOrWhiteSpace(tok) || tok.Length < 2) return null;
@@ -236,7 +236,7 @@ namespace DeltaAux.Input
         }
 
         // ─────────────────────────────────────────────
-        //  읽기 (HotasDuoSource)
+        //  Reading (HotasDuoSource)
         // ─────────────────────────────────────────────
         public static bool IsSlider(string action) => SliderAxes.Contains(action);
 
@@ -244,7 +244,7 @@ namespace DeltaAux.Input
             action == KeyBindings.ReverseThrottle || action == KeyBindings.StrafeLeft || action == KeyBindings.StrafeRight
             || action == KeyBindings.Up || action == KeyBindings.Down;
 
-        // ── HOTAS 옵션 (JSON 저장) ──
+        // ── HOTAS options (saved to JSON) ──
         public static ThrottleMode Throttle { get; private set; } = ThrottleMode.CenterZero;
         public static ReverseMode Reverse { get; private set; } = ReverseMode.Hold;
 
@@ -263,8 +263,8 @@ namespace DeltaAux.Input
         }
 
         /// <summary>
-        /// 앞으로만 쓰로틀: 레버 값(-1 맨 아래 … +1 맨 위, Invert 적용 뒤) → 전진 0..1, 후진이면 음수.
-        /// 맨 아래 deadzone 안은 0 (정지).
+        /// Forward-only throttle: lever value (-1 bottom … +1 top, after Invert) → forward 0..1, negative when reversing.
+        /// Within the bottom deadzone it is 0 (stop).
         /// </summary>
         public static float ForwardThrottle(float lever, bool reverse, float deadzone = 0.04f)
         {
@@ -299,7 +299,7 @@ namespace DeltaAux.Input
         }
 
         /// <summary>
-        /// FBW 선택 메뉴가 이 동작의 컨트롤을 가로챔: 토글 버튼과 같은 컨트롤(늘), 메뉴가 열려 있으면 메뉴 햇과 같은 햇.
+        /// The FBW selector menu captures this action's control: the same control as the toggle button (always), the same hat as the menu hat while the menu is open.
         /// </summary>
         public static bool CapturedByRadial(string action)
         {
@@ -316,12 +316,12 @@ namespace DeltaAux.Input
             foreach (var c in a.controls)
                 foreach (var o in owner.controls)
                     for (var p = c; p != null; p = p.parent)
-                        if (p == o) return true;   // 같은 컨트롤이거나 그 하위 (hat/up ⊂ hat)
+                        if (p == o) return true;   // same control or a child of it (hat/up ⊂ hat)
             return false;
         }
 
         // ─────────────────────────────────────────────
-        //  설정 변경 (UI) — 모두 자동 저장
+        //  Settings changes (UI) — all auto-saved
         // ─────────────────────────────────────────────
         public static void SetInvert(string action, bool value)
         {
@@ -330,13 +330,13 @@ namespace DeltaAux.Input
             Save();
         }
 
-        /// <summary>좌우 장치 지정 저장 (HotasDuoSource.AssignHand가 부름).</summary>
+        /// <summary>Saves the left/right device assignment (called by HotasDuoSource.AssignHand).</summary>
         public static void SetHand(HosasHand hand, string stableId, int rank)
         {
             Ensure();
             if (hand == HosasHand.Right) { RightId = stableId ?? ""; RightRank = rank; }
             else { LeftId = stableId ?? ""; LeftRank = rank; }
-            // 같은 장치를 반대 손에도 지정해 둔 상태면 반대 손 지정을 지움 (남은 스틱이 반대 손이 됨)
+            // if the same device was also assigned to the other hand, clear the other hand (the remaining stick becomes the other hand)
             if (hand == HosasHand.Right && LeftId == RightId && LeftRank == RightRank) { LeftId = ""; LeftRank = -1; }
             if (hand == HosasHand.Left && LeftId == RightId && LeftRank == RightRank) { RightId = ""; RightRank = -1; }
             Save();
@@ -372,12 +372,12 @@ namespace DeltaAux.Input
         }
 
         /// <summary>
-        /// 클릭 리바인딩: 다음에 움직인 조이스틱 컨트롤로 바인딩 0번을 바꾸고 나머지 기본 바인딩은 끔.
-        ///   · 좌우 지정된 조이스틱만 후보 (생성 경로에 {LeftHand}/{RightHand} — 손 구분 유지)
-        ///   · 떨림 방지: 크기 0.5 넘게 움직여야 함 (시작할 때 이미 기울어 있던 축은 더 움직여야 함)
-        ///   · 버튼 동작: 스틱 축 · 트위스트 · 베이스 쓰로틀 슬라이더 제외 / 축 동작: 버튼 · 햇 제외
-        ///   · Esc = 취소
-        /// done(true = 바뀜).
+        /// Click rebinding: replaces binding 0 with the next joystick control that moves and disables the other default bindings.
+        ///   · only left/right-assigned joysticks are candidates (generated path has {LeftHand}/{RightHand} — keeps the hand distinction)
+        ///   · jitter guard: must move more than 0.5 (axes already deflected at the start must move further)
+        ///   · button actions: exclude stick axes · twist · base throttle slider / axis actions: exclude buttons · hats
+        ///   · Esc = cancel
+        /// done(true = changed).
         /// </summary>
         public static bool StartRebind(string action, Action<bool> done)
         {
@@ -387,7 +387,7 @@ namespace DeltaAux.Input
             bool hat = a.expectedControlType == "Dpad";
             bool axis = !hat && a.type == InputActionType.Value;
             bool wasEnabled = map.enabled;
-            map.Disable();   // 리바인딩 중엔 액션이 꺼져 있어야 함
+            map.Disable();   // actions must be disabled during rebinding
 
             var op = a.PerformInteractiveRebinding(0)
                 .WithControlsHavingToMatchPath($"<Joystick>{{{LeftUsage}}}")
@@ -417,7 +417,7 @@ namespace DeltaAux.Input
             }
             op.OnComplete(o =>
                 {
-                    for (int i = 1; i < a.bindings.Count; i++) a.ApplyBindingOverride(i, "");   // 나머지 기본 바인딩 끔
+                    for (int i = 1; i < a.bindings.Count; i++) a.ApplyBindingOverride(i, "");   // disable the other default bindings
                     Finish(o, wasEnabled);
                     Save();
                     done?.Invoke(true);
@@ -444,11 +444,11 @@ namespace DeltaAux.Input
             if (enable) map.Enable();
         }
 
-        /// <summary>잡힌 컨트롤 → "&lt;Joystick&gt;{RightHand}/button3" (그 장치의 손 태그 포함).</summary>
+        /// <summary>Captured control → "&lt;Joystick&gt;{RightHand}/button3" (including that device's hand tag).</summary>
         static string GeneratePath(InputControl c)
         {
             string hand = HandOf(c.device);
-            if (hand == null) return null;   // (후보 제한 때문에 오지 않음)
+            if (hand == null) return null;   // (doesn't happen because of the candidate restriction)
             return $"<Joystick>{{{hand}}}" + c.path.Substring(c.device.path.Length);
         }
 
@@ -463,7 +463,7 @@ namespace DeltaAux.Input
             return null;
         }
 
-        /// <summary>UI 표시: "오른손 Button 3 / 오른손 Hat Up" (꺼진 바인딩 · 빈 자리는 빼고).</summary>
+        /// <summary>UI display: "Right Button 3 / Right Hat Up" (disabled bindings · empty slots omitted).</summary>
         public static string Describe(string action)
         {
             var a = Map.FindAction(action);
@@ -473,12 +473,12 @@ namespace DeltaAux.Input
             {
                 string p = a.bindings[i].effectivePath;
                 if (string.IsNullOrEmpty(p)) continue;
-                string hand = p.Contains("{" + RightUsage + "}") ? "오른손 " : p.Contains("{" + LeftUsage + "}") ? "왼손 " : "";
+                string hand = p.Contains("{" + RightUsage + "}") ? "Right " : p.Contains("{" + LeftUsage + "}") ? "Left " : "";
                 string ctl = InputControlPath.ToHumanReadableString(p, InputControlPath.HumanReadableStringOptions.OmitDevice);
                 string s = hand + ctl;
                 if (!parts.Contains(s)) parts.Add(s);
             }
-            return parts.Count > 0 ? string.Join(" / ", parts) : "(없음)";
+            return parts.Count > 0 ? string.Join(" / ", parts) : "(none)";
         }
 
         public static bool IsOverridden(string action)
@@ -518,7 +518,7 @@ namespace DeltaAux.Input
             if (map == null) return;
             var d = new FileData
             {
-                note = "HOSAS 바인딩 (게임 안 F1 메뉴에서 바꿈). rightStick/leftStick = 장치 ID, rank = 같은 ID 중 연결 순서. " +
+                note = "HOSAS bindings (changed in the in-game F1 menu). rightStick/leftStick = device ID, rank = connection order among the same ID. " +
                        "bindingOverrides = Input System SaveBindingOverridesAsJson",
                 rightStick = RightId, rightRank = RightRank, leftStick = LeftId, leftRank = LeftRank,
                 throttleMode = Throttle.ToString(), reverseMode = Reverse.ToString(),
@@ -535,12 +535,12 @@ namespace DeltaAux.Input
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[HOSAS] {FilePath} 저장 실패: {ex.Message}");
+                Debug.LogWarning($"[HOSAS] Failed to save {FilePath}: {ex.Message}");
             }
             Changed?.Invoke();
         }
 
-        /// <summary>파일이 있으면 읽음 (없으면 기본값 — 좌우 지정은 예전 F9 저장값을 이어받음).</summary>
+        /// <summary>Reads the file if it exists (otherwise defaults — left/right assignment carries over the legacy F9 saved value).</summary>
         public static void Load()
         {
             if (map == null) { Ensure(); return; }
@@ -574,18 +574,18 @@ namespace DeltaAux.Input
                 }
                 else
                 {
-                    RightId = PlayerPrefsSafe.GetString(HotasDuoSource.RightIdPref);   // 예전 F9 지정
+                    RightId = PlayerPrefsSafe.GetString(HotasDuoSource.RightIdPref);   // legacy F9 assignment
                     if (int.TryParse(PlayerPrefsSafe.GetString(HotasDuoSource.RightRankPref), out int r)) RightRank = r;
                 }
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[HOSAS] {FilePath} 읽기 실패 — 기본 바인딩 사용: {ex.Message}");
+                Debug.LogWarning($"[HOSAS] Failed to read {FilePath} — using default bindings: {ex.Message}");
             }
             Changed?.Invoke();
         }
 
-        /// <summary>테스트용: 모두 버리고 다음 사용 때 새로 만듦.</summary>
+        /// <summary>For tests: discards everything and rebuilds on next use.</summary>
         public static void ResetForTests(PilotInputSettings settings = null)
         {
             CancelRebind();

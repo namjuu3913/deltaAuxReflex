@@ -6,164 +6,164 @@ using UnityEngine;
 namespace DeltaAux.Flight
 {
     /// <summary>
-    /// 모듈형 플라이바이와이어 — 기동 모드(FlightMode) × 보조 레이어(AssistLayer) 매트릭스.
+    /// Modular fly-by-wire — flight mode (FlightMode) × assist layer (AssistLayer) matrix.
     ///
-    /// 한 물리 틱 (ShipFlight.HandleFlight가 부름):
-    ///   Tick ─ 모드 · 레이어 변경 감지, 임시 레이어 승격 타이머, 치명적 위협 판정, 가중치 보간
-    ///   ShapePilot ─ 조종사 입력 증폭
-    ///   (TacticalAssistBridge.Blend ─ AI 협조 보조 / 위협 회피, 이 컨트롤러의 aiAssist · aiOverride 가중치로 제한)
-    ///   ShapeCommands ─ CruiseAssist → AI 오버라이드 주입 → Auto-GCAS 명령 정리 · 기수 회피
-    ///   ConfigureFbw ─ FlyByWire 감쇠 · 자세 유지 · 회전 보조(뉴턴 회전) 배율
+    /// One physics tick (called by ShipFlight.HandleFlight):
+    ///   Tick ─ detect mode · layer changes, temporary layer promotion timer, critical threat check, weight blending
+    ///   ShapePilot ─ pilot input amplification
+    ///   (TacticalAssistBridge.Blend ─ AI coop assist / threat evasion, limited by this controller's aiAssist · aiOverride weights)
+    ///   ShapeCommands ─ CruiseAssist → AI override injection → Auto-GCAS command trimming · nose avoidance
+    ///   ConfigureFbw ─ FlyByWire damping · attitude hold · rotation assist (Newtonian rotation) multipliers
     ///   (FlyByWire.Step)
-    ///   ApplyForces ─ 중력(상쇄) → 공력 정렬 → GCAS 강제 회피 추력 → AI 회피 추력
+    ///   ApplyForces ─ gravity (compensated) → aero alignment → GCAS forced evade thrust → AI evade thrust
     ///
-    /// 모드 · 레이어가 바뀌면 모든 가중치를 shared.blendTime(기본 0.4 s) 동안 smoothstep으로 보간 (VR 멀미 방지).
+    /// When mode · layer change, all weights are blended with smoothstep over shared.blendTime (default 0.4 s) (prevents VR motion sickness).
     ///
-    /// AI 레이어 (AssistLayer): L3 LLM + NIL / L2 LLM / L1 없음. L1 · L2에서 PANIC(BciLayerLink가 SetPanicEvasion)이면
-    ///   OpenDecider(NIL) 자동 회피만 켬 — 협조 보조 · 오버라이드는 그대로 꺼짐.
-    /// Barebone: 레이어와 무관한 기계식 안정화 한 가지, 중력 상쇄 없음, BCI · LLM · NIL · 자동 회피 전부 꺼짐
-    ///   (진입하면 PANIC 회피 · 임시 레이어 승격 해제. 조종사가 고른 레이어는 기억했다가 Barebone을 나가면 다시 적용).
-    /// Ground Skim (Normal · Extreme · Barebone): 지면 위 고도(AGL)가 skimEnterAltitude 이하면 자동 진입, skimExitAltitude 이상이면 해제
-    ///   (히스테리시스). 진입 중엔 기체 피치 · 롤 0° 고정(요만 스틱), 이동은 수평 헤딩 기준, 고도는 상승 · 하강 입력(heave)으로만 —
-    ///   시선 · 피치로는 못 바꿈. 중력은 지면 효과로 상쇄 (Barebone 포함), 수직 속도는 지면 효과 감쇠.
-    /// 이 컴포넌트가 없으면 ShipFlight는 예전과 똑같이 동작 (중력 없음 · FlyByWire 값 그대로).
+    /// AI layers (AssistLayer): L3 LLM + NIL / L2 LLM / L1 none. On L1 · L2 in PANIC (BciLayerLink calls SetPanicEvasion)
+    ///   only OpenDecider (NIL) auto-evasion turns on — coop assist · override stay off.
+    /// Barebone: a single layer-independent mechanical stabilization, no gravity compensation, BCI · LLM · NIL · auto-evasion all off
+    ///   (entering releases PANIC evasion · temporary layer promotion. The pilot's chosen layer is remembered and reapplied on leaving Barebone).
+    /// Ground Skim (Normal · Extreme · Barebone): enters automatically when height above ground (AGL) is at or below skimEnterAltitude, exits at or above skimExitAltitude
+    ///   (hysteresis). While active, ship pitch · roll are locked at 0° (only yaw by stick), translation is relative to the horizontal heading, altitude only via up · down input (heave) —
+    ///   gaze · pitch can't change it. Gravity is cancelled by ground effect (Barebone included), vertical velocity is damped by ground effect.
+    /// Without this component ShipFlight behaves exactly as before (no gravity · FlyByWire values as-is).
     /// </summary>
     [RequireComponent(typeof(ShipFlight))]
     [DefaultExecutionOrder(-55)]
     public sealed class FbwModeController : MonoBehaviour, IFbwAiHook
     {
-        [Header("State (플레이 중 바꾸면 보간되어 반영)")]
+        [Header("State (changes during play are blended in)")]
         [SerializeField] FlightMode flightMode = FlightMode.Normal;
         [SerializeField] AssistLayer assistLayer = AssistLayer.L3_ActiveAI;
 
-        [Header("Normal (롤만 0° 고정 — 피치 · 요는 스틱 · 마우스)")]
-        [Tooltip("Normal · Ground Skim에서 오른손 스틱 좌우(롤 축) 입력을 좌우 선회(요)로 — 끄면 트위스트만 요")]
+        [Header("Normal (only roll locked at 0° — pitch · yaw by stick · mouse)")]
+        [Tooltip("In Normal · Ground Skim, right stick left/right (roll axis) input becomes a left/right turn (yaw) — off = only twist yaws")]
         public bool useRollAxisAsYawInNormal = true;
-        [Tooltip("Normal 기체 피치 한계 (±°) — 마우스 · 스틱 피치로 기수를 올리고 내림, 이동은 기수 방향 (Ground Skim이면 0° 고정)")]
+        [Tooltip("Normal ship pitch limit (±°) — mouse · stick pitch raises and lowers the nose, translation follows the nose (0° locked in Ground Skim)")]
         [Range(10f, 85f)] public float normalPitchLimit = 65f;
-        [Tooltip("수평 고정 자세 추종 고유진동수 (rad/s, 임계 감쇠) — 클수록 단단하게")]
+        [Tooltip("Level-lock attitude tracking natural frequency (rad/s, critically damped) — larger is stiffer")]
         [Range(2f, 20f)] public float normalAttitudeOmega = 8f;
 
-        [Header("Ground Skim (Normal · Extreme · Barebone 자동)")]
-        [Tooltip("지면 가까이에서 자동 Ground Skim")]
+        [Header("Ground Skim (automatic in Normal · Extreme · Barebone)")]
+        [Tooltip("Automatic Ground Skim near the ground")]
         [SerializeField] bool groundSkimEnabled = true;
-        [Tooltip("지면 위 고도(AGL)가 이 값(m) 이하로 내려가면 진입")]
+        [Tooltip("Enter when height above ground (AGL) drops to or below this (m)")]
         [SerializeField, Min(0f)] float skimEnterAltitude = 25f;
-        [Tooltip("이 값(m) 이상으로 올라가야 해제 — 진입 고도보다 높게 (히스테리시스, 경계에서 깜빡임 방지)")]
+        [Tooltip("Exits only above this (m) — higher than the entry altitude (hysteresis, prevents flicker at the boundary)")]
         [SerializeField, Min(0f)] float skimExitAltitude = 40f;
-        [Tooltip("지면 효과 수직 감쇠 (1/s) — 상승 · 하강 입력이 없으면 수직 속도를 잡음 (Barebone처럼 감쇠가 약한 모드도 고도 유지)")]
+        [Tooltip("Ground effect vertical damping (1/s) — catches vertical velocity without up · down input (holds altitude even in weakly damped modes like Barebone)")]
         [SerializeField, Range(0f, 6f)] float groundEffectDamping = 1.5f;
-        [Tooltip("Ground Skim 중 Auto-GCAS가 바로 아래 지면을 무시하는 최소 높이 (m) — 하강 키로 이 높이까지는 내려감. " +
-                 "실제 기준 = 이 값 + 하강 속도 × skimGcasLead (빠르게 내려가면 더 일찍 개입)")]
+        [Tooltip("Minimum height (m) at which Auto-GCAS ignores the ground directly below during Ground Skim — the down key can descend to this height. " +
+                 "Actual threshold = this + descent speed × skimGcasLead (intervenes earlier when descending fast)")]
         [SerializeField, Min(0f)] float skimGcasFloor = 4f;
-        [Tooltip("Ground Skim GCAS 바닥 높이에 더하는 하강 속도 여유 (s)")]
+        [Tooltip("Descent speed margin added to the Ground Skim GCAS floor height (s)")]
         [SerializeField, Range(0f, 2f)] float skimGcasLead = 0.6f;
-        [Tooltip("Ground Skim GCAS 무시는 감지 지점이 바로 아래 지면 + 이 높이(m) 이하일 때만 — 앞쪽 오르막은 GCAS가 막음")]
+        [Tooltip("Ground Skim ignores GCAS only when the detected point is at or below the ground directly below + this height (m) — GCAS still blocks upslopes ahead")]
         [SerializeField, Min(0f)] float skimSlopeMargin = 1.5f;
 
-        [Header("Cruise throttle (조이스틱 베이스 쓰로틀 슬라이더)")]
-        [Tooltip("슬라이더 방향 반전 (T.16000M: 앞으로 밀면 raw가 작아짐 → 켬)")]
+        [Header("Cruise throttle (joystick base throttle slider)")]
+        [Tooltip("Invert slider direction (T.16000M: pushing forward lowers raw → on)")]
         public bool invertThrottleSlider = true;
-        [Tooltip("슬라이더가 없을 때 (키보드 · 에디터 테스트) 쓰는 쓰로틀 0..1")]
+        [Tooltip("Throttle 0..1 used when there's no slider (keyboard · editor tests)")]
         [Range(0f, 1f)] public float debugCruiseThrottle = 0.3f;
-        [Tooltip("지금 적용 중인 쓰로틀 (읽기 전용). 0..1 × ShipFlight.speedLimitMax = 목표 순항 속도")]
+        [Tooltip("Throttle currently applied (read-only). 0..1 × ShipFlight.speedLimitMax = target cruise speed")]
         [Range(0f, 1f)] [SerializeField] float cruiseThrottle;
 
-        [Header("Tuning (에셋을 지정하면 에셋 값 우선)")]
+        [Header("Tuning (asset values take priority when an asset is assigned)")]
         public FbwTuning tuningAsset;
         public FbwModeTable table = new FbwModeTable();
         public FbwSharedSettings shared = new FbwSharedSettings();
 
-        [SerializeField, HideInInspector] int cruiseSpecVersion;   // 0 = 옛 씬 값 (Awake · OnValidate에서 한 번 새 Cruise 기본값으로)
+        [SerializeField, HideInInspector] int cruiseSpecVersion;   // 0 = old scene values (moved to the new Cruise defaults once in Awake · OnValidate)
 
-        [Header("Live (읽기 전용 — 지금 적용 중인 보간된 가중치)")]
+        [Header("Live (read-only — blended weights currently applied)")]
         [SerializeField] FbwProfile live = FbwProfile.Legacy;
         [SerializeField] string liveStatus = "";
 
-        /// <summary>기동 모드가 바뀜 (새 모드).</summary>
+        /// <summary>Flight mode changed (new mode).</summary>
         public event Action<FlightMode> OnFlightModeChanged;
-        /// <summary>실제 적용 레이어가 바뀜 (임시 승격 · 해제 포함).</summary>
+        /// <summary>The applied layer changed (including temporary promotion · release).</summary>
         public event Action<AssistLayer> OnAssistLayerChanged;
-        /// <summary>Auto-GCAS 작동 시작 (장애물까지 거리 m).</summary>
+        /// <summary>Auto-GCAS started acting (distance to the obstacle m).</summary>
         public event Action<float> OnGCASActivated;
         public event Action OnGCASDeactivated;
-        /// <summary>치명적 위협 플래그가 새로 켜짐 (근거).</summary>
+        /// <summary>The critical threat flag newly turned on (rationale).</summary>
         public event Action<string> OnCriticalThreat;
-        /// <summary>Ground Skim 진입(true) / 해제(false).</summary>
+        /// <summary>Ground Skim entered (true) / exited (false).</summary>
         public event Action<bool> OnGroundSkimChanged;
-        /// <summary>PANIC 자동 회피(L1 · L2) 켜짐(true) / 꺼짐(false).</summary>
+        /// <summary>PANIC auto-evasion (L1 · L2) on (true) / off (false).</summary>
         public event Action<bool> OnPanicEvasionChanged;
 
-        // ── 상태 ──
+        // ── State ──
         public FlightMode Mode => appliedMode;
-        /// <summary>조종사가 고른 레이어 (임시 승격과 무관).</summary>
+        /// <summary>The layer the pilot chose (independent of temporary promotion).</summary>
         public AssistLayer BaseLayer => assistLayer;
-        /// <summary>지금 적용 중인 레이어 (임시 승격 중이면 승격된 값).</summary>
+        /// <summary>The layer currently applied (the promoted value during temporary promotion).</summary>
         public AssistLayer EffectiveLayer => layerOverrideLeft > 0f ? layerOverride : assistLayer;
         public bool IsLayerOverridden => layerOverrideLeft > 0f;
         public float LayerOverrideTimeLeft => layerOverrideLeft;
-        /// <summary>지금 적용 중인 (보간된) 가중치.</summary>
+        /// <summary>The (blended) weights currently applied.</summary>
         public FbwProfile Current => live;
         public bool IsBlending => blendT < Blend;
-        /// <summary>보간 진행 0..1 (1 = 끝).</summary>
+        /// <summary>Blend progress 0..1 (1 = done).</summary>
         public float BlendProgress => Mathf.Clamp01(blendT / Blend);
         public bool CriticalThreat => criticalLeft > 0f;
         public string CriticalReason { get; private set; } = "";
         public AutoGcas Gcas { get; } = new AutoGcas();
         public CruiseAssist Cruise { get; } = new CruiseAssist();
-        /// <summary>GCAS가 지금 실제로 개입 중인가 (위험 × 가중치).</summary>
+        /// <summary>Whether GCAS is actually intervening now (danger × weight).</summary>
         public bool GcasActive => Gcas.Danger * live.gcas > 0f;
-        /// <summary>FBW가 켜져 있고 이 컨트롤러가 충돌 방지를 맡음 (TacticalAssistBridge는 자기 회피 대신 이 값을 씀).</summary>
+        /// <summary>FBW is on and this controller handles collision prevention (TacticalAssistBridge uses this instead of its own avoidance).</summary>
         public bool HandlesCollision => isActiveAndEnabled && fbw != null && fbw.IsActive;
-        /// <summary>AI 협조 보조 가중치 0..1.</summary>
+        /// <summary>AI coop assist weight 0..1.</summary>
         public float AiAssistWeight => live.aiAssist;
         public bool AllowsAiOverride => AiOverrideWeight(false) >= 0.5f;
-        /// <summary>AI 위협 회피(급회피 부스트 · 다단 기동)가 지금 허용되는가 (L3, 또는 L1 · L2 PANIC).</summary>
+        /// <summary>Whether AI threat evasion (emergency evade boost · multi-stage maneuvers) is allowed now (L3, or L1 · L2 in PANIC).</summary>
         public bool AllowsAiEvasion => AiEvasionWeight(false) >= 0.5f;
-        /// <summary>AI 위협 회피를 아예 안 하는 상태가 아님 (치명적 위협 전용 가중치도 허용으로 봄) — ThreatAdvisor가 NIL에 물을지.</summary>
+        /// <summary>Not in a state that never does AI threat evasion (a critical-only weight counts as allowed) — whether ThreatAdvisor asks NIL.</summary>
         public bool EvasionPermitted => live.aiEvasion >= 0.01f || PanicEvasionActive;
 
-        /// <summary>BCI · LLM · NIL이 살아 있는 모드 (Barebone = false).</summary>
+        /// <summary>A mode where BCI · LLM · NIL are alive (Barebone = false).</summary>
         public bool AiSystemsEnabled => appliedMode != FlightMode.Barebone;
-        /// <summary>BCI(뇌파 · Bio-FSM PANIC)를 반영 (Barebone = false — PANIC 자체가 없음).</summary>
+        /// <summary>Applies BCI (brainwave · Bio-FSM PANIC) (Barebone = false — no PANIC at all).</summary>
         public bool BciEnabled => AiSystemsEnabled;
-        /// <summary>AI 레이어가 실제로 적용 중인 레이어 (Barebone이면 null).</summary>
+        /// <summary>The AI layer actually in effect (null in Barebone).</summary>
         public AssistLayer? ActiveAiLayer => AiSystemsEnabled ? EffectiveLayer : (AssistLayer?)null;
-        /// <summary>LLM(표적 우선순위) 허용 — L2 · L3.</summary>
+        /// <summary>LLM (target priority) allowed — L2 · L3.</summary>
         public bool AllowsLlm => AiSystemsEnabled && EffectiveLayer.UsesLlm();
-        /// <summary>NIL(OpenDecider) 허용 — L3, 또는 L1 · L2 PANIC 자동 회피 중 (회피 질의만).</summary>
+        /// <summary>NIL (OpenDecider) allowed — L3, or during L1 · L2 PANIC auto-evasion (evasion queries only).</summary>
         public bool AllowsNil => AiSystemsEnabled && (EffectiveLayer.UsesNil() || PanicEvasionActive);
-        /// <summary>PANIC으로 OpenDecider 자동 회피가 켜져 있음 (BciLayerLink가 계속 갱신, Barebone이면 false).</summary>
+        /// <summary>OpenDecider auto-evasion is on due to PANIC (kept refreshed by BciLayerLink, false in Barebone).</summary>
         public bool PanicEvasionActive => panicEvadeLeft > 0f && AiSystemsEnabled;
         public float PanicEvasionTimeLeft => PanicEvasionActive ? panicEvadeLeft : 0f;
 
-        /// <summary>Ground Skim 중 (자동, 히스테리시스).</summary>
+        /// <summary>In Ground Skim (automatic, hysteresis).</summary>
         public bool GroundSkimActive => skimActive;
-        /// <summary>Ground Skim 보간 가중치 0..1.</summary>
+        /// <summary>Ground Skim blend weight 0..1.</summary>
         public float GroundSkimWeight => skimW;
-        /// <summary>마지막으로 잰 지면 위 고도 (m, 지면 없으면 ∞).</summary>
+        /// <summary>Last measured height above ground (m, ∞ if no ground).</summary>
         public float GroundAltitude { get; private set; } = float.PositiveInfinity;
-        /// <summary>지금 모드가 Ground Skim을 쓰는 모드 (Normal · Extreme · Barebone).</summary>
+        /// <summary>The current mode uses Ground Skim (Normal · Extreme · Barebone).</summary>
         public bool SkimAllowedInMode => appliedMode != FlightMode.Cruise;
         public float SkimEnterAltitude { get => skimEnterAltitude; set { skimEnterAltitude = Mathf.Max(value, 0f); ClampSkim(); } }
         public float SkimExitAltitude { get => skimExitAltitude; set { skimExitAltitude = Mathf.Max(value, 0f); ClampSkim(); } }
         public bool GroundSkimEnabled { get => groundSkimEnabled; set => groundSkimEnabled = value; }
-        /// <summary>최고속 제한 가중치 (Barebone = 0).</summary>
+        /// <summary>Top speed limit weight (Barebone = 0).</summary>
         public float SpeedGovernor => live.speedGovernor;
-        /// <summary>이번 틱 AI가 명령에 섞인 정도 (주입 + 전술 AI 중 큰 쪽).</summary>
+        /// <summary>How much AI was mixed into the command this tick (the larger of injection and tactical AI).</summary>
         public float AiIntervention { get; private set; }
         public string Source { get; private set; } = "";
-        /// <summary>지금 적용 중인 순항 쓰로틀 0..1 (진입 합류 중이면 합류 값).</summary>
+        /// <summary>Cruise throttle currently applied 0..1 (the merge value while merging on entry).</summary>
         public float CruiseThrottle => cruiseThrottle;
-        /// <summary>슬라이더(또는 debugCruiseThrottle)가 가리키는 쓰로틀 0..1.</summary>
+        /// <summary>Throttle 0..1 indicated by the slider (or debugCruiseThrottle).</summary>
         public float ThrottleInput { get; private set; }
-        /// <summary>쓰로틀 입력이 물리 슬라이더에서 오는가 (false = debugCruiseThrottle).</summary>
+        /// <summary>Whether throttle input comes from a physical slider (false = debugCruiseThrottle).</summary>
         public bool ThrottleFromSlider { get; private set; }
-        /// <summary>쓰로틀이 정하는 목표 순항 속도 (m/s) — 쓰로틀 1 = 지금 최고 속력 (PANIC이면 + 보너스).</summary>
+        /// <summary>Target cruise speed set by the throttle (m/s) — throttle 1 = current max speed (+ bonus in PANIC).</summary>
         public float CruiseTargetSpeed => cruiseThrottle * SpeedMax;
-        /// <summary>쓰로틀이 전진 출력을 맡는 중 (Cruise, 보간 가중치 > 0).</summary>
+        /// <summary>The throttle is handling forward output (Cruise, blend weight > 0).</summary>
         public bool ThrottleActive => live.fighterInput > 0.001f;
-        /// <summary>ShipFlight 최고속 제한의 하한 — 쓰로틀 목표 속도를 최고속 제한이 막지 않게.</summary>
+        /// <summary>Floor for the ShipFlight top speed limit — so the top speed limit doesn't block the throttle target speed.</summary>
         public float CruiseSpeedCeiling => ThrottleActive ? CruiseTargetSpeed * 1.05f : 0f;
 
         ShipFlight ship;
@@ -185,7 +185,7 @@ namespace DeltaAux.Flight
         float bridgeAuthority;
         float throttleMergeFrom, throttleMergeT = float.PositiveInfinity;
 
-        // AI 주입
+        // AI injection
         Vector3 aiT, aiR;
         float aiAuth, aiLeft;
         bool aiCritical;
@@ -193,29 +193,29 @@ namespace DeltaAux.Flight
         float aiAvoidAccel, aiAvoidLeft;
         bool aiAvoidCritical;
 
-        /// <summary>기동 한계 가속도 (m/s²): gLimit 1 = cruiseMaxG, 보간 중엔 100 g(사실상 없음)에서 부드럽게.</summary>
+        /// <summary>Maneuver limit acceleration (m/s²): gLimit 1 = cruiseMaxG, blended smoothly from 100 g (effectively none) during blending.</summary>
         float ManeuverAccel => Mathf.Lerp(100f, S.cruiseMaxG, Mathf.Clamp01(live.gLimit)) * 9.81f;
 
-        /// <summary>지난 물리 틱의 선회 가속도 (g, 속도 방향과 수직 성분) — 튜닝 · 테스트용.</summary>
+        /// <summary>Turn acceleration of the last physics tick (g, component perpendicular to velocity) — for tuning · tests.</summary>
         public float TurnG { get; private set; }
         Vector3 prevVel;
 
         FbwModeTable Table => tuningAsset != null ? tuningAsset.table : table;
         FbwSharedSettings S => tuningAsset != null ? tuningAsset.shared : shared;
-        /// <summary>지금 쓰는 공통 설정 (튜닝 에셋이 있으면 그것).</summary>
+        /// <summary>The shared settings in use (the tuning asset if any).</summary>
         public FbwSharedSettings Shared => S;
-        /// <summary>AI 회피 부스트 속도 (m/s).</summary>
+        /// <summary>AI evade boost speed (m/s).</summary>
         public float EvasionBoostSpeed => S.evasionBoostSpeed;
         float Blend => Mathf.Max(currentBlend > 0f ? currentBlend : S.blendTime, 0.01f);
 
         void OnValidate()
         {
             if (FbwModeTable.MigrateCruise(ref cruiseSpecVersion, table, shared))
-                Debug.Log("[FBW] 모드 × 레이어 표를 새 기본값으로 바꿈 (v8: L3 LLM+NIL / L2 LLM / L1 없음, Normal 시선 이동, Barebone 단일) — 씬을 저장하세요.");
+                Debug.Log("[FBW] Mode × layer table updated to new defaults (v8: L3 LLM+NIL / L2 LLM / L1 none, Normal look-to-move, single Barebone) — save the scene.");
             ClampSkim();
         }
 
-        /// <summary>해제 고도는 진입 고도보다 최소 1 m 위 (히스테리시스가 0이면 경계에서 깜빡임).</summary>
+        /// <summary>Exit altitude is at least 1 m above entry altitude (with 0 hysteresis it flickers at the boundary).</summary>
         void ClampSkim()
         {
             if (skimExitAltitude < skimEnterAltitude + 1f) skimExitAltitude = skimEnterAltitude + 1f;
@@ -229,17 +229,17 @@ namespace DeltaAux.Flight
             body = GetComponent<Rigidbody>();
             appliedMode = flightMode;
             appliedLayer = EffectiveLayer;
-            live = Target();   // 시작은 보간 없이
+            live = Target();   // start without blending
             ClampSkim();
         }
 
         void OnDisable()
         {
-            if (fbw != null) fbw.Scales = FbwAssistScales.Identity;   // 꺼지면 FlyByWire 값 그대로
+            if (fbw != null) fbw.Scales = FbwAssistScales.Identity;   // when off, FlyByWire values as-is
         }
 
         // ─────────────────────────────────────────────
-        //  외부 API
+        //  External API
         // ─────────────────────────────────────────────
         public void SetFlightMode(FlightMode mode)
         {
@@ -254,8 +254,8 @@ namespace DeltaAux.Flight
         }
 
         /// <summary>
-        /// 위기 상황: duration 동안 레이어를 layer로 (보통 L3 승격). 끝나면 원래 레이어로 보간 복귀.
-        /// releaseBlend > 0이면 복귀할 때만 그 시간(s)으로 보간 (제어권을 천천히 돌려줌). 같은 값으로 계속 부르면 유지.
+        /// Crisis: sets the layer to layer for duration (usually promoting to L3). Afterwards blends back to the original layer.
+        /// With releaseBlend > 0 only the return blends over that time (s) (hands control back slowly). Calling repeatedly with the same value keeps it.
         /// </summary>
         public void SetTemporaryLayerOverride(AssistLayer layer, float duration, float releaseBlend = -1f)
         {
@@ -269,8 +269,8 @@ namespace DeltaAux.Flight
         float currentBlend = -1f, overrideReleaseBlend = -1f;
 
         /// <summary>
-        /// 쓰로틀을 지금 전진 속도 비율에서 다시 시작해 blendTime 동안 슬라이더 값으로 합류
-        /// (Cruise 진입 · 리스폰 때 자동 — 슬라이더 위치와 속도가 달라도 출력이 한 번에 튀지 않게).
+        /// Restarts the throttle from the current forward speed ratio and merges into the slider value over blendTime
+        /// (automatic on Cruise entry · respawn — so output doesn't jump at once even if slider position and speed differ).
         /// </summary>
         public void SyncCruiseThrottle()
         {
@@ -279,7 +279,7 @@ namespace DeltaAux.Flight
             throttleMergeT = 0f;
         }
 
-        /// <summary>쓰로틀 1의 속도 = 지금 최고 속력 (PANIC이면 + 보너스).</summary>
+        /// <summary>Speed at throttle 1 = current max speed (+ bonus in PANIC).</summary>
         float SpeedMax => Mathf.Max(ship != null ? ship.TopSpeed : 0f, 1f);
 
         public void ClearTemporaryLayerOverride()
@@ -289,8 +289,8 @@ namespace DeltaAux.Flight
         }
 
         /// <summary>
-        /// PANIC 자동 회피 (BciLayerLink가 PANIC 동안 계속 부름): hold(s) 동안 AI 위협 회피 · NIL 회피 질의를 켬.
-        /// L1 · L2용 (L3는 원래 켜져 있음), 협조 보조 · 오버라이드는 켜지 않음. Barebone에서는 무시하고 false.
+        /// PANIC auto-evasion (called continuously by BciLayerLink during PANIC): enables AI threat evasion · NIL evasion queries for hold (s).
+        /// For L1 · L2 (L3 has it on already); coop assist · override are not enabled. Ignored in Barebone, returns false.
         /// </summary>
         public bool SetPanicEvasion(float hold)
         {
@@ -311,7 +311,7 @@ namespace DeltaAux.Flight
             bool on = PanicEvasionActive;
             if (on == panicEvadeWas) return;
             panicEvadeWas = on;
-            Debug.Log(on ? $"[FBW] PANIC 자동 회피 ON ({EffectiveLayer.Label()})" : "[FBW] PANIC 자동 회피 OFF");
+            Debug.Log(on ? $"[FBW] PANIC auto-evasion ON ({EffectiveLayer.Label()})" : "[FBW] PANIC auto-evasion OFF");
             OnPanicEvasionChanged?.Invoke(on);
         }
 
@@ -352,7 +352,7 @@ namespace DeltaAux.Flight
             aiLeft = aiAvoidLeft = 0f;
         }
 
-        /// <summary>AI 오버라이드 가중치 — aiCriticalOnly면 치명적 위협(또는 critical 주입)일 때만.</summary>
+        /// <summary>AI override weight — with aiCriticalOnly, only for a critical threat (or a critical injection).</summary>
         public float AiOverrideWeight(bool criticalHint)
         {
             float w = live.aiOverride;
@@ -360,7 +360,7 @@ namespace DeltaAux.Flight
             return w * Mathf.Lerp(1f, critOk ? 1f : 0f, Mathf.Clamp01(live.aiCriticalOnly));
         }
 
-        /// <summary>AI 위협 회피 가중치 — aiCriticalOnly면 치명적 위협(또는 criticalHint)일 때만. PANIC 자동 회피면 1.</summary>
+        /// <summary>AI threat evasion weight — with aiCriticalOnly, only for a critical threat (or criticalHint). 1 during PANIC auto-evasion.</summary>
         public float AiEvasionWeight(bool criticalHint)
         {
             if (PanicEvasionActive) return 1f;
@@ -368,23 +368,23 @@ namespace DeltaAux.Flight
             return live.aiEvasion * Mathf.Lerp(1f, critOk ? 1f : 0f, Mathf.Clamp01(live.aiCriticalOnly));
         }
 
-        /// <summary>전술 AI(TacticalAssistBridge)가 이번 틱 쓴 개입 가중치를 알림 — Extreme에서 회전 명령이 듣게.</summary>
+        /// <summary>Reports the intervention weight the tactical AI (TacticalAssistBridge) used this tick — so rotation commands take effect in Extreme.</summary>
         public void ReportAiAuthority(float w) => bridgeAuthority = Mathf.Max(bridgeAuthority, Mathf.Clamp01(w));
 
-        /// <summary>리스폰 · 순간이동: 고도/속도 기억 · AI 주입 초기화.</summary>
+        /// <summary>Respawn · teleport: resets altitude/speed memory · AI injection.</summary>
         public void ResetState()
         {
-            levelActive = false;   // 리스폰 자세에서 다시 잡음
+            levelActive = false;   // recapture from the respawn attitude
             Cruise.Reset();
             Gcas.Clear();
             ClearAiInjection();
             criticalLeft = 0f;
             SyncCruiseThrottle();
-            UpdateGroundSkim(0f, true);   // 리스폰 지점 고도로 바로 (보간 없이)
+            UpdateGroundSkim(0f, true);   // straight to the respawn point's altitude (no blending)
         }
 
         // ─────────────────────────────────────────────
-        //  파이프라인 (ShipFlight가 부름)
+        //  Pipeline (called by ShipFlight)
         // ─────────────────────────────────────────────
         public void Tick(float dt)
         {
@@ -399,7 +399,7 @@ namespace DeltaAux.Flight
             UpdateGroundSkim(dt, false);
 
             blendT += dt;
-            FbwProfile target = Target();   // 매 틱 다시 읽음 → 인스펙터 실시간 튜닝
+            FbwProfile target = Target();   // re-read every tick → live Inspector tuning
             live = blendT >= Blend ? target : FbwProfile.Lerp(blendFrom, target, Mathf.SmoothStep(0f, 1f, blendT / Blend));
             liveStatus = $"{appliedMode} {EffectiveLayer}" + (IsLayerOverridden ? $" (temp {layerOverrideLeft:0.0}s)" : "") +
                          (IsBlending ? $" blend {BlendProgress:0.00}" : "") + (CriticalThreat ? " CRITICAL" : "") +
@@ -418,11 +418,11 @@ namespace DeltaAux.Flight
         }
 
         // ─────────────────────────────────────────────
-        //  Ground Skim: AGL 히스테리시스 (진입 ≤ enter, 해제 ≥ exit)
+        //  Ground Skim: AGL hysteresis (enter ≤ enter, exit ≥ exit)
         // ─────────────────────────────────────────────
         static readonly RaycastHit[] skimHits = new RaycastHit[4];
 
-        /// <summary>지면 위 고도 (m): 지형 · 수면(GroundProbe)과 아래로 쏜 레이캐스트(World 레이어 메시) 중 가까운 쪽. 없으면 ∞.</summary>
+        /// <summary>Height above ground (m): the closer of terrain · water (GroundProbe) and a downward raycast (World layer meshes). ∞ if none.</summary>
         float MeasureGroundAltitude()
         {
             Vector3 p = body != null ? body.position : transform.position;
@@ -435,7 +435,7 @@ namespace DeltaAux.Flight
             return agl;
         }
 
-        /// <summary>AGL 측정 → 진입 · 해제 판정 → 가중치 보간 (snap이면 보간 없이). Cruise · 꺼짐이면 해제.</summary>
+        /// <summary>AGL measurement → enter · exit decision → weight blending (no blending with snap). Exits in Cruise · when disabled.</summary>
         void UpdateGroundSkim(float dt, bool snap)
         {
             GroundAltitude = MeasureGroundAltitude();
@@ -454,39 +454,39 @@ namespace DeltaAux.Flight
             skimW = snap ? target : Mathf.MoveTowards(skimW, target, dt / Blend);
         }
 
-        /// <summary>수평 고정 가중치 = max(모드의 지평선 고정, Ground Skim).</summary>
+        /// <summary>Level-lock weight = max(the mode's horizon lock, Ground Skim).</summary>
         float LevelWeight => Mathf.Max(Mathf.Clamp01(live.worldUp), Mathf.SmoothStep(0f, 1f, skimW));
 
         // ─────────────────────────────────────────────
-        //  롤 고정 자세 (Normal · Ground Skim): 롤 0°, Normal = 요 + 피치(±한계) 스틱 · 마우스, Ground Skim = 피치도 0°
+        //  Roll-locked attitude (Normal · Ground Skim): roll 0°, Normal = yaw + pitch (±limit) by stick · mouse, Ground Skim = pitch 0° too
         // ─────────────────────────────────────────────
         bool levelActive;
         float levelYaw, levelPitch, levelEntryRoll, levelEntryPitch, levelEntryPitchAbs, levelT;
 
         /// <summary>
-        /// 이동 · 부스트 명령의 기준 좌표 — 롤 고정이면 롤 없는 기수 (Normal: 헤딩 + 피치, Ground Skim: 수평 헤딩), 그 밖은 기체.
-        /// (sway, heave, surge) 명령을 이 회전으로 월드 방향으로.
+        /// Reference frame for translation · boost commands — with roll locked, the nose without roll (Normal: heading + pitch, Ground Skim: horizontal heading), otherwise the ship.
+        /// (sway, heave, surge) commands are rotated into world directions by this.
         /// </summary>
         public Quaternion CommandFrame => levelActive && LevelWeight >= 0.5f ? Quaternion.Euler(-levelPitch, levelYaw, 0f) : transform.rotation;
-        /// <summary>목표 헤딩 · 피치 (°, 피치 + = 위). 기체 자세 목표 = (LevelPitch, LevelYaw, 롤 0°).</summary>
+        /// <summary>Target heading · pitch (°, pitch + = up). Ship attitude target = (LevelPitch, LevelYaw, roll 0°).</summary>
         public float LevelYaw => levelYaw;
         public float LevelPitch => levelPitch;
-        /// <summary>이동 기준 방향 (월드) — Normal = 목표 기수, Ground Skim = 수평 헤딩, 그 밖은 기수.</summary>
+        /// <summary>Translation reference direction (world) — Normal = target nose, Ground Skim = horizontal heading, otherwise the nose.</summary>
         public Vector3 LookDirection => CommandFrame * Vector3.forward;
-        /// <summary>롤 고정 자세 제어 중인가 (Normal · Ground Skim).</summary>
+        /// <summary>Whether roll-locked attitude control is active (Normal · Ground Skim).</summary>
         public bool VirtualLookActive => levelActive && LevelWeight >= 0.5f;
-        /// <summary>Ground Skim 중: 피치 입력 차단, 기체 피치 0° (고도는 상승 · 하강으로만).</summary>
+        /// <summary>In Ground Skim: pitch input blocked, ship pitch 0° (altitude only via up · down).</summary>
         public bool PitchLocked => VirtualLookActive && skimActive;
-        /// <summary>Normal 기체 피치가 한계(±normalPitchLimit)에 닿았는가.</summary>
+        /// <summary>Whether the Normal ship pitch reached its limit (±normalPitchLimit).</summary>
         public bool PitchAtLimit => VirtualLookActive && !skimActive && Mathf.Abs(levelPitch) >= normalPitchLimit - 0.05f;
 
-        /// <summary>지금 자세에서 시작: 헤딩 · 시선 피치는 기수 그대로, 기체 피치 · 롤은 blendTime 동안 0°로 (뒤집혀 들어와도 한 번에 안 뒤집힘).</summary>
+        /// <summary>Start from the current attitude: heading · gaze pitch keep the nose, ship pitch · roll go to 0° over blendTime (doesn't flip at once even entering inverted).</summary>
         void StartLevel()
         {
             Vector3 f = transform.forward;
             levelYaw = Mathf.Abs(f.y) < 0.999f ? Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg : transform.eulerAngles.y;
             levelEntryPitch = Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg;
-            levelPitch = skimW >= 0.5f ? 0f : levelEntryPitch;   // Ground Skim은 피치 0°
+            levelPitch = skimW >= 0.5f ? 0f : levelEntryPitch;   // Ground Skim is pitch 0°
             levelEntryPitchAbs = Mathf.Abs(levelPitch);
             Quaternion noRoll = Quaternion.Euler(-levelEntryPitch, levelYaw, 0f);
             float roll = (Quaternion.Inverse(noRoll) * transform.rotation).eulerAngles.z;
@@ -496,9 +496,9 @@ namespace DeltaAux.Flight
         }
 
         /// <summary>
-        /// 조종사 입력 정리: ① 입력 증폭 (±1 한계 유지)
-        /// ② 전투기식 입력 (Cruise, fighterInput 가중치 — 보간 중엔 부드럽게 0으로): 왼쪽 스틱 평행이동 X · Y · Z 전부 차단.
-        ///    전진 출력은 쓰로틀 슬라이더 → cruiseThrottle → CruiseAssist (ShapeCommands). 회전(오른쪽 스틱)은 그대로.
+        /// Pilot input shaping: ① input amplification (keeps the ±1 limit)
+        /// ② fighter-style input (Cruise, fighterInput weight — smoothly to 0 during blending): blocks all left stick translation X · Y · Z.
+        ///    Forward output is throttle slider → cruiseThrottle → CruiseAssist (ShapeCommands). Rotation (right stick) unchanged.
         /// </summary>
         public void ShapePilot(ref Vector3 trans, ref Vector3 rot, in PilotCommand c, float dt)
         {
@@ -511,14 +511,14 @@ namespace DeltaAux.Flight
             UpdateThrottle(c, dt);
             float w = Mathf.Clamp01(live.fighterInput);
             if (w > 0.001f) trans *= 1f - w;
-            // 수평 고정 (Normal · Ground Skim): 롤 축 입력 → 요 (롤은 안 씀)
+            // level lock (Normal · Ground Skim): roll axis input → yaw (roll unused)
             float wu = LevelWeight;
             if (wu > 0.001f && useRollAxisAsYawInNormal)
             {
                 rot.y = Mathf.Clamp(rot.y + rot.z * wu, -1f, 1f);
                 rot.z *= 1f - wu;
             }
-            // Ground Skim: 피치 · 롤 입력 차단 — 고도는 상승 · 하강(heave)으로만
+            // Ground Skim: pitch · roll input blocked — altitude only via up · down (heave)
             float sk = Mathf.SmoothStep(0f, 1f, skimW);
             if (sk > 0.001f)
             {
@@ -527,7 +527,7 @@ namespace DeltaAux.Flight
             }
         }
 
-        /// <summary>슬라이더 -1..1 → 0..1 (InverseLerp, 반전), 없으면 debugCruiseThrottle. 진입 합류 중이면 smoothstep으로 섞음.</summary>
+        /// <summary>Slider -1..1 → 0..1 (InverseLerp, inverted), otherwise debugCruiseThrottle. Mixed with smoothstep while merging on entry.</summary>
         void UpdateThrottle(in PilotCommand c, float dt)
         {
             ThrottleFromSlider = c.hasThrottleSlider;
@@ -553,7 +553,7 @@ namespace DeltaAux.Flight
                 linDrag = fbw.linDrag * live.linearDamping;
             }
 
-            // 순항 보조
+            // cruise assist
             float throttleSpeed = ThrottleActive ? CruiseTargetSpeed : -1f;
             if (live.autoLevel > 0.001f || live.altitudeHold > 0.001f || live.cruiseSpeedHold > 0.001f || live.terrainFollow > 0.001f
                 || throttleSpeed >= 0f)
@@ -562,7 +562,7 @@ namespace DeltaAux.Flight
             else
                 Cruise.Reset();
 
-            // AI 오버라이드 주입 (조종사가 조작 중인 축은 그대로)
+            // AI override injection (axes the pilot is using stay as-is)
             float injW = 0f;
             if (aiLeft > 0f)
             {
@@ -580,10 +580,10 @@ namespace DeltaAux.Flight
             if (live.gcas > 0.001f)
             {
                 Gcas.Sense(body, transform, CommandFrame * trans, s, CombatLayers.Mask(CombatLayers.World));
-                // Ground Skim: 고도는 상승 · 하강 키로 바꾸는 게 정상 → 바로 아래 지면은 바닥 높이(+ 하강 속도 여유)까지 GCAS 무시
-                // (벽 · 경사면 등 옆 장애물과 바닥 근처 충돌 보호는 그대로)
-                // 감지한 지점이 지금 바로 아래 지면보다 높으면(앞쪽 오르막 · 둔덕) 무시하지 않음 — 45° 미만 경사도 '바닥'으로
-                // 보던 탓에 고속 스킴 중 앞 언덕으로 GCAS가 꺼져 그대로 박고 기체가 구르던 것
+                // Ground Skim: changing altitude with the up · down keys is normal → GCAS ignores the ground directly below down to the floor height (+ descent speed margin)
+                // (collision protection against side obstacles like walls · slopes and near the floor stays)
+                // not ignored if the detected point is higher than the ground directly below (upslope · mound ahead) — slopes under 45° used to count as 'floor'
+                // so during fast skimming GCAS turned off for a hill ahead, the ship flew straight into it and tumbled
                 if (skimActive && Gcas.Active && Gcas.Normal.y > 0.7f && !float.IsInfinity(GroundAltitude))
                 {
                     float floor = skimGcasFloor + Mathf.Max(-body.linearVelocity.y, 0f) * skimGcasLead;
@@ -604,12 +604,12 @@ namespace DeltaAux.Flight
             gcasWasActive = gcasOn;
         }
 
-        /// <param name="rot">이번 틱 최종 회전 명령 (pitch, yaw, roll) — Normal 목표 자세 적분에 씀.</param>
+        /// <param name="rot">Final rotation command this tick (pitch, yaw, roll) — used to integrate the Normal target attitude.</param>
         public void ConfigureFbw(FlyByWire f, Vector3 rot, float dt)
         {
             if (f == null) return;
             var s = S;
-            // 롤 고정: 요 = 월드 Y축, 피치 = 스틱 · 마우스 (Ground Skim이면 0°로), 롤 목표는 진입 값 → 0°
+            // roll lock: yaw = world Y axis, pitch = stick · mouse (0° in Ground Skim), roll target from the entry value → 0°
             float wu = LevelWeight;
             Quaternion attTarget = Quaternion.identity, heading = transform.rotation;
             Vector3 attRate = Vector3.zero;
@@ -625,16 +625,16 @@ namespace DeltaAux.Flight
                 levelYaw = Mathf.Repeat(levelYaw + yawRate * dt + 180f, 360f) - 180f;
                 float pitchBefore = levelPitch;
                 if (skimW > 0.001f)
-                    levelPitch = Mathf.MoveTowards(levelPitch, 0f, rateP * 0.5f * dt);   // Ground Skim: 기체 피치 0° 고정 (고도는 heave로만)
+                    levelPitch = Mathf.MoveTowards(levelPitch, 0f, rateP * 0.5f * dt);   // Ground Skim: ship pitch locked at 0° (altitude only via heave)
                 else
                 {
-                    // Normal: 마우스 · 스틱 피치 = 기체 피치 (롤만 0° 고정) — 진입 피치가 한계 밖이면 blendTime 동안 한계로 좁힘
+                    // Normal: mouse · stick pitch = ship pitch (only roll locked at 0°) — if the entry pitch is beyond the limit, narrow to the limit over blendTime
                     float lim = Mathf.Lerp(Mathf.Max(levelEntryPitchAbs, normalPitchLimit), normalPitchLimit, k);
                     levelPitch = Mathf.Clamp(levelPitch + Mathf.Clamp(rot.x, -1f, 1f) * rateP * dt, -lim, lim);
                 }
-                heading = Quaternion.Euler(-levelPitch, levelYaw, 0f);   // 이동 기준 = 기수 (요 + 피치, 롤 없음)
+                heading = Quaternion.Euler(-levelPitch, levelYaw, 0f);   // translation reference = nose (yaw + pitch, no roll)
                 attTarget = Quaternion.Euler(-levelPitch, levelYaw, levelEntryRoll * (1f - k));
-                // 앞먹임: 요 = 월드 위축, 피치 = 수평 오른쪽 축 (Euler(-p): p 증가 = 기수 올림 = 오른쪽 축 기준 음의 회전)
+                // feed-forward: yaw = world up axis, pitch = horizontal right axis (Euler(-p): increasing p = nose up = negative rotation about the right axis)
                 float pitchRate = dt > 1e-6f ? (levelPitch - pitchBefore) / dt : 0f;
                 Vector3 rightAxis = Quaternion.Euler(0f, levelYaw, 0f) * Vector3.right;
                 attRate = (Vector3.up * yawRate - rightAxis * pitchRate) * Mathf.Deg2Rad;
@@ -650,7 +650,7 @@ namespace DeltaAux.Flight
                 sasLin = live.lateralDamping,
                 attitude = live.attitudeHold,
                 rateAuthority = live.rateAuthority,
-                // AI가 순간 개입하는 동안은 회전 명령이 회전 속도로 듣게 (Extreme L3)
+                // while the AI intervenes momentarily, rotation commands act as rotation rates (Extreme L3)
                 rotationAssist = Mathf.Max(live.rotationalDamping, AiIntervention),
                 antiSpin = live.antiSpin,
                 antiSpinRate = s.antiSpinRate,
@@ -663,7 +663,7 @@ namespace DeltaAux.Flight
         public void ApplyForces(float dt)
         {
             var s = S;
-            // Ground Skim = 지면 효과: 중력 상쇄 (Barebone 포함) + 상승 · 하강 입력이 없으면 수직 속도 감쇠
+            // Ground Skim = ground effect: gravity compensation (Barebone included) + vertical velocity damping without up · down input
             float sk = Mathf.SmoothStep(0f, 1f, skimW);
             AntiGravity.Apply(body, Mathf.Max(live.antiGravity, sk));
             if (sk > 0.001f && groundEffectDamping > 0f && Mathf.Abs(lastHeave) < s.pilotDeadzone)
@@ -682,19 +682,19 @@ namespace DeltaAux.Flight
             }
         }
 
-        /// <summary>부스트 · 돌진이 장애물 쪽인가.</summary>
+        /// <summary>Whether a boost · charge heads toward an obstacle.</summary>
         public bool IsBlockingDirection(Vector3 worldDir) => live.gcas > 0.5f && Gcas.IsBlocking(worldDir);
 
         // ─────────────────────────────────────────────
         FbwProfile Target() => Table.Get(appliedMode, EffectiveLayer);
 
-        /// <summary>모드 · 실제 레이어가 바뀌었으면 지금 값에서 새 목표로 보간 시작 + 이벤트 (인스펙터 변경도 여기서 잡힘).</summary>
+        /// <summary>If the mode · applied layer changed, start blending from the current values to the new target + events (Inspector changes are caught here too).</summary>
         void ApplyStateChanges()
         {
             bool modeChanged = appliedMode != flightMode;
             bool layerChanged = appliedLayer != EffectiveLayer;
             if (!modeChanged && !layerChanged) return;
-            // 임시 승격이 끝나 원래 레이어로 돌아가는 보간이면 지정한 반환 시간, 그 밖은 기본 blendTime
+            // returning to the original layer after a temporary promotion uses the specified return time, otherwise the default blendTime
             bool releasing = layerChanged && !IsLayerOverridden && overrideReleaseBlend > 0f;
             currentBlend = releasing ? overrideReleaseBlend : -1f;
             if (releasing) overrideReleaseBlend = -1f;
@@ -704,10 +704,10 @@ namespace DeltaAux.Flight
             {
                 var old = appliedMode;
                 appliedMode = flightMode;
-                Cruise.Reset();   // 새 모드에서 고도 · 속도 다시 기억
+                Cruise.Reset();   // remember altitude · speed again in the new mode
                 if (appliedMode == FlightMode.Barebone)
                 {
-                    // Barebone: BCI · AI 전부 꺼짐 → PANIC 회피 · 임시 승격 · AI 주입 해제 (조종사가 고른 레이어는 기억)
+                    // Barebone: BCI · AI all off → release PANIC evasion · temporary promotion · AI injection (the pilot's chosen layer is remembered)
                     panicEvadeLeft = 0f;
                     layerOverrideLeft = 0f;
                     criticalLeft = 0f;
@@ -715,7 +715,7 @@ namespace DeltaAux.Flight
                     UpdatePanicEvent();
                     if (ship != null) ship.ClearPanicForBarebone();
                 }
-                if (appliedMode == FlightMode.Cruise && old != FlightMode.Cruise) SyncCruiseThrottle();   // 진입 순간 출력 튐 방지
+                if (appliedMode == FlightMode.Cruise && old != FlightMode.Cruise) SyncCruiseThrottle();   // prevents an output jump at the moment of entry
                 Debug.Log($"[FBW] mode {old} → {appliedMode} ({EffectiveLayer})");
                 OnFlightModeChanged?.Invoke(appliedMode);
             }
@@ -727,7 +727,7 @@ namespace DeltaAux.Flight
             }
         }
 
-        /// <summary>나를 노리는 미사일이 missileCriticalTtc 안에 오면 치명적 위협.</summary>
+        /// <summary>Critical threat if a missile aimed at me arrives within missileCriticalTtc.</summary>
         void DetectCriticalMissile()
         {
             if (body == null) return;
@@ -747,7 +747,7 @@ namespace DeltaAux.Flight
         }
 
         // ─────────────────────────────────────────────
-        //  Inspector 테스트 (컴포넌트 ⋮ 메뉴, 플레이 중)
+        //  Inspector tests (component ⋮ menu, during play)
         // ─────────────────────────────────────────────
         [ContextMenu("FBW Test/Next Flight Mode")]
         void TestNextMode() => SetFlightMode((FlightMode)(((int)flightMode + 1) % 4));

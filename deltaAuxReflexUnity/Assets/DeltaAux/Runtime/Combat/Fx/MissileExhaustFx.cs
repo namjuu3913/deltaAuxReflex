@@ -4,13 +4,13 @@ using UnityEngine.Rendering;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 미사일 후연 · 노즐 화염 (미사일의 자식 "Exhaust").
-    ///   Boost   : 굵고 짙은 연기 (월드 공간, 수명 동안 커지며 옅어짐) + 밝은 화염 + 점광원
-    ///   Sustain : 연기 방출량 · 크기 · 진하기 감소, 화염 작아짐
-    ///   Coast   : 새 연기 · 트레일 방출 즉시 중단, 화염 · 광원 끔 → "모터가 꺼진 미사일"이 눈으로 보임
-    ///   Detach  : 기폭 직전 부모 해제(SetParent(null)) → 뿜어 둔 연기 · 트레일이 lingerTime 동안 남았다가 스스로 삭제
-    /// 원거리 시인성: 연기 입자 최소 화면 크기(minParticleSize), 트레일 폭 · 화염 크기를 카메라 거리에 비례해 하한 보정.
-    /// VR 비용: 소프트 파티클 끔 · 입자 상한 · 그림자 없음 · 거리 기반 방출(빠른 미사일도 일정 밀도).
+    /// Missile smoke trail · nozzle flame (the missile's child "Exhaust").
+    ///   Boost   : thick dense smoke (world space, grows and fades over its lifetime) + bright flame + point light
+    ///   Sustain : less smoke emission · size · density, smaller flame
+    ///   Coast   : new smoke · trail emission stops immediately, flame · light off → a "motor-out missile" is visible to the eye
+    ///   Detach  : unparented right before detonation (SetParent(null)) → emitted smoke · trail linger for lingerTime, then self-destruct
+    /// Long-range visibility: minimum on-screen smoke particle size (minParticleSize); trail width · flame size get a floor proportional to camera distance.
+    /// VR cost: soft particles off · particle cap · no shadows · distance-based emission (constant density even for fast missiles).
     /// </summary>
     public sealed class MissileExhaustFx : MonoBehaviour
     {
@@ -31,7 +31,7 @@ namespace DeltaAux.Combat
         public bool Detached => detached;
         public bool Emitting => smoke != null && smoke.emission.enabled && smoke.isEmitting;
 
-        /// <summary>코드로 연기 · 트레일 · 화염을 만든다 (프리팹이 없을 때). 노즐 = 미사일 뒤끝.</summary>
+        /// <summary>Creates smoke · trail · flame in code (when there is no prefab). Nozzle = rear end of the missile.</summary>
         public static MissileExhaustFx Build(Transform missile, float nozzleZ, ExhaustSettings s)
         {
             var go = new GameObject("Exhaust");
@@ -43,8 +43,8 @@ namespace DeltaAux.Combat
             return fx;
         }
 
-        /// <summary>빠진 부품만 만든다 (프리팹에 일부만 있어도 됨).</summary>
-        /// <param name="smokeMat">에디터에서 프리팹을 만들 때 재질 에셋 (런타임은 비워 두면 FxMaterials).</param>
+        /// <summary>Creates only the missing parts (fine if the prefab has some of them).</summary>
+        /// <param name="smokeMat">Material asset when building the prefab in the editor (at runtime, leave empty for FxMaterials).</param>
         public void CreateParts(Material smokeMat = null, Material glowMat = null)
         {
             var s = settings;
@@ -64,7 +64,7 @@ namespace DeltaAux.Combat
                 main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
                 main.startColor = s.boostSmokeColor;
                 main.maxParticles = s.maxParticles;
-                main.gravityModifier = -0.002f;   // 아주 약간 떠오름
+                main.gravityModifier = -0.002f;   // rises very slightly
                 main.playOnAwake = false;
                 main.scalingMode = ParticleSystemScalingMode.Shape;
                 var em = smoke.emission;
@@ -83,7 +83,7 @@ namespace DeltaAux.Combat
                 g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.95f, 0.85f), 0f), new GradientColorKey(Color.white, 0.08f), new GradientColorKey(Color.white, 1f) },
                           new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.7f, 0.3f), new GradientAlphaKey(0f, 1f) });
                 col.color = g;
-                var noise = smoke.noise;   // 바람에 흩어짐 (저품질 1옥타브)
+                var noise = smoke.noise;   // dispersed by wind (low quality, 1 octave)
                 noise.enabled = true;
                 noise.strength = 0.6f;
                 noise.frequency = 0.08f;
@@ -122,7 +122,7 @@ namespace DeltaAux.Combat
             if (plume == null)
             {
                 var pg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                DestroyImmediate(pg.GetComponent<Collider>());   // 즉시: Destroy는 프레임 끝까지 남아 물리에 잡힘
+                DestroyImmediate(pg.GetComponent<Collider>());   // immediately: Destroy lingers until the end of the frame and gets caught by physics
                 pg.name = "Plume";
                 pg.transform.SetParent(transform, false);
                 pg.transform.localPosition = new Vector3(0f, 0f, -0.3f);
@@ -143,12 +143,12 @@ namespace DeltaAux.Combat
                 plumeLight.range = s.lightRange;
                 plumeLight.intensity = s.lightIntensity;
                 plumeLight.shadows = LightShadows.None;
-                plumeLight.renderMode = LightRenderMode.ForceVertex;   // 픽셀 광원 비용 없이
+                plumeLight.renderMode = LightRenderMode.ForceVertex;   // without per-pixel light cost
             }
             if (Application.isPlaying) Init();
         }
 
-        /// <summary>발사 시: 부스트 상태로 방출 시작.</summary>
+        /// <summary>On launch: start emitting in the boost state.</summary>
         public void Init()
         {
             plumeRenderer = plume != null ? plume.GetComponent<MeshRenderer>() : null;
@@ -157,7 +157,7 @@ namespace DeltaAux.Combat
             if (smoke != null) smoke.Play(true);
         }
 
-        /// <summary>추진 단계에 맞춰 연기 · 트레일 · 화염 바꿈.</summary>
+        /// <summary>Changes smoke · trail · flame to match the propulsion phase.</summary>
         public void SetPhase(MotorPhase p, bool force = false)
         {
             if (!force && p == phase) return;
@@ -182,7 +182,7 @@ namespace DeltaAux.Combat
                         main.startColor = s.sustainSmokeColor;
                         break;
                     default:
-                        em.enabled = false;   // 연소 종료 — 새 연기 없음 (이미 뿜은 연기는 월드에 남음)
+                        em.enabled = false;   // burnout — no new smoke (already emitted smoke stays in the world)
                         break;
                 }
             }
@@ -217,7 +217,7 @@ namespace DeltaAux.Combat
                 float size = phase == MotorPhase.Boost ? s.boostPlumeSize : s.sustainPlumeSize;
                 size = Mathf.Max(size, d * s.plumeMinAngularSize) * flicker;
                 plume.localScale = new Vector3(size, size, size);
-                plume.rotation = Quaternion.LookRotation(plume.position - cam.transform.position, cam.transform.up);   // 빌보드
+                plume.rotation = Quaternion.LookRotation(plume.position - cam.transform.position, cam.transform.up);   // billboard
                 if (plumeRenderer != null)
                 {
                     var c = s.plumeColor;
@@ -229,8 +229,8 @@ namespace DeltaAux.Combat
         }
 
         /// <summary>
-        /// 기폭 · 명중 직전: 부모에서 떼어 월드에 남김. 새 방출은 멈추고, 이미 뿜은 연기와 트레일은
-        /// 자연스럽게 사라진 뒤(lingerTime) 오브젝트 삭제.
+        /// Right before detonation · impact: detach from the parent and leave it in the world. New emission stops, and once the emitted smoke and trail
+        /// have faded naturally (lingerTime) the object is destroyed.
         /// </summary>
         public void Detach()
         {

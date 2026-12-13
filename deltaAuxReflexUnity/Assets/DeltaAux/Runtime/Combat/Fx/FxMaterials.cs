@@ -4,16 +4,16 @@ using UnityEngine.Rendering;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 연기 · 화염 · 기만체용 저비용 재질 (URP Particles/Unlit, 소프트 파티클 끔 — Quest VR 대응).
-    /// CombatFx에 재질 에셋이 연결돼 있으면 그것을 (빌드에서 셰이더가 빠지지 않게 — 메뉴 DeltaAux → Combat → Build Missile Assets),
-    /// 없으면 처음 쓸 때 코드로 만든다 (테스트 · 빈 씬).
+    /// Low-cost materials for smoke · fire · countermeasures (URP Particles/Unlit, soft particles off — for Quest VR).
+    /// Uses the material assets linked in CombatFx if present (so shaders are not stripped from builds — menu DeltaAux → Combat → Build Missile Assets),
+    /// otherwise creates them in code on first use (tests · empty scenes).
     /// </summary>
     public static class FxMaterials
     {
         static Material smoke, glow;
         static Texture2D softDot;
 
-        /// <summary>알파 블렌드 연기 (흰 원형 · 가장자리 부드러움).</summary>
+        /// <summary>Alpha-blended smoke (white circle · soft edges).</summary>
         public static Material Smoke
         {
             get
@@ -24,7 +24,7 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>가산 블렌드 발광 (노즐 화염 · 플레어 · 예광탄).</summary>
+        /// <summary>Additive glow (nozzle flame · flares · tracers).</summary>
         public static Material Glow
         {
             get
@@ -35,7 +35,7 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>64×64 원형 그라데이션 (가운데 1 → 가장자리 0).</summary>
+        /// <summary>64×64 radial gradient (center 1 → edge 0).</summary>
         public static Texture2D SoftDot
         {
             get
@@ -59,7 +59,7 @@ namespace DeltaAux.Combat
             }
         }
 
-        /// <summary>URP 파티클 재질 (additive = 가산). 에디터 메뉴도 같은 함수로 에셋을 만든다.</summary>
+        /// <summary>URP particle material (additive = additive blend). The editor menu builds assets with the same function.</summary>
         public static Material Make(bool additive, Texture tex = null)
         {
             var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
@@ -79,7 +79,7 @@ namespace DeltaAux.Combat
                 m.SetFloat("_ZWrite", 0f);
                 m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             }
-            // VR 비용: 소프트 파티클 · 카메라 페이드 · 왜곡 끔
+            // VR cost: soft particles · camera fade · distortion off
             if (m.HasProperty("_SoftParticlesEnabled")) m.SetFloat("_SoftParticlesEnabled", 0f);
             if (m.HasProperty("_CameraFadingEnabled")) m.SetFloat("_CameraFadingEnabled", 0f);
             if (m.HasProperty("_DistortionEnabled")) m.SetFloat("_DistortionEnabled", 0f);

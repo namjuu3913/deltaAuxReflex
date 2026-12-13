@@ -8,22 +8,22 @@ using UnityEngine.XR;
 namespace DeltaAux.Input
 {
     /// <summary>
-    /// 시선 조준 (Godot hud/gaze_reticle.gd의 판정 부분 — 그리기는 TacticalHud).
+    /// Gaze aiming (the decision part of Godot hud/gaze_reticle.gd — drawing is in TacticalHud).
     ///
-    /// 외부 아이트래커(Backend_python/eyetracker/hybrid_eye_tracker.py)가 UDP 127.0.0.1:4242로 보내는 시선 좌표:
-    ///   8바이트 '&lt;ff' = (gaze_x, gaze_y), 0~1 정규화(위가 0) 또는 모니터 픽셀 좌표 (1.5를 넘으면 자동으로 픽셀 모드)
-    /// 시선 조준 버튼(PilotCommand.gazeAim: 마우스 앞 버튼 · Alt · HOTAS 왼손 2 · VR 왼 스틱 클릭)을 누르는 동안:
-    ///   · 실제 시선 위치(GazeViewport)가 부드럽게 따라감 (followSpeed)
-    ///   · 조준 서클(AimViewport)은 락온 대상이 있으면 그 적에 달라붙음 (snapSpeed), 없으면 시선 위치
-    ///   · ShipTargeting이 시선 방향을 조준 기준으로 씀 (우클릭 없이 시선 주변 적 자동 락온)
-    /// 신호가 signalTimeout 동안 없으면 버튼을 눌러도 비활성 (HUD "HMD NO SIGNAL").
-    /// VR 헤드셋 시선: xrGaze = EyeTracking이면 OpenXR Eye Gaze Interaction(&lt;EyeGaze&gt;/pose)을 읽어 같은 경로(FeedDirection)로 넣는다
-    ///   (OpenXR 설정에서 Eye Gaze Interaction Profile을 켜야 함). HeadForward = 머리 정면을 시선으로 (아이트래킹 없는 헤드셋).
-    ///   → 락온 판정 · 조준 서클 · 락온 효과음은 데스크톱 아이트래커와 똑같이 동작.
+    /// Gaze coordinates sent by the external eye tracker (Backend_python/eyetracker/hybrid_eye_tracker.py) to UDP 127.0.0.1:4242:
+    ///   8 bytes '&lt;ff' = (gaze_x, gaze_y), normalized 0~1 (top is 0) or monitor pixel coordinates (switches to pixel mode automatically above 1.5)
+    /// While the gaze aim button (PilotCommand.gazeAim: mouse forward button · Alt · HOTAS left 2 · VR left stick click) is held:
+    ///   · the actual gaze position (GazeViewport) follows smoothly (followSpeed)
+    ///   · the aim circle (AimViewport) snaps to the lock target if there is one (snapSpeed), otherwise the gaze position
+    ///   · ShipTargeting uses the gaze direction as the aiming reference (auto-locks enemies around the gaze without a right click)
+    /// Without a signal for signalTimeout, it stays inactive even with the button held (HUD "HMD NO SIGNAL").
+    /// VR headset gaze: with xrGaze = EyeTracking, reads OpenXR Eye Gaze Interaction (&lt;EyeGaze&gt;/pose) through the same path (FeedDirection)
+    ///   (enable the Eye Gaze Interaction Profile in the OpenXR settings). HeadForward = head forward as gaze (headsets without eye tracking).
+    ///   → lock decisions · aim circle · lock sounds behave exactly like with the desktop eye tracker.
     ///
-    /// VR 머리 방향 조준 (vrHeadAim, 기본 켬): 헤드셋이 있으면 눈 대신 머리 정면을 시선으로 쓰고,
-    ///   버튼 없이 머리가 중앙 원형 UI(롤 링, 기수 기준 autoAimEnterDeg 12.4°)를 벗어나면 자동으로 시선 조준(Y자 조준선 · 주변 적 자동 락온),
-    ///   다시 영역 안으로 들어오면(autoHysteresisDeg 여유) 해제 → 평소처럼 기수 락온.
+    /// VR head aiming (vrHeadAim, on by default): with a headset, the head forward is used as gaze instead of the eyes, and
+    ///   when the head leaves the central round UI (roll ring, autoAimEnterDeg 12.4° from the nose) gaze aiming starts automatically without a button (Y reticle · auto-lock nearby enemies);
+    ///   coming back inside (with autoHysteresisDeg margin) ends it → normal nose lock.
     /// </summary>
     public sealed class GazeTracker : MonoBehaviour
     {
@@ -34,52 +34,52 @@ namespace DeltaAux.Input
         public float signalTimeout = 0.5f;
 
         public enum XrGazeMode { Off, EyeTracking, HeadForward }
-        [Tooltip("VR 헤드셋 시선 입력 (헤드셋이 없으면 무시)")]
+        [Tooltip("VR headset gaze input (ignored without a headset)")]
         public XrGazeMode xrGaze = XrGazeMode.EyeTracking;
-        [Tooltip("실제 헤드셋(머리 방향 · 눈)을 읽음. 테스트는 끔 — 헤드셋이 연결돼 있어도 Feed()로 넣은 시선만 씀")]
+        [Tooltip("Read the real headset (head direction · eyes). Off in tests — only gaze fed via Feed() is used even if a headset is connected")]
         public bool readXrDevices = true;
 
-        [Header("VR 머리 방향 조준")]
-        [Tooltip("VR에서 머리 방향을 시선으로 쓰고, 중앙 락온 영역을 벗어나면 버튼 없이 자동 시선 조준")]
+        [Header("VR head aiming")]
+        [Tooltip("In VR, use the head direction as gaze, and start gaze aiming automatically without a button when it leaves the central lock zone")]
         public bool vrHeadAim = true;
-        [Tooltip("자동 시작 각도 (기수 기준 °) — 기본 = 중앙 원형 UI(롤 링) 반경 12.4°. 0이면 ShipTargeting.lockConeDeg")]
+        [Tooltip("Auto start angle (° from the nose) — default = central round UI (roll ring) radius 12.4°. 0 = ShipTargeting.lockConeDeg")]
         public float autoAimEnterDeg = 12.4f;
-        [Tooltip("영역 안으로 돌아올 때 이만큼 더 들어와야 해제 (°, 경계에서 깜빡임 방지)")]
+        [Tooltip("Must come this much further inside to end when returning (°, avoids flicker at the boundary)")]
         public float autoHysteresisDeg = 3f;
 
-        /// <summary>머리(시선)가 락온 영역을 벗어나 자동 시선 조준 중.</summary>
+        /// <summary>The head (gaze) left the lock zone and automatic gaze aiming is active.</summary>
         public bool AutoActive { get; private set; }
-        /// <summary>자동 시선 조준이 켜지는 각도 (°).</summary>
+        /// <summary>Angle at which automatic gaze aiming starts (°).</summary>
         public float AutoEnterAngle => autoAimEnterDeg > 0f ? autoAimEnterDeg : targeting != null ? targeting.lockConeDeg : 23.6f;
 
-        /// <summary>마지막 시선 신호의 방향 (월드, 조준 활성과 무관) — 미사일 시선 락온용.</summary>
+        /// <summary>Direction of the last gaze signal (world, regardless of aiming state) — for missile gaze locks.</summary>
         public Vector3 RawDirection => cam != null ? cam.ViewportPointToRay(new Vector3(RawNormalized.x, 1f - RawNormalized.y, 0f)).direction : transform.forward;
 
-        /// <summary>마지막 시선 방향이 기수에서 벌어진 각도 (°).</summary>
+        /// <summary>Angle of the last gaze direction away from the nose (°).</summary>
         public float OffAxisDeg { get; private set; }
 
-        /// <summary>마지막 시선 입력 출처: "udp" · "xr-eye" · "xr-head" · "feed".</summary>
+        /// <summary>Source of the last gaze input: "udp" · "xr-eye" · "xr-head" · "feed".</summary>
         public string Source { get; private set; } = "";
 
-        /// <summary>버튼을 누르고 있음.</summary>
+        /// <summary>The button is held.</summary>
         public bool Held { get; private set; }
-        /// <summary>시선 조준 중 (버튼 + 신호 + 억제 아님).</summary>
+        /// <summary>Gaze aiming active (button + signal + not suppressed).</summary>
         public bool IsActive { get; private set; }
-        /// <summary>조준 서클이 락온 대상에 붙어 있음.</summary>
+        /// <summary>The aim circle is snapped to the lock target.</summary>
         public bool IsSnapped { get; private set; }
-        /// <summary>true면 비활성 (미사일 Alt 커서 중) — ShipTargeting이 설정.</summary>
+        /// <summary>Inactive when true (during the missile Alt cursor) — set by ShipTargeting.</summary>
         public bool Suppressed { get; set; }
-        /// <summary>실제 시선 (뷰포트 0~1, 아래가 0 — Unity 규약). 비활성이면 중앙.</summary>
+        /// <summary>Actual gaze (viewport 0~1, bottom is 0 — Unity convention). Center when inactive.</summary>
         public Vector2 GazeViewport { get; private set; } = new Vector2(0.5f, 0.5f);
-        /// <summary>조준 서클 (뷰포트 0~1).</summary>
+        /// <summary>Aim circle (viewport 0~1).</summary>
         public Vector2 AimViewport { get; private set; } = new Vector2(0.5f, 0.5f);
-        /// <summary>마지막으로 받은 정규화 시선 (0~1, 위가 0 — 아이트래커 규약).</summary>
+        /// <summary>Last received normalized gaze (0~1, top is 0 — eye tracker convention).</summary>
         public Vector2 RawNormalized { get; private set; } = new Vector2(0.5f, 0.5f);
         public bool HasSignal => sincePacket < signalTimeout;
 
         public event Action<bool> SignalChanged;
 
-        /// <summary>조준 서클이 달라붙을 대상의 월드 위치 (ShipTargeting이 채움). null이면 없음.</summary>
+        /// <summary>World position the aim circle snaps to (filled by ShipTargeting). null if none.</summary>
         public Func<Vector3?> SnapTarget { get; set; }
 
         ShipFlight ship;
@@ -107,7 +107,7 @@ namespace DeltaAux.Input
             }
             if (!receive) return;
             udp = UdpEndpoint.Listen(listenPort);
-            UdpEndpoint.Warn("GazeTracker", $"127.0.0.1:{listenPort} 바인드", udp);
+            UdpEndpoint.Warn("GazeTracker", $"bind 127.0.0.1:{listenPort}", udp);
         }
 
         void OnDisable()
@@ -120,18 +120,18 @@ namespace DeltaAux.Input
         }
 
         /// <summary>
-        /// 시선 방향 하나 (월드). 카메라 뷰포트로 바꿔 Feed와 같은 경로로 — VR 시선 · 테스트용.
-        /// 카메라 뒤쪽이면 무시.
+        /// One gaze direction (world). Converted to the camera viewport and sent through the same path as Feed — for VR gaze · tests.
+        /// Ignored if behind the camera.
         /// </summary>
         public void FeedDirection(Vector3 worldDir, string source = "feed")
         {
             if (cam == null || worldDir.sqrMagnitude < 1e-8f) return;
             Vector3 vp = cam.WorldToViewportPoint(cam.transform.position + worldDir.normalized * 100f);
             if (vp.z <= 0f) return;
-            RawNormalized = new Vector2(Mathf.Clamp01(vp.x), Mathf.Clamp01(1f - vp.y));   // 픽셀 모드 판정 거치지 않음
+            RawNormalized = new Vector2(Mathf.Clamp01(vp.x), Mathf.Clamp01(1f - vp.y));   // skips the pixel mode check
             sincePacket = 0f;
             Source = source;
-            OffAxisDeg = Vector3.Angle(transform.forward, worldDir);   // 기체(콕핏) 기수 기준
+            OffAxisDeg = Vector3.Angle(transform.forward, worldDir);   // relative to the ship (cockpit) nose
         }
 
         void PollXrGaze()
@@ -139,7 +139,7 @@ namespace DeltaAux.Input
             if (cam == null || !readXrDevices) return;
             if (vrHeadAim && XRSettings.isDeviceActive)
             {
-                FeedDirection(cam.transform.forward, "xr-head");   // 머리 정면 = 시선
+                FeedDirection(cam.transform.forward, "xr-head");   // head forward = gaze
                 return;
             }
             if (xrGaze == XrGazeMode.Off) return;
@@ -148,14 +148,14 @@ namespace DeltaAux.Input
                 if (eyeTracked == null || eyeTracked.activeControl == null || eyeTracked.ReadValue<float>() < 0.5f) return;
                 Quaternion q = eyeRotation.ReadValue<Quaternion>();
                 if (Mathf.Abs(q.x) + Mathf.Abs(q.y) + Mathf.Abs(q.z) + Mathf.Abs(q.w) < 1e-4f) return;
-                // 시선 자세는 추적 공간(= 카메라의 부모, 콕핏 리그) 기준
+                // gaze pose is relative to the tracking space (= the camera's parent, the cockpit rig)
                 Transform space = cam.transform.parent != null ? cam.transform.parent : transform;
                 FeedDirection(space.rotation * (q * Vector3.forward), "xr-eye");
             }
             else if (XRSettings.isDeviceActive) FeedDirection(cam.transform.forward, "xr-head");
         }
 
-        /// <summary>시선 좌표 하나 (0~1 위가 0, 또는 픽셀). 리플레이 · 테스트 · HMD 시선용.</summary>
+        /// <summary>One gaze coordinate (0~1 with top 0, or pixels). For replay · tests · HMD gaze.</summary>
         public void Feed(Vector2 raw)
         {
             if (raw.x > 1.5f || raw.y > 1.5f) pixelMode = true;
@@ -174,7 +174,7 @@ namespace DeltaAux.Input
             if (udp != null)
             {
                 byte[] latest = null;
-                foreach (var p in udp.Poll()) if (p.Length == 8) latest = p;   // 밀린 건 버리고 최신만
+                foreach (var p in udp.Poll()) if (p.Length == 8) latest = p;   // drop backlog, keep only the latest
                 if (latest != null)
                 {
                     Feed(new Vector2(BitConverter.ToSingle(latest, 0), BitConverter.ToSingle(latest, 4)));
@@ -190,7 +190,7 @@ namespace DeltaAux.Input
                 SignalChanged?.Invoke(prevSignal);
             }
 
-            // 자동 시선 조준: VR 머리 방향이 중앙 락온 영역을 벗어나면 (버튼 불필요)
+            // automatic gaze aiming: when the VR head direction leaves the central lock zone (no button needed)
             if (targeting == null) targeting = GetComponent<Combat.ShipTargeting>();
             float enter = AutoEnterAngle;
             bool head = vrHeadAim && HasSignal && Source == "xr-head";
@@ -201,7 +201,7 @@ namespace DeltaAux.Input
             Vector2 target = new Vector2(RawNormalized.x, 1f - RawNormalized.y);
             if (IsActive && !was)
             {
-                // 첫 프레임: 중앙에서 미끄러져 오지 않고 시선 위치에서 바로 시작 (지나가며 엉뚱한 적을 잡지 않게)
+                // first frame: start right at the gaze position instead of sliding in from the center (so nothing wrong is grabbed on the way)
                 GazeViewport = target;
                 AimViewport = target;
             }
@@ -228,10 +228,10 @@ namespace DeltaAux.Input
             }
         }
 
-        /// <summary>실제 시선 방향 (월드).</summary>
+        /// <summary>Actual gaze direction (world).</summary>
         public Vector3 GazeDirection => cam != null ? cam.ViewportPointToRay(new Vector3(GazeViewport.x, GazeViewport.y, 0f)).direction : transform.forward;
 
-        /// <summary>조준 서클 방향 (월드).</summary>
+        /// <summary>Aim circle direction (world).</summary>
         public Vector3 AimDirection => cam != null ? cam.ViewportPointToRay(new Vector3(AimViewport.x, AimViewport.y, 0f)).direction : transform.forward;
 
         public Vector3 Origin => cam != null ? cam.transform.position : transform.position;

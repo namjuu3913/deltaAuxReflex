@@ -8,63 +8,63 @@ using UnityEngine;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 전술 HUD — Godot hud/ (hud.gd · hud_center.gd · target_markers.gd · aim_hex.gd · hud_map.gd · hud_wave.gd)를
-    /// 같은 치수 · 색 · 모양으로 옮긴 것. 기체 고정 · 50 m 시준형 월드 공간 캔버스에 그린다 (VR · 데스크톱 공용).
+    /// Tactical HUD — a port of Godot hud/ (hud.gd · hud_center.gd · target_markers.gd · aim_hex.gd · hud_map.gd · hud_wave.gd)
+    /// with the same dimensions · colors · shapes. Drawn on a ship-fixed, 50 m collimated world space canvas (shared by VR · desktop).
     ///
-    ///   중앙: 좌우 곡선 피치 테이프 + 육각 포인터, 이중 헤딩 레일, 롤 링(초록 수평 눈금), 상단 오각형 · 벌집 육각형,
-    ///         계기 통합 십자선(고도 · 속도 · MAX · 미사일 6칸 · 발칸 열 · 라이플 잔탄 · AI 상태 선 · SYS),
-    ///         경보 화살표 4개 (위협 시 큰 빨간 화살표)
-    ///   마커: 적 ▽ (사거리 밖 둥근 / 안 각진 + 빨간 테두리 / 교전 막대 / 락온 채움 + 거리), 미사일 락온 괄호 + M번호,
-    ///         적 미사일 △ + 내접 ▽, AI 우선순위 P1 P2, 조준 X자 (탐색 · 리드 · 미사일 락온)
-    ///   주변: 우상단 원형 3D 맵, 하단 BRAINWAVE · MAIN CONSOLE · WEAPON SYSTEM 패널, 미사일 경보, 피격 플래시
+    ///   Center: curved pitch tapes left/right + hex pointer, double heading rail, roll ring (green level ticks), top pentagon · honeycomb hexagons,
+    ///         integrated instrument crosshair (altitude · speed · MAX · 6 missile slots · Vulcan heat · rifle ammo · AI status line · SYS),
+    ///         4 warning arrows (big red arrow on threat)
+    ///   Markers: enemy ▽ (rounded out of range / angular in range + red border / engagement bar / filled when locked + distance), missile lock brackets + M number,
+    ///         enemy missile △ + inscribed ▽, AI priority P1 P2, aiming X (search · lead · missile lock)
+    ///   Surroundings: top-right circular 3D map, bottom BRAINWAVE · MAIN CONSOLE · WEAPON SYSTEM panels, missile warning, hit flash
     ///
-    /// 단위: Godot은 화면 픽셀 · "화면 높이 대비 비율"로 그렸다. 여기서는 기준 FOV(80°) 화면 높이를 h 단위로 두고
-    /// 같은 비율을 쓴다 → 데스크톱 FOV 80에서 Godot 화면과 같은 비율. 내부 계산은 Godot 좌표(y 아래가 +).
+    /// Units: Godot drew in screen pixels · "fraction of screen height". Here the reference FOV (80°) screen height is h units and
+    /// the same fractions are used → same proportions as the Godot screen at desktop FOV 80. Internal math uses Godot coordinates (y down is +).
     ///
-    /// layout = Cockpit (전방위 모니터 콕핏, CockpitDisplay 필요) — 모든 UI가 360° 모니터 위에만 뜬다.
-    /// 같은 그리기 코드를 대상만 바꿔 쓴다:
-    ///   중앙     피치 테이프 · 헤딩 레일 · 롤 링 · 계기 십자선(무장 · 탄약 · 과열) · SYS · 미사일 경보 · 터널비전/G 게이지
-    ///            → 모니터 정면에 실제 각도 1:1 (Godot 화면과 같은 크기, AR 앞면에 함께)
-    ///   좌측 창  BRAINWAVE · EEG 4CH(PANIC/RELAX/LOAD/READY) · AI 개입 권한(L1~L4) · 추력/속도 · MAIN CONSOLE
-    ///   우측 창  3D 맵 · RWR · WEAPON SYSTEM
-    ///   AR 층    적 마커 · 미사일 락온 · 우선순위 · 조준 X · 리드 · 시선 Y · 위협 방위 화살표
-    ///            → 모니터 위 실제 방향 (뒤쪽 적도 그 방향에 표시)
-    ///   전술 레이어 (LLM set_tactical_map_layer — TacticalHudLayers.cs): Threat 경보 · Radar 위협 영역 3D 껍질 · Terrain Godot식 지형
+    /// layout = Cockpit (all-around monitor cockpit, requires CockpitDisplay) — all UI appears only on the 360° monitor.
+    /// The same drawing code is reused with different targets:
+    ///   center       pitch tape · heading rail · roll ring · instrument crosshair (weapons · ammo · overheat) · SYS · missile warning · tunnel vision/G gauge
+    ///            → at true 1:1 angles straight ahead on the monitor (same size as the Godot screen, together on the AR front face)
+    ///   left window  BRAINWAVE · EEG 4CH (PANIC/RELAX/LOAD/READY) · AI intervention authority (L1~L4) · thrust/speed · MAIN CONSOLE
+    ///   right window 3D map · RWR · WEAPON SYSTEM
+    ///   AR layer     enemy markers · missile locks · priority · aiming X · lead · gaze Y · threat bearing arrows
+    ///            → true direction on the monitor (enemies behind are shown in that direction too)
+    ///   Tactical layers (LLM set_tactical_map_layer — TacticalHudLayers.cs): Threat warnings · Radar threat zone 3D shells · Terrain Godot-style terrain
     /// </summary>
     [DefaultExecutionOrder(100)]
     public sealed partial class TacticalHud : MonoBehaviour
     {
         public enum HudLayout { Collimated, Cockpit }
 
-        [Tooltip("Collimated = Godot와 같은 단일 시준 HUD, Cockpit = 3분할 곡면 패널 + 360° AR")]
+        [Tooltip("Collimated = single collimated HUD like Godot, Cockpit = 3-part curved panels + 360° AR")]
         public HudLayout layout = HudLayout.Collimated;
-        [Tooltip("Cockpit 배치에서 쓸 디스플레이 (비우면 같은 오브젝트에서 찾음)")]
+        [Tooltip("Display used in the Cockpit layout (empty = found on the same object)")]
         public CockpitDisplay cockpit;
-        [Tooltip("콕핏 패널의 가상 높이 (Godot px) — 작을수록 글자 · 선이 커짐")]
+        [Tooltip("Virtual height of the cockpit panels (Godot px) — smaller makes text · lines bigger")]
         public float centerVirtualHeight = 420f, sideVirtualHeight = 520f;
-        [Tooltip("AR: 기수에서 이 각도(°) 밖의 위협만 방위 화살표")]
+        [Tooltip("AR: bearing arrows only for threats beyond this angle (°) from the nose")]
         public float arBearingMinDeg = 30f;
-        [Tooltip("콕핏: 표적 마커(적 · 미사일 · 락온 괄호 · 리드)를 구형 모니터 면에 직접 (끄면 AR 큐브 면)")]
+        [Tooltip("Cockpit: target markers (enemies · missiles · lock brackets · lead) directly on the spherical monitor surface (off = AR cube faces)")]
         public bool sphereMarkers = true;
-        [Tooltip("원근감: 마커를 표적의 실제 거리에 (VR 입체 깊이 = 표적), 이 거리(m)까지. 0이면 모두 모니터 면에")]
+        [Tooltip("Depth: markers at the target's real distance (VR stereo depth = target), up to this distance (m). 0 = all on the monitor surface")]
         public float markerMaxDepth = 200f;
-        [Tooltip("콕핏: 모니터 위 중앙 HUD의 가로/세로 비 (헤딩 레일 길이) — Godot 16:9 화면과 같게")]
+        [Tooltip("Cockpit: width/height ratio of the central HUD on the monitor (heading rail length) — same as the Godot 16:9 screen")]
         public float centerHudAspect = 16f / 9f;
 
-        /// <summary>마지막 프레임에 중앙 HUD를 모니터(AR 앞면)에 그렸는지 (테스트).</summary>
+        /// <summary>Whether the central HUD was drawn on the monitor (AR front face) last frame (tests).</summary>
         public bool CenterDrawnOnMonitor { get; private set; }
 
-        [Tooltip("HUD를 붙일 콕핏 리그 (앞 = 조준선)")]
+        [Tooltip("Cockpit rig to attach the HUD to (forward = reticle)")]
         public Transform rig;
         public Camera viewCamera;
-        [Tooltip("HUD 평면 거리 (m) — 멀수록 VR에서 표적과 초점이 맞음")]
+        [Tooltip("HUD plane distance (m) — farther keeps focus with targets in VR")]
         public float distance = 50f;
         public bool visible = true;
-        [Tooltip("HUD 크기 배율 (하단 패널 제외) — Godot ui_scale")]
+        [Tooltip("HUD size multiplier (excluding bottom panels) — Godot ui_scale")]
         [Range(0.3f, 1.2f)] public float uiScale = 1f;
-        [Tooltip("이 FOV(°)의 화면 높이 = Godot 화면 높이")]
+        [Tooltip("Screen height at this FOV (°) = Godot screen height")]
         public float referenceFovDeg = 80f;
-        [Tooltip("Godot 픽셀 치수의 기준 화면 높이 (px)")]
+        [Tooltip("Reference screen height of Godot pixel dimensions (px)")]
         public float referenceScreenPx = 1080f;
 
         [Header("Pitch Tape")]
@@ -80,10 +80,10 @@ namespace DeltaAux.Hud
         [Header("Panels")]
         public int maxLogLines = 4;
         [Range(0.3f, 1f)] public float bottomWidthRatio = 0.675f;
-        [Tooltip("이 거리 안의 화면 밖 적 → 위협 화살표 (m)")]
+        [Tooltip("Off-screen enemies within this distance → threat arrows (m)")]
         public float threatRange = 150f;
 
-        // ── Godot 색 ──
+        // ── Godot colors ──
         static readonly Color Primary = new Color(0.92f, 0.95f, 1f, 0.62f), DimC = new Color(0.92f, 0.95f, 1f, 0.4f),
             White = new Color(1f, 1f, 1f, 0.85f), FillC = new Color(0.02f, 0.03f, 0.05f, 0.35f),
             Horizon = new Color(0.7f, 1f, 0.82f, 0.8f), Warning = new Color(1f, 0.82f, 0.25f, 0.85f),
@@ -97,18 +97,18 @@ namespace DeltaAux.Hud
             Incoming = new Color(0.92f, 0.25f, 0.27f, 1f), IncomingFill = new Color(1f, 0.6f, 0.62f, 0.55f),
             Spotted = new Color(0.92f, 0.95f, 1f, 0.9f),
             PriorityC = new Color(1f, 0.75f, 0.2f, 1f);
-        // 조준 X자 (Godot GazeReticle.draw_x)
+        // aiming X (Godot GazeReticle.draw_x)
         const float XRadius = 46f, XBarThick = 0.095f;
         GazeReticleView gazeView;
-        // 구면 마커 면 (프레임마다 빌려 씀)
+        // spherical marker faces (borrowed every frame)
         readonly List<HudSphereSlot> slots = new List<HudSphereSlot>();
         int slotsUsed;
         bool arSlotMode;
         float arOutline = 1.5f;
 
-        /// <summary>마지막 프레임에 구면 위에 그린 마커 면 수 (테스트).</summary>
+        /// <summary>Number of marker faces drawn on the sphere last frame (tests).</summary>
         public int SphereMarkerCount { get; private set; }
-        /// <summary>구면 마커 면 i (테스트).</summary>
+        /// <summary>Spherical marker face i (tests).</summary>
         public HudSphereSlot SphereSlot(int i) => i >= 0 && i < slots.Count ? slots[i] : null;
 
         HudSphereSlot NextSlot()
@@ -128,12 +128,12 @@ namespace DeltaAux.Hud
             XBarLocked = new Color(1f, 0.18f, 0.18f, 0.55f), XTickLocked = new Color(0.3f, 0.6f, 1f, 0.6f),
             XBarInner = new Color(0.03f, 0.04f, 0.07f, 0.45f), LeadDash = new Color(1f, 0.18f, 0.18f, 0.55f);
 
-        HudSurface hud;     // 지금 그리는 면
+        HudSurface hud;     // surface currently being drawn
         HudPen pen;
-        HudSpace space;     // 지금 투영에 쓰는 면 (시준 평면 또는 AR 큐브 면)
+        HudSpace space;     // surface used for projection now (collimated plane or AR cube face)
         HudSpace main;      // Collimated
-        HudSpace[] faces;   // Cockpit AR: 0 앞 · 1 오른쪽 · 2 뒤 · 3 왼쪽 · 4 위 · 5 아래 (CockpitDisplay 소유)
-        Transform arRef;    // AR 투영 원점 = 모니터 중심
+        HudSpace[] faces;   // Cockpit AR: 0 front · 1 right · 2 back · 3 left · 4 up · 5 down (owned by CockpitDisplay)
+        Transform arRef;    // AR projection origin = monitor center
         BCIStateReceiver bci;
         OverrideLayers layers;
         FbwModeController modes;
@@ -146,10 +146,10 @@ namespace DeltaAux.Hud
         TargetPriority priority;
         FlyByWire fbw;
 
-        float h;        // 기준 화면 높이 × uiScale (단위)
-        float hs;       // 기준 화면 높이 (단위, 배율 없음 — 하단 패널)
-        float halfW;    // 화면 반 폭 (단위)
-        float px;       // Godot 1 px → 단위
+        float h;        // reference screen height × uiScale (units)
+        float hs;       // reference screen height (units, unscaled — bottom panels)
+        float halfW;    // half screen width (units)
+        float px;       // 1 Godot px → units
         float time;
         float damageFlash;
         readonly List<string> logLines = new List<string>();
@@ -159,7 +159,7 @@ namespace DeltaAux.Hud
         string aiOverrideShown = "";
         float aiOverrideUntil;
 
-        // 브레인웨이브 합성 파형 (hud_wave.gd)
+        // brainwave synthetic waveform (hud_wave.gd)
         const int WaveSamples = 96;
         readonly float[] wave = new float[WaveSamples];
         float waveFreq = 1.2f, waveAmp = 0.45f, waveNoise = 0.05f, wavePhase;
@@ -200,7 +200,7 @@ namespace DeltaAux.Hud
             }
             else
             {
-                if (layout == HudLayout.Cockpit) Debug.LogWarning("[TacticalHud] Cockpit 배치인데 CockpitDisplay가 없음 → Collimated");
+                if (layout == HudLayout.Cockpit) Debug.LogWarning("[TacticalHud] Cockpit layout but no CockpitDisplay → Collimated");
                 layout = HudLayout.Collimated;
                 main = new HudSpace(rig, viewCamera, distance);
                 Use(main);
@@ -216,14 +216,14 @@ namespace DeltaAux.Hud
 
         bool IsCockpit => faces != null;
 
-        /// <summary>지형 위 고도 (m). 지형이 없으면 none.</summary>
+        /// <summary>Altitude above terrain (m). none if there is no terrain.</summary>
         string AltText(string none)
         {
             float? agl = GroundProbe.AltitudeAgl(transform.position);
             return agl.HasValue ? $"{agl.Value:0}" : none;
         }
 
-        /// <summary>그리기 대상 바꾸기.</summary>
+        /// <summary>Switch the drawing target.</summary>
         void Use(HudSurface s)
         {
             hud = s;
@@ -231,7 +231,7 @@ namespace DeltaAux.Hud
             if (s is HudSpace sp) space = sp;
         }
 
-        /// <summary>모니터 기준 방향이 가장 많이 향한 큐브 면 (CockpitDisplay.FaceRotations 순서).</summary>
+        /// <summary>The cube face that the monitor-relative direction points at the most (CockpitDisplay.FaceRotations order).</summary>
         static int FaceOf(Vector3 l)
         {
             float ax = Mathf.Abs(l.x), ay = Mathf.Abs(l.y), az = Mathf.Abs(l.z);
@@ -240,29 +240,29 @@ namespace DeltaAux.Hud
             return l.y >= 0f ? 4 : 5;
         }
 
-        /// <summary>AR: 그 월드 점이 있는 면을 고름 (테스트 · 디버그).</summary>
+        /// <summary>AR: picks the face where that world point is (tests · debugging).</summary>
         public int ArFaceOf(Vector3 world) => FaceOf((arRef != null ? arRef : rig).InverseTransformPoint(world));
 
-        /// <summary>AR 면 i의 캔버스 (테스트).</summary>
+        /// <summary>Canvas of AR face i (tests).</summary>
         public HudSurface ArFace(int i) => faces != null && i >= 0 && i < faces.Length ? faces[i] : null;
 
-        /// <summary>시준 HUD 캔버스 (Collimated, 테스트).</summary>
+        /// <summary>Collimated HUD canvas (Collimated, tests).</summary>
         public HudSurface Main => main;
 
-        /// <summary>마지막 프레임에 AR 면마다 그린 표적 마커 수 (테스트).</summary>
+        /// <summary>Target markers drawn per AR face last frame (tests).</summary>
         public int[] ArMarkerCounts { get; } = new int[6];
-        /// <summary>마지막 프레임 AR 위협 방위 화살표 수 (테스트).</summary>
+        /// <summary>Number of AR threat bearing arrows last frame (tests).</summary>
         public int ArBearingArrows { get; private set; }
 
         void OnLog(string text)
         {
-            if (text == lastLog) return;   // 직전과 같은 문구 무시
+            if (text == lastLog) return;   // ignore the same text as last time
             lastLog = text;
             logLines.Add($"<color=#8a929c>{Time.time - startTime:000.0}</color>  {text}");
             while (logLines.Count > maxLogLines) logLines.RemoveAt(0);
         }
 
-        // ── Godot 좌표(y 아래 +) → 캔버스 ──
+        // ── Godot coordinates (y down +) → canvas ──
         static Vector2 F(Vector2 g) => new Vector2(g.x, -g.y);
         void L(Vector2 a, Vector2 b, Color c, float w) => pen.Line(F(a), F(b), c, w);
         void Cap(Vector2 a, Vector2 b, Color c, float w, bool outlined = true) => pen.Capsule(F(a), F(b), c, w, outlined);
@@ -282,10 +282,10 @@ namespace DeltaAux.Hud
         void ArcG(Vector2 c, float r, Color col, float w) => pen.Arc(F(c), r, col, w);
         int Fs(float basePx, int min = 6) => Mathf.Max(Mathf.RoundToInt(Mathf.Max(basePx * uiScale, min) * px), 4);
 
-        /// <summary>Godot text(pos) — pos = 왼쪽 기준선.</summary>
+        /// <summary>Godot text(pos) — pos = left baseline.</summary>
         void Txt(Vector2 g, string s, int size, Color c, TextAnchor a = TextAnchor.LowerLeft, float width = 600f, FontStyle st = FontStyle.Normal)
             => hud.Text(F(g) + new Vector2(0f, -size * 0.28f), s, size, c, a, width, st);
-        /// <summary>Godot text_centered(center) — center.x 가운데, y 기준선.</summary>
+        /// <summary>Godot text_centered(center) — centered on center.x, y is the baseline.</summary>
         void TxtC(Vector2 g, string s, int size, Color c) => Txt(g, s, size, c, TextAnchor.LowerCenter);
 
         static Color A(Color c, float a) => new Color(c.r, c.g, c.b, a);
@@ -295,7 +295,7 @@ namespace DeltaAux.Hud
         void LateUpdate()
         {
             if (hud == null) return;
-            SyncLayers();   // 전술 레이어 (3D 위협 껍질 · 전술 지형) — HUD를 숨겨도 반영
+            SyncLayers();   // tactical layers (3D threat shells · tactical terrain) — applied even with the HUD hidden
             if (IsCockpit) cockpit.SetUiVisible(visible);
             else main.SetVisible(visible);
             if (!visible) return;
@@ -328,7 +328,7 @@ namespace DeltaAux.Hud
             main.End();
         }
 
-        /// <summary>시준 평면 · AR 면 치수 (기준 FOV 화면 = Godot 화면).</summary>
+        /// <summary>Collimated plane · AR face dimensions (reference FOV screen = Godot screen).</summary>
         void SetArMetrics()
         {
             float k = space.metersPerUnit;
@@ -339,7 +339,7 @@ namespace DeltaAux.Hud
             halfW = hs * aspect * 0.5f;
         }
 
-        /// <summary>콕핏 패널 치수: 캔버스 = RT 픽셀, 원점 가운데. Godot 1 px = 패널 높이 / 가상 높이.</summary>
+        /// <summary>Cockpit panel dimensions: canvas = RT pixels, origin at center. 1 Godot px = panel height / virtual height.</summary>
         void SetPanelMetrics(HudPanelSurface s, float virtualHeight, float contentFill)
         {
             hs = s.height * contentFill;
@@ -349,11 +349,11 @@ namespace DeltaAux.Hud
         }
 
         // ═════════════════════════════════════════════
-        //  콕핏 배치 (CockpitDisplay: 360° 모니터 위 중앙 HUD + AR 층 + 좌 · 우 계기 창)
+        //  Cockpit layout (CockpitDisplay: central HUD on the 360° monitor + AR layer + left · right instrument windows)
         // ═════════════════════════════════════════════
         void DrawCockpit()
         {
-            bool windows = cockpit.HasWindows;   // 씬에 편집용 패널(CockpitPanels)이 있으면 좌 · 우 창은 안 그림
+            bool windows = cockpit.HasWindows;   // if the scene has editable panels (CockpitPanels), the left · right windows aren't drawn
             foreach (var f in faces) f.Begin();
             if (windows)
             {
@@ -361,13 +361,13 @@ namespace DeltaAux.Hud
                 cockpit.Right.Begin();
             }
 
-            // ── 중앙 HUD: 씬에 편집용 중앙 HUD(CockpitPanels)가 있으면 그것, 없으면 모니터 정면(AR 앞면)에 실제 각도 1:1 ──
+            // ── Central HUD: the scene's editable central HUD (CockpitPanels) if present, otherwise straight ahead on the monitor (AR front face) at true 1:1 angles ──
             bool sceneCenter = cockpit.ScenePanels != null && cockpit.ScenePanels.HasCenter;
             if (!sceneCenter)
             {
                 Use(faces[0]);
                 SetArMetrics();
-                halfW = hs * centerHudAspect * 0.5f;   // 헤딩 레일 폭 (모니터엔 화면 가장자리가 없음)
+                halfW = hs * centerHudAspect * 0.5f;   // heading rail width (the monitor has no screen edges)
                 faces[0].pen.OutlineExtra = 3f * uiScale * px;
                 DrawCenter();
                 DrawGLoad();
@@ -375,17 +375,17 @@ namespace DeltaAux.Hud
             }
             CenterDrawnOnMonitor = !sceneCenter;
 
-            // ── AR: 실제 방향 (큐브 면은 그릴 때마다 OnScreen이 고름) ──
+            // ── AR: true direction (OnScreen picks the cube face on each draw) ──
             for (int i = 0; i < ArMarkerCounts.Length; i++) ArMarkerCounts[i] = 0;
             Use(faces[0]);
             SetArMetrics();
-            // 마커 · 조준은 구형 모니터 면 위의 작은 면에 (sphereMarkers) — 큐브 면 경계에서 각지지 않게
+            // markers · aiming go on small faces on the spherical monitor surface (sphereMarkers) — so they don't look angular at cube face borders
             slotsUsed = 0;
             arSlotMode = sphereMarkers && arRef != null;
             arOutline = 1.5f * uiScale * px;
             foreach (var f in faces) f.pen.OutlineExtra = arOutline;
             DrawMarkers();
-            DrawLayerMarkers();   // 전술 레이어 표식 (Threat 경보 · Radar 위치)
+            DrawLayerMarkers();   // tactical layer markers (Threat warnings · Radar positions)
             DrawAim();
             DrawLookMarker();
             arOutline = 1f * uiScale * px;
@@ -404,13 +404,13 @@ namespace DeltaAux.Hud
 
             if (windows)
             {
-                // ── 좌측 창 ──
+                // ── Left window ──
                 Use(cockpit.Left);
                 SetPanelMetrics(cockpit.Left, sideVirtualHeight, 1f);
                 pen.OutlineExtra = 3f * px;
                 DrawLeftPanel();
 
-                // ── 우측 창 ──
+                // ── Right window ──
                 Use(cockpit.Right);
                 SetPanelMetrics(cockpit.Right, sideVirtualHeight, 1f);
                 pen.OutlineExtra = 3f * px;
@@ -423,7 +423,7 @@ namespace DeltaAux.Hud
         }
 
         // ═════════════════════════════════════════════
-        //  중앙 계기 (hud_center.gd)
+        //  Central instruments (hud_center.gd)
         // ═════════════════════════════════════════════
         float pitchRad, rollRad, headingDeg;
 
@@ -431,7 +431,7 @@ namespace DeltaAux.Hud
         {
             Vector3 f = transform.forward;
             pitchRad = Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f));
-            rollRad = Mathf.Atan2(transform.right.y, transform.up.y);   // + = 좌측 롤 (오른 날개가 올라감)
+            rollRad = Mathf.Atan2(transform.right.y, transform.up.y);   // + = left roll (right wing up)
             headingDeg = Mathf.Repeat(Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg, 360f);
 
             foreach (float side in new[] { -1f, 1f })
@@ -443,7 +443,7 @@ namespace DeltaAux.Hud
             DrawRing();
             DrawCrosshair();
             DrawTopCenter();
-            if (!IsCockpit) DrawWarningArrows();   // 콕핏: 위협 방위는 AR(DrawThreatBearingsAr)
+            if (!IsCockpit) DrawWarningArrows();   // cockpit: threat bearings via AR (DrawThreatBearingsAr)
         }
 
         float TapeX(float y) => tapeMidX * h + tapeCurve * y * y / h;
@@ -491,7 +491,7 @@ namespace DeltaAux.Hud
             Poly(hex, Primary, LW, true);
             Chevron(c, new Vector2(side, 0), 0.008f * h, 0.006f * h, White, LW);
 
-            // 속도 벡터 캐럿: 테이프 위 비행 경로각(속도의 상하 각도) 위치에 안쪽을 가리키는 삼각형
+            // velocity vector caret: inward-pointing triangle on the tape at the flight path angle (vertical angle of the velocity)
             if (VelocityShown(out Vector3 vel))
             {
                 float gamma = Mathf.Asin(Mathf.Clamp(vel.normalized.y, -1f, 1f)) * Mathf.Rad2Deg;
@@ -506,7 +506,7 @@ namespace DeltaAux.Hud
 
         const float VecMinSpeed = 3f;
 
-        /// <summary>속도 벡터를 그릴 만큼 움직이는가 (vel = 월드 속도).</summary>
+        /// <summary>Whether it's moving enough to draw the velocity vector (vel = world velocity).</summary>
         bool VelocityShown(out Vector3 vel)
         {
             vel = ship != null && ship.Body != null ? ship.Body.linearVelocity : Vector3.zero;
@@ -518,8 +518,8 @@ namespace DeltaAux.Hud
         Color VecColor() => PitchLockedNow ? Warning : HudGreen;
 
         /// <summary>
-        /// 속도 벡터 마커 (비행 경로 표시): 기체가 실제로 움직이는 방향에 원 + 날개 기호, 옆에 "VEC +xx°" (비행 경로각).
-        /// 화면 밖이면 가장자리에 고정 + 화살표. Ground Skim이면 "PITCH LOCK · ASC/DESC" (피치 입력 무시, 고도는 상승 · 하강으로만).
+        /// Velocity vector marker (flight path marker): circle + wing symbol in the direction the ship is actually moving, "VEC +xx°" beside it (flight path angle).
+        /// Pinned to the edge + arrow if off-screen. In Ground Skim, "PITCH LOCK · ASC/DESC" (pitch input ignored, altitude only via up · down).
         /// </summary>
         void DrawLookMarker()
         {
@@ -529,14 +529,14 @@ namespace DeltaAux.Hud
             bool clamped = false;
             if (IsCockpit)
             {
-                if (!OnScreen(world, out g)) return;   // 360° 모니터: 그 방향 면에
+                if (!OnScreen(world, out g)) return;   // 360° monitor: on the face in that direction
             }
             else
             {
                 Vector3 l = rig.InverseTransformDirection(vel);
                 if (l.z < 0.05f * vel.magnitude)
                 {
-                    // 뒤로 움직이는 중: 화면 가장자리에 그 방향 화살표
+                    // moving backwards: an arrow in that direction at the screen edge
                     var d2 = new Vector2(l.x, -l.y);
                     if (d2.sqrMagnitude < 1e-6f) d2 = Vector2.up;
                     g = d2.normalized * 1e4f;
@@ -620,14 +620,14 @@ namespace DeltaAux.Hud
                 }
         }
 
-        /// <summary>고도계 왼쪽 작은 지면 방향 화살표 (씬 HUD BuildAltDownArrow와 같은 치수): c(Godot 좌표) 중심, 화살 끝이 실제 중력 방향.</summary>
+        /// <summary>Small ground direction arrow left of the altimeter (same dimensions as the scene HUD BuildAltDownArrow): centered on c (Godot coordinates), arrow tip toward real gravity.</summary>
         void DrawAltDownArrow(Vector2 c, float u)
         {
             float ang = HmdGauges.DownAngle(transform, out float k) * Mathf.Deg2Rad;
             if (k <= 0.01f) return;
             Color col = Mul(HmdGauges.Ground, k);
             float ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
-            Vector2 P(Vector2 v) => c + F(new Vector2(v.x * ca - v.y * sa, v.x * sa + v.y * ca));   // 위 + 기준으로 돌려 Godot(아래 +)로
+            Vector2 P(Vector2 v) => c + F(new Vector2(v.x * ca - v.y * sa, v.x * sa + v.y * ca));   // rotate relative to up + into Godot (down +)
             float half = CockpitPanelsFactory.AltArrowHalf * u, head = CockpitPanelsFactory.AltArrowHead * u, w = LW * 1.25f;
             L(P(new Vector2(0f, half)), P(new Vector2(0f, -half)), col, w);
             L(P(new Vector2(-head, -half + head)), P(new Vector2(0f, -half)), col, w);
@@ -635,8 +635,8 @@ namespace DeltaAux.Hud
         }
 
         /// <summary>
-        /// HMD 지면 표시 (HmdGauges 모양 — GazeReticleView와 같음): c(Godot 좌표) 둘레 반경 ringR 기준, 실제 중력 방향으로.
-        /// 굵은 주황 땅 호 + 빗금 + 이중 셰브론. 방향이 애매하면 흐려짐. widthMul = 선 굵기 배율 (HMD는 조금 가늘게).
+        /// HMD ground indicator (HmdGauges shape — same as GazeReticleView): around c (Godot coordinates) at radius ringR, toward real gravity.
+        /// Thick orange ground arc + hatching + double chevron. Fades when the direction is ambiguous. widthMul = line width multiplier (slightly thinner on the HMD).
         /// </summary>
         void DrawGround(Vector2 c, float ringR, float widthMul)
         {
@@ -644,7 +644,7 @@ namespace DeltaAux.Hud
             if (k <= 0.01f) return;
             Color col = Mul(HmdGauges.Ground, k), hatch = Mul(HmdGauges.GroundHatch, k);
             float ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
-            Vector2 P(Vector2 v) => c + F(new Vector2(v.x * ca - v.y * sa, v.x * sa + v.y * ca));   // 위 + 기준으로 돌려 Godot(아래 +)로
+            Vector2 P(Vector2 v) => c + F(new Vector2(v.x * ca - v.y * sa, v.x * sa + v.y * ca));   // rotate relative to up + into Godot (down +)
             float r = ringR * 1.04f, span = HmdGauges.GroundSpan, w = LW * 2f * widthMul;
             for (int i = 0; i < 14; i++)
             {
@@ -679,8 +679,8 @@ namespace DeltaAux.Hud
             }
             int fs = Fs(12f);
             float ty = -0.05f * u;
-            TxtC(new Vector2(-0.36f * u, ty), AltText("----"), fs, White);   // 고도: 지형 위 (지형 없으면 ----)
-            DrawAltDownArrow(new Vector2(CockpitPanelsFactory.AltArrowX * u, ty - fs * 0.55f), u);   // 고도계 왼쪽 지면 화살표
+            TxtC(new Vector2(-0.36f * u, ty), AltText("----"), fs, White);   // altitude: above terrain (---- without terrain)
+            DrawAltDownArrow(new Vector2(CockpitPanelsFactory.AltArrowX * u, ty - fs * 0.55f), u);   // ground arrow left of the altimeter
             TxtC(new Vector2(0.45f * u, ty), $"{ship.Speed:0}", fs, White);
             if (weapons != null) DrawMissileSlots(u, weapon == (int)Weapon.Missile);
             int limFs = Fs(10f);
@@ -721,7 +721,7 @@ namespace DeltaAux.Hud
             if (fill > 0.005f) L(new Vector2(x, y1), new Vector2(x, Mathf.Lerp(y1, y0, fill)), DimIf(col, active), w);
         }
 
-        /// <summary>HMD 소형 계기 (HmdGauges 규칙): 조준선 c(Godot 좌표) · 반경 r 둘레에 좌우 잔량 바 + 지면 표시.</summary>
+        /// <summary>HMD mini gauges (HmdGauges rules): left/right remaining bars + ground indicator around reticle c (Godot coordinates) · radius r.</summary>
         void DrawHmdGauges(Vector2 c, float r)
         {
             if (weapons != null)
@@ -769,13 +769,13 @@ namespace DeltaAux.Hud
             }
         }
 
-        /// <summary>SYS 문구 · 색 (씬 패널 CockpitPanels도 같은 규칙).</summary>
+        /// <summary>SYS text · color (the scene panel CockpitPanels follows the same rules).</summary>
         public void GetSysStatus(out string sys, out Color col) => SysStatus(out sys, out col);
-        /// <summary>WEAPON SYSTEM 본문 (Godot _build_weapon_text).</summary>
+        /// <summary>WEAPON SYSTEM body (Godot _build_weapon_text).</summary>
         public string WeaponSystemText => WeaponText();
-        /// <summary>MAIN CONSOLE 상태 3줄 (Godot _build_status_text).</summary>
+        /// <summary>MAIN CONSOLE status, 3 lines (Godot _build_status_text).</summary>
         public string ConsoleStatusText => StatusText();
-        /// <summary>AI 상태 이름 · 색 (OFF / AUTO / ASSIST / EVADE).</summary>
+        /// <summary>AI status name · color (OFF / AUTO / ASSIST / EVADE).</summary>
         public string AiStateName => AiState();
         public Color AiStateColor => AiColor();
 
@@ -795,7 +795,7 @@ namespace DeltaAux.Hud
             _ => White,
         };
 
-        /// <summary>Godot player._build_crosshair_status의 SYS 문구 · 색.</summary>
+        /// <summary>SYS text · color of Godot player._build_crosshair_status.</summary>
         void SysStatus(out string sys, out Color col)
         {
             bool locked = targeting != null && Targetable.Valid(targeting.LockTarget);
@@ -859,7 +859,7 @@ namespace DeltaAux.Hud
                 L(c + new Vector2(0.020f * h * s, -0.031f * h), c + new Vector2(0.015f * h * s, -0.022f * h), Primary, LW);
         }
 
-        /// <summary>경보 화살표: 항상 노란색, 위협 방향이면 더 큰 빨간 화살표가 아래에 깔림 (깜빡임).</summary>
+        /// <summary>Warning arrows: always yellow, with a bigger red arrow underneath in the threat direction (blinking).</summary>
         void DrawWarningArrows()
         {
             bool top = false, bottom = false, left = false, right = false;
@@ -911,12 +911,12 @@ namespace DeltaAux.Hud
         }
 
         // ═════════════════════════════════════════════
-        //  표적 마커 (target_markers.gd)
+        //  Target markers (target_markers.gd)
         // ═════════════════════════════════════════════
-        /// <summary>월드 점 → Godot 좌표 (화면 중앙 원점). 화면 안이면 true.</summary>
+        /// <summary>World point → Godot coordinates (origin at screen center). true if on screen.</summary>
         /// <summary>
-        /// Collimated: 화면 안이면 true. Cockpit(AR): 그 점이 있는 큐브 면으로 그리기 대상을 바꾸고 항상 true
-        /// (360° — 바로 다음 그리기는 그 면에 들어감).
+        /// Collimated: true if on screen. Cockpit (AR): switches the drawing target to the cube face containing the point and always returns true
+        /// (360° — the next draw goes onto that face).
         /// </summary>
         bool OnScreen(Vector3 world, out Vector2 g)
         {
@@ -927,7 +927,7 @@ namespace DeltaAux.Hud
                 if (l.sqrMagnitude < 1e-6f) return false;
                 if (arSlotMode)
                 {
-                    // 그 방향의 모니터 구면에 작은 면을 붙이고 원점 둘레에 그림
+                    // attach a small face on the monitor sphere in that direction and draw around its origin
                     var sl = NextSlot();
                     float near = CockpitPanelsFactory.UiRadius - 0.03f;
                     sl.Place(l, markerMaxDepth > near ? Mathf.Clamp(l.magnitude, near, markerMaxDepth) : near);
@@ -941,7 +941,7 @@ namespace DeltaAux.Hud
             return IsCockpit || (Mathf.Abs(g.x) <= halfW && Mathf.Abs(g.y) <= hs * 0.5f);
         }
 
-        /// <summary>지금 면 그대로 투영 (같은 요소의 둘째 점 — 면이 바뀌면 안 됨).</summary>
+        /// <summary>Projects onto the current face as-is (second point of the same element — the face must not change).</summary>
         bool OnSameSurface(Vector3 world, out Vector2 g)
         {
             if (!IsCockpit) return OnScreen(world, out g);
@@ -952,7 +952,7 @@ namespace DeltaAux.Hud
             return true;
         }
 
-        /// <summary>기수 방향 (Collimated: 화면 중앙, Cockpit: 앞 면 중앙).</summary>
+        /// <summary>Nose direction (Collimated: screen center, Cockpit: center of the front face).</summary>
         void UseFront()
         {
             if (IsCockpit) Use(faces[0]);
@@ -992,7 +992,7 @@ namespace DeltaAux.Hud
                     int mmi = IndexOf(targeting.MissileLocks, t);
                     if (mmi >= 0) MissileLockMark(mp, s, mmi, dist, enemyLw);
                     else if (incoming || mLocked) TxtC(mp + new Vector2(0, s * 0.5f + 16f * uiScale * px), $"{dist:0}m", Fs(12f), col);
-                    if (t == gazeCand) Corners(mp, s + 10f * uiScale * px, Spotted, enemyLw * 1.4f);   // 락온 버튼을 누르면 락온될 미사일
+                    if (t == gazeCand) Corners(mp, s + 10f * uiScale * px, Spotted, enemyLw * 1.4f);   // the missile that gets locked when the lock button is pressed
                     continue;
                 }
                 if (!(targeting.IsIrstTracked(t) || t == lockT)) continue;
@@ -1006,7 +1006,7 @@ namespace DeltaAux.Hud
                 if (locked) TxtC(p + new Vector2(0, rOut + 14f * uiScale * px), $"{dist:0}m", Fs(12f), Locked);
                 int mi = IndexOf(targeting.MissileLocks, t);
                 if (mi >= 0) MissileLockMark(p, rOut, mi, dist, enemyLw);
-                if (t == gazeCand) Corners(p, rOut + 10f * uiScale * px, Spotted, enemyLw * 1.4f);   // 클릭하면 락온될 적
+                if (t == gazeCand) Corners(p, rOut + 10f * uiScale * px, Spotted, enemyLw * 1.4f);   // the enemy that gets locked on click
                 int pr = priority != null ? priority.RankOf(t) : -1;
                 if (pr >= 0) Txt(p + new Vector2(-rOut - 22f * uiScale * px, -rOut), $"P{pr + 1}", Fs(pr == 0 ? 13f : 11f), pr == 0 ? PriorityC : A(PriorityC, 0.7f));
             }
@@ -1088,7 +1088,7 @@ namespace DeltaAux.Hud
         }
 
         // ═════════════════════════════════════════════
-        //  조준 X자 (aim_hex.gd + GazeReticle.draw_x)
+        //  Aiming X (aim_hex.gd + GazeReticle.draw_x)
         // ═════════════════════════════════════════════
         void DrawAim()
         {
@@ -1100,7 +1100,7 @@ namespace DeltaAux.Hud
                 if (Targetable.Valid(targeting.LockTarget) && !targets.Contains(targeting.LockTarget)) targets.Add(targeting.LockTarget);
                 foreach (var t in targets)
                     if (Targetable.Valid(t) && OnScreen(t.Position, out var p)) DrawX(p, true, 0.8f);
-                return;   // 미사일은 자동 락온 · 탐색 X자 없음
+                return;   // missiles have no auto-lock · search X
             }
             if (!targeting.LockHeld) return;
             if (targeting.IsGazeAiming) return;
@@ -1108,14 +1108,14 @@ namespace DeltaAux.Hud
             if (!locked)
             {
                 UseFront();
-                DrawX(Vector2.zero, false, 1.4f, 0.42f);   // 탐색 중: 화면 중앙(기수) 큰 X자
+                DrawX(Vector2.zero, false, 1.4f, 0.42f);   // searching: big X at screen center (nose)
                 return;
             }
             if (msl || !targeting.HasLead) return;
             Vector2 pip;
             if (IsCockpit)
             {
-                if (!OnScreen(targeting.LeadPoint, out pip)) return;   // 리드 점이 있는 면
+                if (!OnScreen(targeting.LeadPoint, out pip)) return;   // the face with the lead point
             }
             else
             {
@@ -1145,7 +1145,7 @@ namespace DeltaAux.Hud
         }
 
         // ═════════════════════════════════════════════
-        //  시선 레티클 (gaze_reticle.gd — Y자, 락온 시 대상에 붙음)
+        //  Gaze reticle (gaze_reticle.gd — Y shape, attaches to the target when locked)
         // ═════════════════════════════════════════════
         const float YBarInner = 0.34f, YTickInner = 0.11f, YTickOuter = 0.21f;
 
@@ -1160,12 +1160,12 @@ namespace DeltaAux.Hud
                 if (!g.Suppressed) TxtC(new Vector2(0, -hs * 0.15f), "HMD NO SIGNAL", Fs(13f), new Color(1f, 0.1f, 0.15f, 1f));
                 return;
             }
-            // 콕핏: 구형 모니터 위에 GazeReticleView가 직접 띄움 (AR 큐브 면 경계에서 각져 보이지 않게)
+            // cockpit: GazeReticleView draws it directly on the spherical monitor (so it doesn't look angular at AR cube face borders)
             if (IsCockpit && (gazeView != null || (gazeView = GetComponent<GazeReticleView>()) != null)) return;
             Vector2 c;
             if (IsCockpit)
             {
-                if (!OnScreen(arRef.position + g.AimDirection * 10000f, out c)) return;   // 시선 방향의 면 (360°)
+                if (!OnScreen(arRef.position + g.AimDirection * 10000f, out c)) return;   // the face in the gaze direction (360°)
             }
             else
             {
@@ -1179,10 +1179,10 @@ namespace DeltaAux.Hud
             Color barCol = locked ? XBarLocked : XBar;
             Txt(c + new Vector2(r * 0.55f, r * 0.75f), locked ? "HMD LOCK" : "HMD", Fs(11f), locked ? A(barCol, 0.9f) : A(XTick, 0.8f));
             if (locked && space.ProjectDir(g.GazeDirection, out var gp))
-                pen.Dot(gp, 2.5f * k, XTickLocked);   // 서클이 적에 붙은 동안 실제 시선 위치
+                pen.Dot(gp, 2.5f * k, XTickLocked);   // real gaze position while the circle is attached to an enemy
         }
 
-        /// <summary>공용 Y자 레티클: 둥근 막대 3개(좌상 · 우상 · 아래, 120°) + 중앙 방사 눈금 6개.</summary>
+        /// <summary>Shared Y reticle: 3 rounded bars (top left · top right · bottom, 120°) + 6 radial ticks at the center.</summary>
         void DrawY(Vector2 c, bool locked, float scaleMul)
         {
             float k = uiScale * px, r = XRadius * k * scaleMul;
@@ -1203,7 +1203,7 @@ namespace DeltaAux.Hud
         }
 
         // ═════════════════════════════════════════════
-        //  우상단 원형 3D 맵 (hud_map.gd)
+        //  Top-right circular 3D map (hud_map.gd)
         // ═════════════════════════════════════════════
         void DrawMap()
         {
@@ -1211,14 +1211,14 @@ namespace DeltaAux.Hud
             DrawMap(new Vector2(halfW - margin - d * 0.5f, -hs * 0.5f + margin + d * 0.5f), d);
         }
 
-        /// <summary>원형 3D 맵 — 중심 c, 지름 d (Godot 좌표).</summary>
+        /// <summary>Circular 3D map — center c, diameter d (Godot coordinates).</summary>
         void DrawMap(Vector2 c, float d)
         {
             if (targeting == null) return;
             float R = d * 0.5f * 0.8f, tilt = 0.45f, range = targeting.irstRange;
             Color grid = new Color(0.92f, 0.95f, 1f, 0.3f), player = new Color(0.45f, 1f, 0.6f, 1f),
                 contact = new Color(1f, 0.35f, 0.25f, 1f), lockedC = new Color(1f, 0.85f, 0.2f, 1f);
-            // 원형 패널 배경 + 테두리 (외곽선 → 코어)
+            // circular panel background + border (outline → core)
             FillG(Circle(c, d * 0.5f), MapBg);
             ArcG(c, d * 0.5f, A(HudPrimary, 0.5f), 2f * px);
             foreach (var kk in new[] { 1f, 0.66f, 0.33f }) Ellipse(c, R * kk, R * kk * tilt, grid);
@@ -1236,7 +1236,7 @@ namespace DeltaAux.Hud
                 n++;
                 Vector3 l = transform.InverseTransformPoint(t.Position) / range;
                 if (new Vector2(l.x, l.z).magnitude > 1f) continue;
-                var b = c + new Vector2(l.x * R, -l.z * R * tilt);   // 전방은 위쪽
+                var b = c + new Vector2(l.x * R, -l.z * R * tilt);   // forward is up
                 var top = b + new Vector2(0, -l.y * R * 0.8f);
                 Color col = t == lockT ? lockedC : contact;
                 L(b, top, A(col, 0.6f), 1f * px);
@@ -1265,7 +1265,7 @@ namespace DeltaAux.Hud
         }
 
         // ═════════════════════════════════════════════
-        //  하단 패널 (hud.tscn Bottom: BRAINWAVE · MAIN CONSOLE · WEAPON SYSTEM) — ui_scale 영향 없음
+        //  Bottom panels (hud.tscn Bottom: BRAINWAVE · MAIN CONSOLE · WEAPON SYSTEM) — not affected by ui_scale
         // ═════════════════════════════════════════════
         void DrawBottomPanels()
         {
@@ -1325,7 +1325,7 @@ namespace DeltaAux.Hud
             Txt(new Vector2(weapon.x + m, weapon.y + m + title + body * 0.3f), WeaponText(), small, HudPrimary, TextAnchor.UpperLeft, weapon.width - m * 2f);
         }
 
-        /// <summary>패널 = 반투명 둥근 배경 + 2패스 테두리 (hud.gd _setup_panel).</summary>
+        /// <summary>Panel = translucent rounded background + 2-pass border (hud.gd _setup_panel).</summary>
         void Panel(Rect r, Color border)
         {
             var pts = RoundRect(r, 10f * px);
@@ -1424,7 +1424,7 @@ namespace DeltaAux.Hud
             return sb.ToString();
         }
 
-        // ── 브레인웨이브 파형 (hud_wave.gd) ──
+        // ── Brainwave waveform (hud_wave.gd) ──
         void UpdateWave(float dt)
         {
             string st = ship != null ? ship.Bio.ToString().ToUpperInvariant() : "CALM";
@@ -1458,14 +1458,14 @@ namespace DeltaAux.Hud
         }
 
         // ═════════════════════════════════════════════
-        //  콕핏 좌 · 우 패널, 터널비전 게이지, AR 위협 방위 (콕핏 배치에서 새로 생긴 요소)
+        //  Cockpit left · right panels, tunnel vision gauge, AR threat bearings (elements new in the cockpit layout)
         // ═════════════════════════════════════════════
         void CountAr(Vector3 world)
         {
             if (IsCockpit) ArMarkerCounts[FaceOf(arRef.InverseTransformPoint(world))]++;
         }
 
-        /// <summary>세로로 쌓은 칸 (weights 비율로 top..bottom을 나눔).</summary>
+        /// <summary>Vertically stacked cells (top..bottom split by the weights ratio).</summary>
         static Rect[] Stack(float[] weights, float x, float width, float top, float bottom, float gap)
         {
             float sum = 0f;
@@ -1488,7 +1488,7 @@ namespace DeltaAux.Hud
             if (fill > 0.005f) L(new Vector2(x0, y), new Vector2(Mathf.Lerp(x0, x1, fill), y), DimIf(col, active), w);
         }
 
-        /// <summary>좌측: BRAINWAVE · EEG 4CH · AI 개입 권한 · 추력 · MAIN CONSOLE.</summary>
+        /// <summary>Left: BRAINWAVE · EEG 4CH · AI intervention authority · thrust · MAIN CONSOLE.</summary>
         void DrawLeftPanel()
         {
             float m = 8f * px, gap = 6f * px;
@@ -1500,7 +1500,7 @@ namespace DeltaAux.Hud
             DrawConsolePanel(rs[4]);
         }
 
-        /// <summary>우측: 3D 맵 · RWR · WEAPON SYSTEM.</summary>
+        /// <summary>Right: 3D map · RWR · WEAPON SYSTEM.</summary>
         void DrawRightPanel()
         {
             float m = 8f * px;
@@ -1512,7 +1512,7 @@ namespace DeltaAux.Hud
             DrawWeaponPanel(new Rect(-halfW + m, wy, halfW * 2f - m * 2f, hs * 0.5f - m - wy));
         }
 
-        /// <summary>EEG 4채널 상태 (UDP 5007 passive BCI: panic · relax · load · soft readiness).</summary>
+        /// <summary>EEG 4-channel state (UDP 5007 passive BCI: panic · relax · load · soft readiness).</summary>
         void DrawEegPanel(Rect r)
         {
             bool on = bci != null && bci.IsActive;
@@ -1545,7 +1545,7 @@ namespace DeltaAux.Hud
             }
         }
 
-        /// <summary>AI 개입 권한 (TacticalAssistBridge 실효 권한 · 상한) + 개입 레이어 L1~L4.</summary>
+        /// <summary>AI intervention authority (TacticalAssistBridge effective authority · cap) + intervention layers L1~L4.</summary>
         void DrawAiPanel(Rect r)
         {
             string st = AiState();
@@ -1562,10 +1562,10 @@ namespace DeltaAux.Hud
             float bx0 = r.x + m, bx1 = r.xMax - m - 46f * px;
             HBar(bx0, bx1, y1, 9f * px, auth, A(ac, 1f), aiOn);
             float cx = Mathf.Lerp(bx0, bx1, cap);
-            L(new Vector2(cx, y1 - 8f * px), new Vector2(cx, y1 + 8f * px), Warning, 1.5f * px);   // 상한 눈금
+            L(new Vector2(cx, y1 - 8f * px), new Vector2(cx, y1 + 8f * px), Warning, 1.5f * px);   // cap tick
             Txt(new Vector2(r.xMax - m, y1 + small * 0.35f), aiOn ? $"{auth * 100f:0}%" : "OFF", small, HudPrimary, TextAnchor.LowerRight, 120f * px);
 
-            // L1 ~ L4 램프: 테두리 = 레이어 켜짐, 채움 = 지금 근거 있음
+            // L1 ~ L4 lamps: border = layer on, fill = rationale present now
             float ly = y1 + 12f * px, lh = 16f * px, lgap = 5f * px, lw = (r.width - m * 2f - lgap * 3f) / 4f;
             var lamps = new (string name, bool on, bool active)[]
             {
@@ -1589,7 +1589,7 @@ namespace DeltaAux.Hud
             Txt(new Vector2(r.x + m, Mathf.Min(ly + lh + small * 1.3f, r.yMax - m * 0.5f)), basis, small, HudPrimary, TextAnchor.LowerLeft, r.width - m * 2f);
         }
 
-        /// <summary>추력 (FBW 힘 / 최대) · 속도 (/ 실효 제한) · 부스트.</summary>
+        /// <summary>Thrust (FBW force / max) · speed (/ effective limit) · boost.</summary>
         void DrawThrustPanel(Rect r)
         {
             Panel(r, ship.IsBoosting || ship.IsAiBoosting ? A(Warning, 0.8f) : A(HudPrimary, 0.5f));
@@ -1621,7 +1621,7 @@ namespace DeltaAux.Hud
         ThreatManager rwrThreats;
         Targetable rwrSelf;
 
-        /// <summary>RWR — 나를 노리는 미사일(MANPADS = "IR") · 나를 탐지한(교전 중) 적 · 대공포 레이더("AAA") · IRST 접촉의 방위 (위 = 기수, 안쪽일수록 가까움).</summary>
+        /// <summary>RWR — bearings of missiles aimed at me (MANPADS = "IR") · enemies that detected me (engaged) · AAA radars ("AAA") · IRST contacts (up = nose, closer toward the center).</summary>
         void DrawRwr(Vector2 c, float d)
         {
             FillG(Circle(c, d * 0.5f), MapBg);
@@ -1649,14 +1649,14 @@ namespace DeltaAux.Hud
                 if (t.faction != Faction.Enemy || !t.IsAlive) continue;
                 bool mine = t.IsMissile && t.Missile.target != null && t.Missile.target.transform == transform;
                 if (t.IsMissile && !mine) continue;
-                if (mine && !RwrSymbols.MissileShown(t.Missile, rwrThreats)) continue;   // MANPADS: IRST가 화염을 잡기 전엔 무경보
+                if (mine && !RwrSymbols.MissileShown(t.Missile, rwrThreats)) continue;   // MANPADS: no warning until IRST picks up the plume
                 bool engaged = false, aaa = false, aaaLock = false;
                 if (!t.IsMissile)
                 {
-                    if (RwrSymbols.IsPassive(t)) continue;                              // MANPADS 사수: 패시브
+                    if (RwrSymbols.IsPassive(t)) continue;                              // MANPADS gunner: passive
                     if (RwrSymbols.TryAaa(t, transform.position, rwrSelf, out bool aaaShow, out aaaLock))
                     {
-                        if (!aaaShow) continue;                                         // 광학 모드 · 거리 밖: 침묵
+                        if (!aaaShow) continue;                                         // optical mode · out of range: silent
                         aaa = true;
                         engaged = aaaLock;
                     }
@@ -1701,7 +1701,7 @@ namespace DeltaAux.Hud
             else TxtC(new Vector2(c.x, c.y + R + 14f * px), $"THREATS {n}", Fs(10f), A(grid, Mathf.Min(grid.a * 2f, 1f)));
         }
 
-        /// <summary>G 표시 (중앙 패널 아래쪽).</summary>
+        /// <summary>G readout (lower part of the center panel).</summary>
         void DrawGLoad()
         {
             if (cockpit == null) return;
@@ -1712,8 +1712,8 @@ namespace DeltaAux.Hud
         }
 
         /// <summary>
-        /// AR 위협 방위: 기수 주위 링에 Godot 경보 화살표 4개(노랑) + 기수에서 arBearingMinDeg 밖 위협마다
-        /// 실제 방위(머리 위 · 뒤 포함)를 가리키는 화살표 (미사일 = 빨강 깜빡임).
+        /// AR threat bearings: 4 Godot warning arrows (yellow) on a ring around the nose + for each threat beyond arBearingMinDeg from the nose,
+        /// an arrow pointing at its true bearing (including overhead · behind) (missiles = blinking red).
         /// </summary>
         void DrawThreatBearingsAr()
         {
@@ -1733,18 +1733,18 @@ namespace DeltaAux.Hud
                 Vector3 l = arRef.InverseTransformPoint(t.Position);
                 if (Vector3.Angle(Vector3.forward, l) < arBearingMinDeg) continue;
                 var dir = new Vector2(l.x, -l.y);
-                dir = dir.sqrMagnitude < 1e-4f ? new Vector2(0, 1) : dir.normalized;   // 바로 뒤 → 아래
+                dir = dir.sqrMagnitude < 1e-4f ? new Vector2(0, 1) : dir.normalized;   // directly behind → down
                 Vector2 c = dir * warningArrowDistH * h * 1.15f;
                 Color col = mine ? Mul(Threat, pulse) : Warning;
                 Chevron(c, dir, 0.011f * h * 1.6f, 0.008f * h * 1.6f, col, LW + (mine ? 2f : 1f) * px);
-                string lab = (mine ? "MSL " : "") + $"{l.magnitude:0}m" + (l.z < 0f ? " 6" : "");   // 6 = 뒤쪽 (6시)
+                string lab = (mine ? "MSL " : "") + $"{l.magnitude:0}m" + (l.z < 0f ? " 6" : "");   // 6 = behind (6 o'clock)
                 TxtC(c + dir * 0.02f * h + new Vector2(0, Fs(10f) * 0.35f), lab, Fs(10f), col);
                 ArBearingArrows++;
             }
         }
 
         // ═════════════════════════════════════════════
-        //  경보 · 피격 (hud.gd)
+        //  Warnings · hits (hud.gd)
         // ═════════════════════════════════════════════
         void DrawMissileWarning()
         {

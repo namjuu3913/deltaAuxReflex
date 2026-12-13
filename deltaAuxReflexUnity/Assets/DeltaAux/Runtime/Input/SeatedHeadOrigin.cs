@@ -5,28 +5,28 @@ using UnityEngine.InputSystem.XR;
 namespace DeltaAux.Input
 {
     /// <summary>
-    /// 앉은 자세 VR — 헤드셋 추적 위치를 좌석 눈 위치에 맞춘다.
-    /// 헤드셋 위치는 바닥(또는 런타임 원점) 기준이라 그대로 쓰면 키만큼 위로 떠 버린다.
-    /// 추적이 잡히면 한 번, 그리고 F7(정면 재설정)마다: 지금 머리 위치 · 방향(yaw) → 좌석 눈 위치 · 기수 방향.
+    /// Seated VR — aligns the headset tracking position with the seat eye position.
+    /// Headset position is relative to the floor (or runtime origin), so using it as-is floats you up by your height.
+    /// Once when tracking starts, and on every F7 (recenter): current head position · heading (yaw) → seat eye position · nose direction.
     ///
-    /// 카메라(TrackedPoseDriver)와 리그 사이에 "XR Seat Offset" 노드를 끼워 그 노드를 옮긴다 (헤드셋이 있을 때만).
-    /// 헤드셋이 없으면 아무것도 하지 않음 (데스크톱 · 테스트 그대로).
+    /// Inserts an "XR Seat Offset" node between the camera (TrackedPoseDriver) and the rig and moves that node (only when a headset is present).
+    /// Does nothing without a headset (desktop · tests unchanged).
     /// </summary>
-    [DefaultExecutionOrder(-50)]   // CockpitDisplay(F7 모니터 재설정)보다 먼저
+    [DefaultExecutionOrder(-50)]   // before CockpitDisplay (F7 monitor recenter)
     public sealed class SeatedHeadOrigin : MonoBehaviour
     {
-        [Tooltip("좌석 눈 위치 (CockpitRig 기준, m) — 기본 = 리그 원점 (좌석 머리 받침 앞, 조준선 원점)")]
+        [Tooltip("Seat eye position (relative to CockpitRig, m) — default = rig origin (in front of the headrest, reticle origin)")]
         public Vector3 seatEye = Vector3.zero;
-        [Tooltip("재설정 때 머리 좌우 방향도 기수 쪽으로")]
+        [Tooltip("Also turn the head's left/right heading toward the nose on recenter")]
         public bool recenterYaw = true;
-        [Tooltip("추적이 잡힌 뒤 몇 프레임 기다렸다 맞출지 (헤드셋 초기 값 안정화)")]
+        [Tooltip("Frames to wait after tracking starts before aligning (lets initial headset values settle)")]
         public int settleFrames = 10;
 
         Transform offset;
         int validFrames;
         bool done;
 
-        /// <summary>마지막 재설정이 끝났는가 (테스트 · 표시용).</summary>
+        /// <summary>Whether the last recenter has finished (for tests · display).</summary>
         public bool Recentered => done;
 
         void Update()
@@ -38,19 +38,19 @@ namespace DeltaAux.Input
             if (KeyBindings.Pressed(KeyBindings.Recenter)) Recenter();
         }
 
-        /// <summary>지금 머리 자리 → 좌석 눈 위치 (헤드셋이 있을 때).</summary>
+        /// <summary>Current head location → seat eye position (when a headset is present).</summary>
         public void Recenter()
         {
             if (InputSystem.GetDevice<XRHMD>() == null) return;
             EnsureOffset();
-            // 카메라 localPosition/Rotation = 추적 원점 기준 머리 (TrackedPoseDriver가 매 프레임 씀)
+            // camera localPosition/Rotation = head relative to the tracking origin (written every frame by TrackedPoseDriver)
             Vector3 p = transform.localPosition;
             Quaternion r = transform.localRotation;
             Quaternion yaw = recenterYaw ? Quaternion.Euler(0f, -r.eulerAngles.y, 0f) : Quaternion.identity;
             offset.localRotation = yaw;
             offset.localPosition = seatEye - yaw * p;
             done = true;
-            Debug.Log($"[VR] 좌석 기준 재설정 — 머리 {p:F2} → 눈 {seatEye:F2}");
+            Debug.Log($"[VR] Seat recenter — head {p:F2} → eye {seatEye:F2}");
         }
 
         void EnsureOffset()

@@ -5,26 +5,26 @@ using UnityEngine;
 
 namespace DeltaAux.Combat
 {
-    /// <summary>지금 유도에 쓰는 정보의 출처.</summary>
+    /// <summary>Source of the information currently used for guidance.</summary>
     public enum GuidanceSource { None, Seeker, Datalink, Memory }
 
     /// <summary>
-    /// 모듈형 미사일 — MissileData(ScriptableObject)만 바꿔 IR 단거리 / ARH 중거리 / 대형 SAM.
+    /// Modular missile — just swap MissileData (ScriptableObject) for IR short range / ARH medium range / large SAM.
     ///
-    ///   추진: Boost(고추력) → Sustain(순항) → Coast(추력 0, 항력으로 감속 · 가용 G 감소)
-    ///   유도: 진 비례항법 a = N · Vc · (Ω × r̂) (+ APN: N/2 · 표적 가속 수직 성분) + 중력 보정, |a| ≤ 가용 G
-    ///   탐색기:
-    ///     IR            — 열 세기/거리² ≥ 1 이면 추적. 짐벌 · (후방위) 시야각. 플레어가 시야에 겹치면 확률적 전이.
-    ///     ActiveRadar   — 중간: 발사 플랫폼 레이더 데이터링크 (끊기면 마지막 추정 위치) → Pitbull 거리에서 내장 RadarSensor.
-    ///     CommandGuided — 끝까지 포대 레이더 추적점을 따라감 (포대가 노치 · 지형 · 채프로 놓치면 유도 상실).
-    ///   신관: 이동 구간 레이(직격) + 근접신관(proximityRadius 안에 든 뒤 최근접점(CPA)을 지나는 순간 기폭).
-    ///   자폭: 최대 비행 시간 · 활공 중 최소 속도 미만 · 지면 충돌.
-    /// 기폭 직전 후연(MissileExhaustFx)을 떼어 내 연기가 하늘에 남는다.
+    ///   propulsion: Boost (high thrust) → Sustain (cruise) → Coast (0 thrust, slowed by drag · available G drops)
+    ///   guidance: true proportional navigation a = N · Vc · (Ω × r̂) (+ APN: N/2 · target accel perpendicular component) + gravity compensation, |a| ≤ available G
+    ///   seekers:
+    ///     IR            — tracks when heat/distance² ≥ 1. Gimbal · (rear-aspect) field of view. Probabilistic transfer when flares overlap the view.
+    ///     ActiveRadar   — midcourse: launch platform radar datalink (last estimated position if lost) → built-in RadarSensor at Pitbull range.
+    ///     CommandGuided — follows the site radar track point to the end (guidance lost if the site loses it to notching · terrain · chaff).
+    ///   fuze: ray over the travelled segment (direct hit) + proximity fuze (detonates at the closest point of approach (CPA) after entering proximityRadius).
+    ///   self-destruct: max flight time · below min speed while coasting · ground impact.
+    /// The smoke trail (MissileExhaustFx) is detached right before detonation so the smoke stays in the sky.
     /// </summary>
     public sealed class MissileController : MissileBase
     {
         public MissileData data;
-        [Tooltip("중간 유도 데이터링크 / 지령 유도 레이더 (발사 플랫폼)")]
+        [Tooltip("Midcourse datalink / command guidance radar (launch platform)")]
         public RadarSensor datalink;
         public MissileExhaustFx exhaust;
 
@@ -53,24 +53,24 @@ namespace DeltaAux.Combat
         public override bool IsSeekerRadiating => pitbull && seekerRadar != null && seekerRadar.Emitting && seekerRadar.IsTracking;
         public override float AvailableAccel => AvailableG * G;
 
-        /// <summary>발사 때 노린 표적 (기만체로 넘어가도 유지).</summary>
+        /// <summary>Target aimed at on launch (kept even when diverted to a decoy).</summary>
         public Targetable Intended => intended;
-        /// <summary>쫓고 있는 기만체 (플레어 · 채프), 없으면 null.</summary>
+        /// <summary>Decoy being chased (flare · chaff), null if none.</summary>
         public Countermeasure Decoy => decoy != null ? decoy : seekerRadar != null ? seekerRadar.SeducedBy : datalink != null && Source == GuidanceSource.Datalink ? datalink.SeducedBy : null;
         public bool IsPitbull => pitbull;
         public RadarSensor SeekerRadar => seekerRadar;
         public GuidanceSource Source { get; private set; }
         public float FlightTime => time;
-        /// <summary>표적을 못 찾은 채 날아간 시간 (s) — lostTargetSelfDestruct에서 자폭.</summary>
+        /// <summary>Time flown without finding the target (s) — self-destructs at lostTargetSelfDestruct.</summary>
         public float NoTargetTime => noTargetTime;
-        /// <summary>지금 낼 수 있는 최대 횡가속 (G).</summary>
+        /// <summary>Max lateral acceleration available right now (G).</summary>
         public float AvailableG => data == null ? 0f : data.maxG * Mathf.Min(1f, Sq(Speed / Mathf.Max(data.gReferenceSpeed, 1f))) * Density;
-        /// <summary>마지막 유도 명령 횡가속 (G).</summary>
+        /// <summary>Last guidance command lateral acceleration (G).</summary>
         public float CommandG => lastCmd.magnitude / G;
         public Vector3 TrackPoint => trackPos;
         public float Density => data != null ? Mathf.Exp(-Mathf.Max(transform.position.y, 0f) / Mathf.Max(data.densityScaleHeight, 1f)) : 1f;
 
-        /// <summary>미사일 발사 (프리팹이 있으면 그 모양, 없으면 코드로 몸체 · 후연).</summary>
+        /// <summary>Launches a missile (prefab shape if available, otherwise body · trail built in code).</summary>
         public static MissileController Launch(MissileData data, Faction faction, Vector3 pos, Quaternion rot,
                                                Vector3 platformVelocity, Targetable target, RadarSensor datalink = null, int seed = 0)
         {
@@ -79,7 +79,7 @@ namespace DeltaAux.Combat
             go.layer = CombatLayers.Layer(faction == Faction.Player ? CombatLayers.PlayerProjectile : CombatLayers.EnemyProjectile);
             go.transform.SetPositionAndRotation(pos, rot);
 
-            var col = go.AddComponent<CapsuleCollider>();   // 탄 · 시야 레이에 걸리게 (트리거)
+            var col = go.AddComponent<CapsuleCollider>();   // so rounds · line-of-sight rays hit it (trigger)
             col.direction = 2;
             col.radius = Mathf.Max(data.radius * 2f, 0.3f);
             col.height = data.length;
@@ -111,7 +111,7 @@ namespace DeltaAux.Combat
             if (target != null) { m.trackPos = target.Position; m.trackVel = target.Velocity; m.lastTrackTime = 0f; }
             if (data.seeker == SeekerType.ActiveRadar) m.BuildSeekerRadar();
 
-            var t = go.AddComponent<Targetable>();   // MissileController 뒤에 (Targetable.Awake가 미사일을 찾음)
+            var t = go.AddComponent<Targetable>();   // after MissileController (Targetable.Awake looks for the missile)
             t.kind = ContactKind.Missile;
             t.faction = faction;
             return m;
@@ -128,7 +128,7 @@ namespace DeltaAux.Combat
             var mr = body.GetComponent<MeshRenderer>();
             mr.sharedMaterial = BodyMaterial(d.bodyColor);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            for (int i = 0; i < 4; i++)   // 꼬리 날개
+            for (int i = 0; i < 4; i++)   // tail fins
             {
                 var fin = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 DestroyImmediate(fin.GetComponent<Collider>());
@@ -160,7 +160,7 @@ namespace DeltaAux.Combat
             data.radar.ApplyTo(seekerRadar);
             seekerRadar.HostMissile = this;
             seekerRadar.VelocityProvider = () => vel;
-            seekerRadar.Emitting = false;   // Pitbull 전까지 송신 안 함 (RWR에 안 잡힘)
+            seekerRadar.Emitting = false;   // no emission until Pitbull (invisible to RWR)
             seekerRadar.LockLost += OnSeekerLost;
             sg.SetActive(true);
         }
@@ -168,16 +168,16 @@ namespace DeltaAux.Combat
         void Start()
         {
             self = GetComponent<Targetable>();
-            // 직격 레이: 상대 기체 + 잔해 + 지형(Default)
+            // direct hit ray: hostile ships + debris + terrain (Default)
             int terrain = 1 << 0;
             sweepMask = (faction == Faction.Player ? CombatLayers.PlayerShotMask : CombatLayers.EnemyShotMask) | terrain;
             if (seekerRadar != null && datalink == null && intended != null
                 && Vector3.Distance(transform.position, intended.Position) <= data.pitbullDistance)
-                GoActive();   // 데이터링크 없이 가까이서 쏨 → 바로 자체 레이더 (fire and forget)
+                GoActive();   // fired close without a datalink → own radar right away (fire and forget)
         }
 
         // ─────────────────────────────────────────────
-        //  비행
+        //  Flight
         // ─────────────────────────────────────────────
 
         void FixedUpdate()
@@ -188,30 +188,30 @@ namespace DeltaAux.Combat
             UpdatePhase();
 
             bool track = UpdateSeeker(dt);
-            // 표적을 못 찾은 시간 (탐색기 · 데이터링크로 실제 추적 중일 때만 0으로)
+            // time without a target (reset to 0 only while actually tracking via seeker · datalink)
             bool real = Source == GuidanceSource.Seeker || Source == GuidanceSource.Datalink;
             noTargetTime = real || time < data.guidanceDelay ? 0f : noTargetTime + dt;
             if (data.lostTargetSelfDestruct > 0f && noTargetTime >= data.lostTargetSelfDestruct)
             {
-                Detonate(null, transform.position, false);   // 표적 상실 자폭
+                Detonate(null, transform.position, false);   // lost target self-destruct
                 return;
             }
             Vector3 pos = transform.position;
             float v = Mathf.Max(vel.magnitude, 0.01f);
             Vector3 fwd = vel / v;
 
-            // 유도 가속 (횡방향)
+            // guidance acceleration (lateral)
             Vector3 gravity = data.gravity ? Vector3.down * G : Vector3.zero;
             Vector3 cmd = Vector3.zero;
             if (time >= data.guidanceDelay && track) cmd = ProNav(pos, trackPos, trackVel, trackAcc);
             Vector3 gPerp = gravity - Vector3.Dot(gravity, fwd) * fwd;
-            cmd -= gPerp;   // 오토파일럿 중력 보정 (추적이 없으면 직진 유지)
+            cmd -= gPerp;   // autopilot gravity compensation (keeps flying straight without tracking)
             cmd -= Vector3.Dot(cmd, fwd) * fwd;
             float aMax = AvailableG * G;
             if (cmd.magnitude > aMax) cmd = cmd.normalized * aMax;
             lastCmd = cmd;
 
-            // 추력 · 항력
+            // thrust · drag
             float thrust = phase == MotorPhase.Boost ? data.boostAccel : phase == MotorPhase.Sustain ? data.sustainAccel : 0f;
             float rho = Density;
             float drag = data.dragK * rho * v * v + data.inducedDrag * cmd.sqrMagnitude / v;
@@ -222,7 +222,7 @@ namespace DeltaAux.Combat
             Vector3 to = pos + step;
             Traveled += step.magnitude;
 
-            // 직격 (이동 구간 레이 — 고속 터널링 없음)
+            // direct hit (ray over the travelled segment — no high-speed tunneling)
             if (Physics.Raycast(pos, step, out var hit, step.magnitude, sweepMask, QueryTriggerInteraction.Ignore))
             {
                 transform.position = hit.point;
@@ -230,7 +230,7 @@ namespace DeltaAux.Combat
                 return;
             }
 
-            // 근접신관: 이번 스텝 안에 최근접점(CPA)이 있고 그 거리가 반경 안이면 그 지점에서 기폭
+            // proximity fuze: if the CPA falls within this step and that distance is inside the radius, detonate at that point
             if (time >= data.fuzeArmTime && Fuze(pos, to, dt, out var victim, out float k))
             {
                 transform.position = Vector3.Lerp(pos, to, k);
@@ -241,7 +241,7 @@ namespace DeltaAux.Combat
             transform.position = to;
             if (vel.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.LookRotation(vel, transform.up);
 
-            // 맵 밖 → 자폭 (지형이 있는 씬에서 지형 · 수면 어디에도 위에 있지 않으면)
+            // off the map → self-destruct (in a scene with terrain, if not above any terrain · water)
             if (data.destructOutsideMap && Terrain.activeTerrains.Length > 0 && DeltaAux.Flight.GroundProbe.AltitudeAgl(to) == null)
             {
                 Detonate(null, to, false);
@@ -250,7 +250,7 @@ namespace DeltaAux.Combat
 
             if (time >= data.maxFlightTime || (phase == MotorPhase.Coast && Speed < data.minSpeed))
             {
-                Detonate(null, transform.position, false);   // 에너지 고갈 · 시간 초과 → 자폭
+                Detonate(null, transform.position, false);   // energy depleted · timed out → self-destruct
                 return;
             }
             if (MaxDistance > 0f && Traveled >= MaxDistance) Detonate(null, transform.position, false);
@@ -266,7 +266,7 @@ namespace DeltaAux.Combat
         }
 
         /// <summary>
-        /// 진 비례항법: Ω = (r × v_r)/|r|², Vc = −r̂·v_r, a = N·Vc·(Ω × r̂). APN이면 + N/2 · 표적 가속의 시선 수직 성분.
+        /// True proportional navigation: Ω = (r × v_r)/|r|², Vc = −r̂·v_r, a = N·Vc·(Ω × r̂). With APN + N/2 · the LOS-perpendicular component of target accel.
         /// </summary>
         Vector3 ProNav(Vector3 mPos, Vector3 tPos, Vector3 tVel, Vector3 tAcc)
         {
@@ -277,7 +277,7 @@ namespace DeltaAux.Combat
             Vector3 vr = tVel - vel;
             Vector3 omega = Vector3.Cross(r, vr) / r2;
             float vc = -Vector3.Dot(rHat, vr);
-            // 멀어지는 중(뒤쫓기 실패)이면 최소 접근 속도로 — 그래도 시선 쪽으로 돌게
+            // if receding (chase failed), use the minimum closing speed — still turns toward the line of sight
             vc = Mathf.Max(vc, Speed * 0.25f);
             Vector3 a = data.navConstant * vc * Vector3.Cross(omega, rHat);
             if (data.augmented)
@@ -285,7 +285,7 @@ namespace DeltaAux.Combat
                 Vector3 aT = tAcc - Vector3.Dot(tAcc, rHat) * rHat;
                 a += 0.5f * data.navConstant * aT;
             }
-            // 표적이 거의 옆/뒤 (짐벌 근처)면 시선 방향으로 직접 돌림 보조 (PN은 큰 각에서 느림)
+            // if the target is nearly beside/behind (near the gimbal limit), help by turning directly toward the LOS (PN is slow at large angles)
             float off = Vector3.Angle(vel, r);
             if (off > 30f)
             {
@@ -296,10 +296,10 @@ namespace DeltaAux.Combat
         }
 
         // ─────────────────────────────────────────────
-        //  탐색기
+        //  Seeker
         // ─────────────────────────────────────────────
 
-        /// <summary>추적점 갱신. 유도할 정보가 있으면 true.</summary>
+        /// <summary>Updates the track point. true if there is information to guide on.</summary>
         bool UpdateSeeker(float dt)
         {
             bool got = false;
@@ -346,7 +346,7 @@ namespace DeltaAux.Combat
                 return true;
             }
             havePrevTrackVel = false;
-            // 기억 추적: 마지막 위치 + 속도로 외삽
+            // memory tracking: extrapolate from last position + velocity
             if (time - lastTrackTime <= data.memoryTime && lastTrackTime > -1f)
             {
                 trackPos += trackVel * dt;
@@ -354,7 +354,7 @@ namespace DeltaAux.Combat
                 return true;
             }
             Source = GuidanceSource.None;
-            if (target != null && time >= data.guidanceDelay) LoseTarget();   // 유도 정보 없음 → 직진
+            if (target != null && time >= data.guidanceDelay) LoseTarget();   // no guidance information → fly straight
             return false;
         }
 
@@ -362,14 +362,14 @@ namespace DeltaAux.Combat
         {
             p = v = default;
             if (datalink == null || !datalink.isActiveAndEnabled || !datalink.IsTracking) return false;
-            // 플랫폼이 다른 표적으로 바꿨으면 데이터링크 무효 (채프로 넘어간 건 그대로 따라감)
+            // datalink invalid if the platform switched to another target (a diversion to chaff is still followed)
             if (datalink.LockedTarget != null && datalink.LockedTarget != intended) return false;
             p = datalink.TrackPosition;
             v = datalink.TrackVelocity;
             return true;
         }
 
-        /// <summary>레이더 추적점이 채프로 넘어갔으면 표적 상실 처리.</summary>
+        /// <summary>Treats the target as lost if the radar track point moved to chaff.</summary>
         void NoteSeduction(RadarSensor r)
         {
             if (r != null && r.SeducedBy != null && r.LockedTarget == null) LoseTarget();
@@ -411,7 +411,7 @@ namespace DeltaAux.Combat
             RaiseTargetLost();
         }
 
-        /// <summary>IR 탐색기: 열 / 거리² ≥ 1 이고 짐벌 · 시야각 안. 플레어가 같은 시야에 들어오면 확률적 전이.</summary>
+        /// <summary>IR seeker: heat / distance² ≥ 1 and within gimbal · field of view. Probabilistic transfer when a flare enters the same view.</summary>
         bool IrSeek(out Vector3 p, out Vector3 v)
         {
             p = v = default;
@@ -426,7 +426,7 @@ namespace DeltaAux.Combat
                     v = decoy.Velocity;
                     return true;
                 }
-                decoy = null;   // 플레어가 꺼짐 → 원래 표적 다시 찾기
+                decoy = null;   // flare burned out → look for the original target again
             }
 
             if (!Targetable.Valid(intended)) return false;
@@ -437,9 +437,9 @@ namespace DeltaAux.Combat
                 return false;
             }
             if (target == null && !lostRaised) target = intended;
-            if (target == null && lostRaised && heat >= 1.2f) { target = intended; lostRaised = false; }   // 재포착
+            if (target == null && lostRaised && heat >= 1.2f) { target = intended; lostRaised = false; }   // reacquire
 
-            // 플레어 판정
+            // flare check
             var cms = Countermeasure.All;
             Vector3 toT = intended.Position - me;
             for (int i = 0; i < cms.Count; i++)
@@ -453,7 +453,7 @@ namespace DeltaAux.Combat
                 float fHeat = c.HeatStrength * distK;
                 float tHeat = SignatureProfile.HeatOf(intended, me);
                 float ratio = fHeat / (fHeat + tHeat);
-                float aspect = Vector3.Angle(-intended.transform.forward, me - intended.Position);   // 0 = 꼬리, 90 = 측면
+                float aspect = Vector3.Angle(-intended.transform.forward, me - intended.Position);   // 0 = tail, 90 = side
                 float chance = data.FlareChance(ratio, SignatureProfile.ThrottleOf(intended), aspect);
                 LastFlareChance = chance;
                 if (rng.NextDouble() < chance)
@@ -470,10 +470,10 @@ namespace DeltaAux.Combat
             return true;
         }
 
-        /// <summary>마지막 플레어 판정 확률 (진단 · 테스트, 아직 없으면 -1).</summary>
+        /// <summary>Probability of the last flare check (diagnostics · tests, -1 if none yet).</summary>
         public float LastFlareChance { get; private set; } = -1f;
 
-        /// <summary>IR 신호 세기 (1 = 잡을 수 있는 한계). 시야각 밖이면 0.</summary>
+        /// <summary>IR signal strength (1 = the detection limit). 0 outside the field of view.</summary>
         public float IrIntensity(Targetable t, Vector3 me, Vector3 fwd)
         {
             Vector3 to = t.Position - me;
@@ -481,10 +481,10 @@ namespace DeltaAux.Combat
             if (Vector3.Angle(fwd, to) > data.seekerGimbalDeg) return 0f;
             if (!data.allAspect)
             {
-                float rearAngle = Vector3.Angle(-t.transform.forward, -to);   // 표적 꼬리 쪽에서 본 각도
+                float rearAngle = Vector3.Angle(-t.transform.forward, -to);   // angle seen from the target's tail
                 if (rearAngle > data.rearAspectHalfDeg) return 0f;
             }
-            // 지형이 가리면 열도 안 보임
+            // if terrain blocks it, the heat is not visible either
             if (Physics.Linecast(me, t.Position, out var hit, TerrainMask, QueryTriggerInteraction.Ignore)
                 && hit.collider.GetComponentInParent<Targetable>() != t) return 0f;
             float heat = SignatureProfile.HeatOf(t, me);
@@ -492,7 +492,7 @@ namespace DeltaAux.Combat
         }
 
         // ─────────────────────────────────────────────
-        //  신관 · 기폭
+        //  Fuze · detonation
         // ─────────────────────────────────────────────
 
         bool Fuze(Vector3 from, Vector3 to, float dt, out Component victim, out float kHit)
@@ -509,7 +509,7 @@ namespace DeltaAux.Combat
                 if (a.sqrMagnitude > Sq(data.proximityRadius + (to - from).magnitude + t.Velocity.magnitude * dt + 5f)) continue;
                 Vector3 ab = (to - (t.Position + t.Velocity * dt)) - a;
                 float dmin = Ballistics.ClosestApproach(a, ab, out float k);
-                // k < 1: 이 스텝 안에서 거리가 최소가 된 뒤 멀어지기 시작 = CPA 통과
+                // k < 1: the distance reached its minimum within this step and started growing = CPA passed
                 if (dmin <= data.proximityRadius && k < 0.999f && dmin < best)
                 {
                     best = dmin;
@@ -527,12 +527,12 @@ namespace DeltaAux.Combat
             Detonate(null, transform.position, false);
         }
 
-        /// <param name="impact">true = 직격 (레이에 맞음 → 전체 피해), false = 근접 · 자폭 (거리 비례).</param>
+        /// <param name="impact">true = direct hit (hit by the ray → full damage), false = proximity · self-destruct (scaled by distance).</param>
         void Detonate(Component hit, Vector3 at, bool impact)
         {
             if (Done) return;
             Done = true;
-            // 피해: 직격 대상은 전부, 근접 반경 안의 적대 기체는 거리 비례 (반경 끝 = edgeDamageFraction)
+            // damage: all of it to the direct-hit target, hostile ships within the proximity radius scaled by distance (radius edge = edgeDamageFraction)
             IDamageable direct = impact && hit != null ? hit.GetComponentInParent<IDamageable>() : null;
             if (direct != null && direct.Faction != faction && direct.IsAlive) direct.TakeDamage(data.damage, "missile");
             else if (hit != null && hit.GetComponentInParent<IShootDown>() is IShootDown sd && !ReferenceEquals(sd, this)) sd.ShootDown();
@@ -549,7 +549,7 @@ namespace DeltaAux.Combat
 
             RaiseDetonated(hit);
             if (self != null) self.NotifyDestroyed();
-            if (exhaust != null) exhaust.Detach();   // 연기 · 트레일은 하늘에 남김
+            if (exhaust != null) exhaust.Detach();   // smoke · trail stay in the sky
             CombatFx.Explosion(at, data.explosionColor, data.explosionScale, 0.5f);
             Destroy(gameObject);
         }
@@ -558,7 +558,7 @@ namespace DeltaAux.Combat
 
         static float Sq(float x) => x * x;
 
-        /// <summary>지형 · 장애물 (Default + World).</summary>
+        /// <summary>Terrain · obstacles (Default + World).</summary>
         public static int TerrainMask
         {
             get
@@ -570,7 +570,7 @@ namespace DeltaAux.Combat
 
         void OnEnable() => FloatingOrigin.Shifted += OnOriginShift;
         void OnDisable() => FloatingOrigin.Shifted -= OnOriginShift;
-        void OnOriginShift(Vector3 delta) => trackPos += delta;   // 마지막 추적 위치 (외삽 기준)
+        void OnOriginShift(Vector3 delta) => trackPos += delta;   // last track position (extrapolation reference)
 
         void OnDestroy()
         {

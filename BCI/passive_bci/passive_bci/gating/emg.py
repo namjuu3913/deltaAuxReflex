@@ -1,11 +1,11 @@
-"""근전도(EMG, 찡그림 · 이마/턱 힘) 게이트.
+"""EMG gate (frowning, forehead/jaw tension).
 
-찡그리면 이마 근육의 넓은 대역 잡음(20~100 Hz+)이 생기고, 그중 일부가 로우베타(13~20 Hz)에 그대로 섞여
-panic 점수를 올린다. 그래서 30~95 Hz(60 Hz 노치) 대역 세기를 채널마다 따로 보고:
-  - 평소보다 크게 튀면 상태 갱신 동결 (hold_s)
-  - 밴드파워 1초 세그먼트 중 EMG가 큰 것은 제외 (pipeline → band_powers)
-  - 마지막 EMG 이후 override.emg_clear_s 동안은 오버라이드 근거로 쓰지 않음 (estimator)
-임계값 = max(floor_uv, adaptive_k × 그 채널의 평소 EMG RMS 중앙값) — 사람 · 전극마다 평소 근육 수준이 달라서.
+Frowning produces broadband forehead muscle noise (20–100 Hz+), part of which leaks straight into low beta (13–20 Hz)
+and raises the panic score. So the 30–95 Hz band power (60 Hz notched) is checked per channel:
+  - if it spikes well above normal, state updates are frozen (hold_s)
+  - 1 s band power segments with strong EMG are excluded (pipeline → band_powers)
+  - for override.emg_clear_s after the last EMG, nothing counts as an override basis (estimator)
+threshold = max(floor_uv, adaptive_k × that channel's typical EMG RMS median) — normal muscle level differs per person and electrode.
 """
 from __future__ import annotations
 
@@ -23,9 +23,9 @@ class EmgGate:
         self.cfg = cfg
         self._until = -1.0
         self.last_spike_t = -1e9
-        self.rms: dict[int, float] = {}          # 열 번호 → 최근 window_s EMG RMS (µV)
-        self.threshold: dict[int, float] = {}    # 열 번호 → 유효 임계값
-        self.level = 0.0                          # max(rms / 임계값) — 1 이상이면 근육 잡음
+        self.rms: dict[int, float] = {}          # column → EMG RMS over the last window_s (µV)
+        self.threshold: dict[int, float] = {}    # column → effective threshold
+        self.level = 0.0                          # max(rms / threshold) — 1 or more means muscle noise
         self._hist: dict[int, deque] = {}
 
     def columns(self) -> list[int]:
@@ -39,7 +39,7 @@ class EmgGate:
         return np.array([self.threshold.get(c, np.inf) * f for c in cols])
 
     def recent(self, t: float) -> float:
-        """마지막 근육 잡음 이후 지난 시간 (초)."""
+        """Seconds since the last muscle noise."""
         return t - self.last_spike_t
 
     def update(self, t: float, filt: np.ndarray, fs: float, emg: np.ndarray | None = None, **_) -> bool:
@@ -58,7 +58,7 @@ class EmgGate:
             r = float(np.sqrt(np.mean(w[:, col] ** 2)))
             self.rms[col] = r
             h = self._hist.setdefault(col, deque())
-            if t >= self._until:                  # 근육 잡음 중인 값은 "평소"에 넣지 않음
+            if t >= self._until:                  # values during muscle noise are not added to "normal"
                 h.append((t, r))
             while h and t - h[0][0] > horizon:
                 h.popleft()

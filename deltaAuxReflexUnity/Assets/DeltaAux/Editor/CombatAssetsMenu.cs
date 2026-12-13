@@ -7,14 +7,14 @@ using UnityEngine;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 미사일 · 방공 무기체계 에셋과 씬 연결.
+    /// Missile · air defense weapon system assets and scene hookup.
     ///   DeltaAux → Combat → Build Missile Assets
-    ///       Assets/DeltaAux/Missiles/  IR-SRM · ARH-MRM · SAM-H (MissileData — 이미 있으면 값은 그대로 두고 프리팹만 다시 연결)
-    ///                                  FxSmoke.mat · FxGlow.mat (URP Particles/Unlit, 소프트 파티클 끔) · SoftDot 텍스처
-    ///                                  MANPADS (휴대용 IR — 짙은 흰 연기)
-    ///       Assets/DeltaAux/Prefabs/   Missile_IR-SRM · Missile_ARH-MRM · Missile_SAM-H · Missile_MANPADS (몸체 + 후연) · SamSite · Spaag · Manpads
+    ///       Assets/DeltaAux/Missiles/  IR-SRM · ARH-MRM · SAM-H (MissileData — if they exist, values are kept and only prefabs are relinked)
+    ///                                  FxSmoke.mat · FxGlow.mat (URP Particles/Unlit, soft particles off) · SoftDot texture
+    ///                                  MANPADS (man-portable IR — thick white smoke)
+    ///       Assets/DeltaAux/Prefabs/   Missile_IR-SRM · Missile_ARH-MRM · Missile_SAM-H · Missile_MANPADS (body + smoke trail) · SamSite · Spaag · Manpads
     ///   DeltaAux → Combat → Add Threat Systems To Player
-    ///       PlayerShip에 SignatureProfile · ThreatManager · CountermeasureDispenser, 씬에 MissileTestTrigger, CombatFx에 연기 재질
+    ///       SignatureProfile · ThreatManager · CountermeasureDispenser on PlayerShip, MissileTestTrigger in the scene, smoke materials on CombatFx
     /// </summary>
     public static class CombatAssetsMenu
     {
@@ -34,7 +34,7 @@ namespace DeltaAux.EditorTools
         {
             var a = BuildAssets();
             Selection.activeObject = a.arh;
-            Debug.Log($"[DeltaAux] 미사일 에셋 → {MissileDir}, 프리팹 → {PrefabDir}");
+            Debug.Log($"[DeltaAux] Missile assets → {MissileDir}, prefabs → {PrefabDir}");
         }
 
         public static Assets BuildAssets()
@@ -83,14 +83,14 @@ namespace DeltaAux.EditorTools
         {
             string path = $"{MissileDir}/{name}.asset";
             var d = AssetDatabase.LoadAssetAtPath<MissileData>(path);
-            if (d != null) return d;   // 조정한 값 보존
+            if (d != null) return d;   // keep tuned values
             d = make();
             d.name = name;
             AssetDatabase.CreateAsset(d, path);
             return d;
         }
 
-        /// <summary>미사일 모양 + 후연 프리팹 (로직은 MissileController.Launch가 붙임).</summary>
+        /// <summary>Missile shape + smoke trail prefab (logic is attached by MissileController.Launch).</summary>
         static GameObject BuildMissilePrefab(MissileData d, Material smoke, Material glow)
         {
             var root = new GameObject($"Missile_{d.name}");
@@ -202,7 +202,7 @@ namespace DeltaAux.EditorTools
             return root;
         }
 
-        /// <summary>자주 대공포: 차체 + 2축 포탑(Turret Y 선회 · Mount 고각) + 쌍열 포신(총구마다 BallisticWeapon) + 사격 통제 레이더.</summary>
+        /// <summary>Self-propelled AA gun: chassis + 2-axis turret (Turret Y traverse · Mount elevation) + twin barrels (a BallisticWeapon per muzzle) + fire-control radar.</summary>
         static GameObject BuildSpaagPrefab()
         {
             var mat = HullMat("SpaagHull", new Color(0.4f, 0.43f, 0.35f));
@@ -233,7 +233,7 @@ namespace DeltaAux.EditorTools
             return prefab;
         }
 
-        /// <summary>MANPADS 사수 (작은 파괴 가능 지상 유닛, 패시브 IR — 레이더 없음).</summary>
+        /// <summary>MANPADS gunner (small destructible ground unit, passive IR — no radar).</summary>
         static GameObject BuildManpadsPrefab(MissileData manpads)
         {
             var mat = HullMat("ManpadsBody", new Color(0.38f, 0.42f, 0.32f));
@@ -259,7 +259,7 @@ namespace DeltaAux.EditorTools
         }
 
         // ─────────────────────────────────────────────
-        //  씬 연결
+        //  Scene hookup
         // ─────────────────────────────────────────────
 
         [MenuItem("DeltaAux/Combat/Add Threat Systems To Player")]
@@ -267,22 +267,22 @@ namespace DeltaAux.EditorTools
         {
             if (EditorApplication.isPlaying)
             {
-                EditorUtility.DisplayDialog("Threat Systems", "플레이 모드에서는 씬에 저장되지 않습니다. 재생을 멈춘 뒤 실행하세요.", "확인");
+                EditorUtility.DisplayDialog("Threat Systems", "Changes in play mode are not saved to the scene. Stop play mode first.", "OK");
                 return;
             }
             var player = GameObject.Find("PlayerShip");
             if (player == null)
             {
-                EditorUtility.DisplayDialog("Threat Systems", "씬에 PlayerShip이 없습니다.", "확인");
+                EditorUtility.DisplayDialog("Threat Systems", "No PlayerShip in the scene.", "OK");
                 return;
             }
             SetupScene(player, BuildAssets());
             EditorSceneManager.MarkSceneDirty(player.scene);
             Selection.activeGameObject = player;
-            Debug.Log("[DeltaAux] PlayerShip에 ThreatManager · SignatureProfile · CountermeasureDispenser, 씬에 MissileTestTrigger 추가 — 재생 후 7/8/9 시험 발사, C/X 채프/플레어");
+            Debug.Log("[DeltaAux] Added ThreatManager · SignatureProfile · CountermeasureDispenser to PlayerShip and MissileTestTrigger to the scene — in play, 7/8/9 test launch, C/X chaff/flare");
         }
 
-        /// <summary>플레이어 · 씬에 위협 시스템 연결 (Build Flight Test Scene도 씀).</summary>
+        /// <summary>Hooks threat systems up to the player · scene (also used by Build Flight Test Scene).</summary>
         public static void SetupScene(GameObject player, Assets a)
         {
             Ensure<SignatureProfile>(player);

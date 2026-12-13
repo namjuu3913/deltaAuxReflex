@@ -7,15 +7,15 @@ using UnityEngine.Rendering;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 위협 영역 — 전방위 디스플레이 Radar 레이어(3D 껍질)와 랩 콘솔 오른쪽 지도가 같이 쓰는 목록.
-    ///   SAM  (노랑)   SamSite 레이더가 나를 탐지(Contacts에 나 · 락온)해야 알게 됨 → 탐지 범위 반구 (반경 = maxRange × (내 RCS / 5 m²)^¼)
-    ///   SPAA (마젠타) SpaagSite 사격 통제 레이더가 나를 탐지해야 알게 됨 → 같은 반구
-    ///   한 번 알게 된 SAM · SPAA는 탐지가 끊겨도 (레이더를 끄거나 광학 모드여도) 파괴될 때까지 남음 — active = 지금 나를 탐지 중(detectHold 안)
-    ///   SAM 미사일 (주황) 나를 노리는 레이더 탐색기 미사일 → 탐색기 콘(원뿔, 반각 · 사거리) — 미사일을 따라 움직임
-    ///   MANPADS (흰색) 패시브라 경보 없음 → IRST로 그 사수를 본 동안만 위치 갱신, 마지막으로 본 자리에 교전 범위 반구 (높이 = 고도 한계)
-    /// 파괴된 위협원은 지움. 미사일 원뿔은 그 미사일이 나를 노리는 동안만.
-    /// showShells = true면 월드에 반투명 껍질(DeltaAux/ThreatShell)을 그린다 (TacticalHud의 Radar 레이어가 켬).
-    /// 겹친 영역: 면 채움은 모든 껍질 합쳐 한 겹(스텐실), 격자 · 지면 띠만 겹쳐 보임 → 여러 반구 안에서도 시야가 막히지 않음.
+    /// Threat zones — the list shared by the all-around display Radar layer (3D shells) and the lap console's right map.
+    ///   SAM  (yellow)    known only once a SamSite radar detects me (me in Contacts · locked) → detection range hemisphere (radius = maxRange × (my RCS / 5 m²)^¼)
+    ///   SPAA (magenta)   known only once a SpaagSite fire-control radar detects me → same hemisphere
+    ///   Once known, SAMs · SPAAs stay until destroyed even if detection stops (radar off or optical mode) — active = currently detecting me (within detectHold)
+    ///   SAM missile (orange) radar-seeker missile targeting me → seeker cone (half-angle · range) — moves with the missile
+    ///   MANPADS (white)  passive, so no warning → position updated only while the IRST sees the gunner; engagement hemisphere at the last seen spot (height = altitude ceiling)
+    /// Destroyed emitters are removed. Missile cones exist only while that missile targets me.
+    /// With showShells = true, translucent shells (DeltaAux/ThreatShell) are drawn in the world (enabled by TacticalHud's Radar layer).
+    /// Overlapping zones: the surface fill of all shells together is one layer (stencil); only the grid · ground band overlap → the view stays clear even inside several hemispheres.
     /// </summary>
     [DefaultExecutionOrder(-50)]
     [DisallowMultipleComponent]
@@ -26,39 +26,39 @@ namespace DeltaAux.Hud
         public struct Zone
         {
             public Kind kind;
-            /// <summary>반구 중심 · 원뿔 꼭짓점 (월드).</summary>
+            /// <summary>Hemisphere center · cone apex (world).</summary>
             public Vector3 center;
-            /// <summary>원뿔 방향 (+Z = 탐색기 정면).</summary>
+            /// <summary>Cone direction (+Z = seeker forward).</summary>
             public Quaternion rotation;
             public float radius, height, halfAngleDeg;
-            /// <summary>나를 락온 중 (깜빡임).</summary>
+            /// <summary>Locked on me (blinking).</summary>
             public bool locking;
-            /// <summary>지금 나를 탐지 · 목격 중 (아니면 기억만 — 흐리게).</summary>
+            /// <summary>Currently detecting · seeing me (otherwise only remembered — dimmed).</summary>
             public bool active;
-            /// <summary>마지막 탐지 · 목격 뒤 지난 시간 (s).</summary>
+            /// <summary>Time since the last detection · sighting (s).</summary>
             public float age;
             public Component source;
         }
 
         public const string ShellShaderName = "DeltaAux/ThreatShell";
 
-        [Tooltip("월드에 3D 껍질을 그림 (TacticalHud Radar 레이어)")]
+        [Tooltip("Draw 3D shells in the world (TacticalHud Radar layer)")]
         public bool showShells;
-        [Tooltip("탐지가 끊긴 뒤 이 시간(s)까지는 '지금 탐지 중'으로 봄 (탐색 주기 사이 깜빡임 방지). 영역 자체는 계속 남음")]
+        [Tooltip("Treated as 'currently detecting' until this long (s) after detection stops (avoids flicker between search cycles). The zone itself remains")]
         [Min(0f)] public float detectHold = 3f;
         public Color samColor = new Color(1f, 0.9f, 0.12f, 1f);
         public Color samMissileColor = new Color(1f, 0.5f, 0.08f, 1f);
         public Color spaaColor = new Color(1f, 0.15f, 0.9f, 1f);
         public Color manpadsColor = new Color(0.95f, 0.95f, 0.95f, 1f);
-        [Tooltip("껍질 정면 불투명도 (겹쳐도 한 겹만 칠함)")]
+        [Tooltip("Shell facing opacity (painted as a single layer even when overlapping)")]
         [Range(0f, 1f)] public float shellAlpha = 0.06f;
-        [Tooltip("껍질 가장자리(비스듬히 보이는 곳) 불투명도")]
+        [Tooltip("Shell edge (grazing angle) opacity")]
         [Range(0f, 1f)] public float rimAlpha = 0.3f;
-        [Tooltip("위도 · 경도 격자 선 불투명도 (겹친 곳에서도 각 영역의 경계가 보임)")]
+        [Tooltip("Lat/long grid line opacity (each zone's boundary stays visible where they overlap)")]
         [Range(0f, 1f)] public float gridAlpha = 0.12f;
-        [Tooltip("지면 띠(반구) · 끝 테두리(원뿔) 불투명도")]
+        [Tooltip("Ground band (hemisphere) · rim (cone) opacity")]
         [Range(0f, 1f)] public float bandAlpha = 0.55f;
-        [Tooltip("비우면 실행 중 DeltaAux/ThreatShell로 만듦")]
+        [Tooltip("Empty = created at runtime from DeltaAux/ThreatShell")]
         public Material shellMaterial;
 
         public IReadOnlyList<Zone> Zones => zones;
@@ -126,9 +126,9 @@ namespace DeltaAux.Hud
             UpdateShells();
         }
 
-        // ═════════════ 목록 ═════════════
+        // ═════════════ List ═════════════
 
-        /// <summary>지금 상태로 목록을 다시 만듦 (테스트에서 직접 불러도 됨).</summary>
+        /// <summary>Rebuilds the list from the current state (can be called directly from tests).</summary>
         public void Refresh()
         {
             if (self == null) self = Targetable.Of(this);
@@ -137,7 +137,7 @@ namespace DeltaAux.Hud
             zones.Clear();
             float now = Time.time;
 
-            // SAM · SPAA 레이더: 나를 탐지해야 알게 됨 (기억)
+            // SAM · SPAA radars: known only once they detect me (remembered)
             var radars = RadarSensor.Active;
             for (int i = 0; i < radars.Count; i++)
             {
@@ -166,7 +166,7 @@ namespace DeltaAux.Hud
             }
             foreach (var r in dropRadar) lastDetect.Remove(r);
 
-            // 나를 노리는 레이더 탐색기 미사일: 탐색기 콘
+            // radar-seeker missiles targeting me: seeker cones
             var all = Targetable.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -185,7 +185,7 @@ namespace DeltaAux.Hud
                 });
             }
 
-            // MANPADS: 본(IRST 추적) 동안만 위치 갱신
+            // MANPADS: position updated only while seen (IRST tracking)
             var mp = ManpadsSite.Active;
             for (int i = 0; i < mp.Count; i++)
             {
@@ -223,18 +223,18 @@ namespace DeltaAux.Hud
             if (owners.TryGetValue(r, out var o)) return o;
             Component c = r.GetComponentInParent<SamSite>();
             if (c == null) c = r.GetComponentInParent<SpaagSite>();
-            owners[r] = c;   // 없으면 null로 기억 (적기 레이더 등 — 표시 안 함)
+            owners[r] = c;   // remembered as null if absent (enemy aircraft radars etc. — not shown)
             return c;
         }
 
-        /// <summary>이 레이더가 나(내 RCS)를 잡는 거리 (m, 클러터 없음).</summary>
+        /// <summary>Distance at which this radar picks me up (my RCS) (m, no clutter).</summary>
         public float EffectiveRange(RadarSensor r)
         {
             float rcs = self != null ? SignatureProfile.RcsOf(self) : SignatureProfile.DefaultRcs;
             return r.maxRange * Mathf.Pow(Mathf.Max(rcs, 0.01f) / SignatureProfile.DefaultRcs, 0.25f);
         }
 
-        // ═════════════ 3D 껍질 ═════════════
+        // ═════════════ 3D shells ═════════════
 
         static readonly int ColorId = Shader.PropertyToID("_Color"), AlphaId = Shader.PropertyToID("_Alpha"),
             RimId = Shader.PropertyToID("_RimAlpha"), GridAlphaId = Shader.PropertyToID("_GridAlpha"), BandAlphaId = Shader.PropertyToID("_BandAlpha"), BandAtId = Shader.PropertyToID("_BandAt"), GridId = Shader.PropertyToID("_Grid");
@@ -266,7 +266,7 @@ namespace DeltaAux.Hud
                     t.localScale = cone ? Vector3.one * z.radius : new Vector3(z.radius, z.height, z.radius);
                     var c = ColorOf(z.kind);
                     if (z.locking) c.a *= 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(time * Mathf.PI * 2.5f));
-                    if (!z.active) c.a *= 0.5f;   // 기억만 남은 영역은 흐리게
+                    if (!z.active) c.a *= 0.5f;   // dim zones that are only remembered
                     mpb.SetColor(ColorId, c);
                     mpb.SetFloat(AlphaId, shellAlpha);
                     mpb.SetFloat(RimId, rimAlpha);
@@ -289,7 +289,7 @@ namespace DeltaAux.Hud
             var sh = Shader.Find(ShellShaderName);
             if (sh == null)
             {
-                if (!warned) Debug.LogWarning($"[ThreatZones] {ShellShaderName} 셰이더 없음 — 3D 영역 표시 안 함");
+                if (!warned) Debug.LogWarning($"[ThreatZones] {ShellShaderName} shader not found — 3D zones not shown");
                 warned = true;
                 return null;
             }
@@ -301,7 +301,7 @@ namespace DeltaAux.Hud
         {
             mpb ??= new MaterialPropertyBlock();
             if (shellRoot == null)
-                shellRoot = new GameObject("ThreatZoneShells") { hideFlags = HideFlags.DontSave }.transform;   // 월드 루트 (기체를 따라가지 않음)
+                shellRoot = new GameObject("ThreatZoneShells") { hideFlags = HideFlags.DontSave }.transform;   // world root (does not follow the ship)
             while (shells.Count <= i)
             {
                 var go = new GameObject($"Shell {shells.Count}", typeof(MeshFilter), typeof(MeshRenderer)) { hideFlags = HideFlags.DontSave };
@@ -320,7 +320,7 @@ namespace DeltaAux.Hud
             return r;
         }
 
-        /// <summary>반구 (반지름 1, 적도 아래 10°까지 — 지형이 패인 곳도 틈 없이). uv = (경도, 위도 0 = 적도 · 1 = 꼭대기).</summary>
+        /// <summary>Hemisphere (radius 1, down to 10° below the equator — no gaps over dips in the terrain). uv = (longitude, latitude 0 = equator · 1 = top).</summary>
         Mesh Dome()
         {
             if (domeMesh != null) return domeMesh;
@@ -353,7 +353,7 @@ namespace DeltaAux.Hud
             return domeMesh;
         }
 
-        /// <summary>탐색기 콘 (꼭짓점 원점, +Z, 길이 1): 옆면 + 끝의 구면 덮개. uv.y = 0 꼭짓점 → 1 끝.</summary>
+        /// <summary>Seeker cone (apex at the origin, +Z, length 1): sides + spherical cap at the end. uv.y = 0 apex → 1 end.</summary>
         Mesh Cone(float halfDeg)
         {
             int key = Mathf.RoundToInt(halfDeg * 2f);
@@ -365,7 +365,7 @@ namespace DeltaAux.Hud
             var uv = new List<Vector2>();
             var idx = new List<int>();
             Vector3 Dir(float polar, float az) => new Vector3(Mathf.Sin(polar) * Mathf.Cos(az), Mathf.Sin(polar) * Mathf.Sin(az), Mathf.Cos(polar));
-            // 옆면: 꼭짓점 → 테두리
+            // sides: apex → rim
             for (int j = 0; j <= rings; j++)
             {
                 float t = (float)j / rings;
@@ -385,7 +385,7 @@ namespace DeltaAux.Hud
                     idx.Add(a); idx.Add(b); idx.Add(a + 1);
                     idx.Add(a + 1); idx.Add(b); idx.Add(b + 1);
                 }
-            // 덮개: 축(극각 0) → 테두리(극각 th), 반지름 1
+            // cap: axis (polar angle 0) → rim (polar angle th), radius 1
             int start = v.Count;
             for (int j = 0; j <= capRings; j++)
             {

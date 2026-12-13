@@ -6,25 +6,25 @@ using UnityEngine;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 전방위 모니터 UI를 씬 오브젝트로 만드는 메뉴 (Undo 가능). 만든 뒤 Scene 뷰에서 마우스로 위치 · 크기 · 색을 고치면 된다.
+    /// Menu that builds the all-around monitor UI as scene objects (Undo supported). Afterwards, adjust position · size · color with the mouse in the Scene view.
     ///
     ///   Tools > Create VR HUD + Lap Console
-    ///     CockpitRig 아래에 360° 모니터(PanoramicMonitor, 없으면)와 VR HUD Panels(중앙 HUD + 무릎 위 랩 콘솔)를 만든다.
-    ///     · 중앙 HUD: Godot 중앙 HUD와 같은 치수 (1 단위 = Godot 1 px, 1920 × 1080 = 세로 80°)
-    ///     · 랩 콘솔 6분할: 뇌파 · AI/FBW · 메인 콘솔 · (아래) 4 km 3D 구형 홀로그램 맵 + RWR · 레이더 · 무장 — 배치는 Lap Console의 LapConsole 인스펙터
+    ///     Creates a 360° monitor (PanoramicMonitor, if missing) and VR HUD Panels (central HUD + lap console) under CockpitRig.
+    ///     · central HUD: same dimensions as the Godot central HUD (1 unit = Godot 1 px, 1920 × 1080 = 80° vertical)
+    ///     · 6-way lap console: brainwave · AI/FBW · main console · (below) 4 km 3D spherical hologram map + RWR · radar · weapons — layout in the Lap Console's LapConsole Inspector
     ///   Tools > Rebuild Lap Console
-    ///     기존 VR HUD Panels의 중앙 HUD는 그대로 두고 아래 계기판(옛 Left · Center · Right Panel 또는 Lap Console)만 새 랩 콘솔로 바꾼다.
+    ///     Keeps the central HUD of the existing VR HUD Panels and only replaces the lower instruments (old Left · Center · Right Panel or Lap Console) with the new lap console.
     ///   Tools > Add Monitor UI Canvas
-    ///     모니터 위에 빈 캔버스를 하나 더 (Scene 뷰 카메라가 보는 방향). 그 안에 Image · Text를 넣어 자유롭게 꾸밈.
+    ///     One more empty canvas on the monitor (in the direction the Scene view camera looks). Put Images · Texts inside and decorate freely.
     ///
     ///   Tools > Monitor UI > Flat Preview
-    ///     구면으로 휜 UI를 잠시 평면으로 (가장자리 요소를 클릭해 고를 때). 다시 누르면 구면.
+    ///     Temporarily shows the sphere-bent UI flat (for clicking edge elements). Press again to return to the sphere.
     ///
-    /// 캔버스는 MonitorUiCanvas가 모니터 구면에 붙이고 MonitorUI 셰이더(Materials/MonitorUI.mat)가 내용을 구면으로 휜다.
-    /// 이동 도구로 끌면 구면을 따라 미끄러지고 항상 조종사를 향한다.
-    /// 모니터 모양(세로 패널 띠 · 위아래 돔 · 각도계(헤딩 레일 1줄 · 피치 테이프 2줄) · 경계 선 · 색)은 Assets/DeltaAux/Materials/PanoramicMonitor.mat에서.
-    /// 값 연결은 VR HUD Panels의 CockpitPanels가 실행 중에 한다. 360° 표적 마커(AR)는 실행 중에 모니터에 그려진다.
-    /// CockpitRig 찾는 순서: 선택한 오브젝트(또는 그 부모) 중 CockpitRig → 씬의 CockpitDisplay.rig → 이름이 CockpitRig인 오브젝트.
+    /// MonitorUiCanvas attaches canvases to the monitor sphere and the MonitorUI shader (Materials/MonitorUI.mat) bends the content onto it.
+    /// Dragging with the move tool slides along the sphere and always faces the pilot.
+    /// Monitor look (vertical panel band · domes above/below · angle gauges (1 heading rail · 2 pitch tapes) · edge lines · color) is in Assets/DeltaAux/Materials/PanoramicMonitor.mat.
+    /// Value hookup is done at runtime by CockpitPanels on VR HUD Panels. 360° target markers (AR) are drawn on the monitor at runtime.
+    /// CockpitRig lookup order: CockpitRig among the selected object (or its parents) → the scene's CockpitDisplay.rig → an object named CockpitRig.
     /// </summary>
     public static class VrHudPanelsMenu
     {
@@ -42,23 +42,23 @@ namespace DeltaAux.EditorTools
             var rig = FindRig();
             if (rig == null)
             {
-                EditorUtility.DisplayDialog(Title, "CockpitRig를 찾지 못했습니다. Hierarchy에서 CockpitRig를 선택한 뒤 다시 실행하세요.", "확인");
+                EditorUtility.DisplayDialog(Title, "CockpitRig not found. Select CockpitRig in the Hierarchy and run again.", "OK");
                 return;
             }
             var existing = rig.GetComponentInChildren<CockpitPanels>(true);
             if (existing != null)
             {
-                if (!EditorUtility.DisplayDialog(Title, $"{rig.name} 아래에 이미 '{existing.name}'가 있습니다. 지우고 새로 만들까요? (Undo로 되돌릴 수 있음, 모니터는 그대로)", "새로 만들기", "취소"))
+                if (!EditorUtility.DisplayDialog(Title, $"'{existing.name}' already exists under {rig.name}. Delete it and create a new one? (Undo can revert it; the monitor is kept)", "Create new", "Cancel"))
                     return;
                 Undo.DestroyObjectImmediate(existing.gameObject);
             }
             var panels = CreateUnder(rig);
             Selection.activeGameObject = panels.gameObject;
             EditorSceneManager.MarkSceneDirty(rig.gameObject.scene);
-            Debug.Log($"[DeltaAux] {rig.name}/{CockpitPanelsFactory.RootName} 생성 — Scene 뷰에서 편집 후 씬을 저장하세요.");
+            Debug.Log($"[DeltaAux] Created {rig.name}/{CockpitPanelsFactory.RootName} — edit in the Scene view, then save the scene.");
         }
 
-        /// <summary>모니터(없으면) + 중앙 HUD · 랩 콘솔 생성 (씬 빌더도 사용). Undo 등록 포함.</summary>
+        /// <summary>Creates the monitor (if missing) + central HUD · lap console (also used by the scene builder). Registers Undo.</summary>
         public static CockpitPanels CreateUnder(Transform rig)
         {
             var display = rig.GetComponentInParent<CockpitDisplay>();
@@ -70,13 +70,13 @@ namespace DeltaAux.EditorTools
             if (monitor != null && !hadMonitor)
             {
                 Undo.RegisterCreatedObjectUndo(monitor.gameObject, "Create Panoramic Monitor");
-                // 구가 콕핏을 감싸므로 클릭이 모니터에 걸리지 않게 (UI · 좌석을 바로 고를 수 있음)
+                // the sphere surrounds the cockpit, so keep clicks from hitting the monitor (UI · seat can be picked directly)
                 SceneVisibilityManager.instance.DisablePicking(monitor.gameObject, true);
             }
             return panels;
         }
 
-        /// <summary>옛 아래 줄 계기판 이름 (Rebuild Lap Console이 지움).</summary>
+        /// <summary>Names of the old lower-row instruments (removed by Rebuild Lap Console).</summary>
         static readonly string[] OldPanels = { "Left Panel", "Center Panel", "Right Panel", CockpitPanelsFactory.LapRootName };
 
         [MenuItem("Tools/Rebuild Lap Console")]
@@ -87,14 +87,14 @@ namespace DeltaAux.EditorTools
             var panels = rig != null ? rig.GetComponentInChildren<CockpitPanels>(true) : null;
             if (panels == null)
             {
-                EditorUtility.DisplayDialog(Title, "VR HUD Panels(CockpitPanels)가 없습니다. Tools > Create VR HUD + Lap Console을 먼저 실행하세요.", "확인");
+                EditorUtility.DisplayDialog(Title, "No VR HUD Panels (CockpitPanels). Run Tools > Create VR HUD + Lap Console first.", "OK");
                 return;
             }
             var old = new System.Collections.Generic.List<GameObject>();
             foreach (Transform c in panels.transform)
                 if (System.Array.IndexOf(OldPanels, c.name) >= 0) old.Add(c.gameObject);
-            string names = old.Count > 0 ? string.Join(", ", old.ConvertAll(o => o.name)) : "(없음)";
-            if (!EditorUtility.DisplayDialog(Title, $"{panels.name} 아래 {names}를 지우고 랩 콘솔 6분할을 새로 만듭니다. 중앙 HUD는 그대로입니다. (Undo 가능)", "다시 만들기", "취소"))
+            string names = old.Count > 0 ? string.Join(", ", old.ConvertAll(o => o.name)) : "(none)";
+            if (!EditorUtility.DisplayDialog(Title, $"Removes {names} under {panels.name} and creates a new 6-way lap console. The central HUD is kept. (Undo supported)", "Rebuild", "Cancel"))
                 return;
             Undo.SetCurrentGroupName("Rebuild Lap Console");
             int group = Undo.GetCurrentGroup();
@@ -111,12 +111,12 @@ namespace DeltaAux.EditorTools
             Undo.CollapseUndoOperations(group);
             Selection.activeGameObject = lap.gameObject;
             EditorSceneManager.MarkSceneDirty(panels.gameObject.scene);
-            Debug.Log($"[DeltaAux] {panels.name}/{CockpitPanelsFactory.LapRootName} 생성 — LapConsole 인스펙터(LapOffset · TiltAngle · CurveRadius · PanelSpacing)로 조정 후 씬을 저장하세요.");
+            Debug.Log($"[DeltaAux] Created {panels.name}/{CockpitPanelsFactory.LapRootName} — adjust via the LapConsole Inspector (LapOffset · TiltAngle · CurveRadius · PanelSpacing), then save the scene.");
         }
 
         /// <summary>
-        /// 기존 씬 중앙 HUD를 최신으로: 십자선 아래 발칸 열 · 라이플 잔탄 세로 게이지와 고도계 옆 지면 화살표를 새로 만들고 (옛 롤 링 지면 표시는 지움),
-        /// 잠깐 있던 수평 잔량 바(이제 HMD 시선 조준선 옆) · 없어진 레이저 게이지를 지움. 여러 번 실행해도 됨, 나머지는 그대로.
+        /// Updates an existing scene's central HUD: creates the Vulcan heat · rifle ammo vertical gauges below the crosshair and the ground arrow beside the altimeter (removes the old roll ring ground indicator),
+        /// and removes the short-lived horizontal remaining bars (now beside the HMD gaze reticle) · the removed laser gauge. Safe to run repeatedly; everything else is unchanged.
         /// </summary>
         [MenuItem("Tools/Update Center HUD")]
         public static void RestoreCenterGauges()
@@ -127,7 +127,7 @@ namespace DeltaAux.EditorTools
             var cross = panels != null && panels.centerCanvas != null ? panels.centerCanvas.transform.Find("Crosshair") as RectTransform : null;
             if (cross == null)
             {
-                EditorUtility.DisplayDialog(Title, "중앙 HUD(CockpitPanels.centerCanvas/Crosshair)가 없습니다. Tools > Create VR HUD + Lap Console을 먼저 실행하세요.", "확인");
+                EditorUtility.DisplayDialog(Title, "No central HUD (CockpitPanels.centerCanvas/Crosshair). Run Tools > Create VR HUD + Lap Console first.", "OK");
                 return;
             }
             Undo.SetCurrentGroupName("Restore Center HUD Gauges");
@@ -138,9 +138,9 @@ namespace DeltaAux.EditorTools
                 if (System.Array.IndexOf(CockpitPanelsFactory.CenterWeaponGaugeNames, c.name) >= 0
                     || System.Array.IndexOf(CockpitPanelsFactory.RemovedCrosshairNames, c.name) >= 0) old.Add(c.gameObject);
             var cv = (RectTransform)panels.centerCanvas.transform;
-            var down = cv.Find(CockpitPanelsFactory.DownMarkerName);   // 옛 롤 링 지면 표시 → 고도계 옆 화살표로 바뀜
+            var down = cv.Find(CockpitPanelsFactory.DownMarkerName);   // old roll ring ground indicator → replaced by the arrow beside the altimeter
             if (down != null) old.Add(down.gameObject);
-            foreach (var n in CockpitPanelsFactory.RemovedCenterNames)   // 없어진 터널비전 게이지
+            foreach (var n in CockpitPanelsFactory.RemovedCenterNames)   // removed tunnel vision gauge
             {
                 var t = cv.Find(n);
                 if (t != null) old.Add(t.gameObject);
@@ -155,7 +155,7 @@ namespace DeltaAux.EditorTools
             EditorUtility.SetDirty(panels);
             Undo.CollapseUndoOperations(group);
             EditorSceneManager.MarkSceneDirty(panels.gameObject.scene);
-            Debug.Log($"[DeltaAux] 중앙 HUD 갱신 — 세로 무기 게이지 · 고도계 옆 지면 화살표 (옛 것 {old.Count}개 교체). 씬을 저장하세요.");
+            Debug.Log($"[DeltaAux] Central HUD updated — vertical weapon gauges · ground arrow beside the altimeter ({old.Count} old item(s) replaced). Save the scene.");
         }
 
         [MenuItem("Tools/Add Monitor UI Canvas")]
@@ -166,10 +166,10 @@ namespace DeltaAux.EditorTools
             var root = rig != null ? rig.GetComponentInChildren<CockpitPanels>(true) : null;
             if (root == null)
             {
-                EditorUtility.DisplayDialog("Monitor UI Canvas", "먼저 Tools > Create VR HUD + Lap Console로 모니터 UI 루트를 만드세요.", "확인");
+                EditorUtility.DisplayDialog("Monitor UI Canvas", "Create the monitor UI root first with Tools > Create VR HUD + Lap Console.", "OK");
                 return;
             }
-            // Scene 뷰 카메라가 보는 방향에 놓음 (없으면 위쪽 30°)
+            // place it in the direction the Scene view camera looks (otherwise 30° up)
             float yaw = 0f, pitch = 30f;
             var sv = SceneView.lastActiveSceneView;
             if (sv != null)
@@ -204,7 +204,7 @@ namespace DeltaAux.EditorTools
 
         static Material UiMaterial() => LoadOrCreate(UiMatPath, MonitorUiCanvas.ShaderName);
 
-        /// <summary>3D 홀로그램 가산 재질 (에셋으로 두어야 빌드에 셰이더가 포함됨).</summary>
+        /// <summary>3D hologram additive material (must be an asset so the shader is included in builds).</summary>
         static Material HoloMaterial() => LoadOrCreate(HoloMatPath, HoloTacticalMap.ShaderName);
 
         static Material LoadOrCreate(string path, string shader)
@@ -222,7 +222,7 @@ namespace DeltaAux.EditorTools
         static bool CheckNotPlaying()
         {
             if (!EditorApplication.isPlaying) return true;
-            EditorUtility.DisplayDialog("Monitor UI", "플레이 모드에서는 씬에 저장되지 않습니다. 재생을 멈춘 뒤 실행하세요.", "확인");
+            EditorUtility.DisplayDialog("Monitor UI", "Changes in play mode are not saved to the scene. Stop play mode first.", "OK");
             return false;
         }
 

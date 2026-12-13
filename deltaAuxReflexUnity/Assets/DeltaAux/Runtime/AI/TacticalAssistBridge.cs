@@ -7,30 +7,30 @@ using UnityEngine;
 namespace DeltaAux.AI
 {
     /// <summary>
-    /// Layer 2 — 전술 AI 개입 + 입력 블렌딩 (Godot fbw/tactical_assist_bridge.gd). ShipFlight.Assist로 연결된다.
+    /// Layer 2 — tactical AI intervention + input blending (Godot fbw/tactical_assist_bridge.gd). Connected via ShipFlight.Assist.
     ///
-    ///   조종사 입력 ─┐
-    ///                ├─▶ 축별 블렌딩 ─▶ FlyByWire(Layer 1) 6축 목표
-    ///   AI 보조 ─────┘        ▲ 유효 개입 가중치 (0..1)
+    ///   pilot input ─┐
+    ///                ├─▶ per-axis blending ─▶ FlyByWire (Layer 1) 6-axis target
+    ///   AI assist ───┘        ▲ effective intervention weight (0..1)
     ///
-    /// 규칙
-    ///   1) 조종사 우선: 조종사가 데드존 이상 조작 중인 축은 항상 조종사 값 (회피 오버라이드 중에도)
-    ///   2) 그 외 축: lerp(pilot, ai, smoothstep(w))
-    ///   3) 위협 회피(IsEvading): 지속 시간 동안 w = 1, 끝나면 authorityDecayTime으로 부드럽게 복귀
-    ///   4) aiEnabled = false 면 AI 개입 완전 차단
-    ///   5) AI 보조 입력은 assistTimeout 동안 갱신이 없으면 만료 (통신 끊김 대비)
-    /// 충돌 회피 (안전 채널): 진행 방향으로 기체 크기 구를 쏴서 장애물 쪽 이동 명령만 줄이고 밀어냄. 회전은 안 건드림.
-    /// FbwModeController가 있으면: 개입 가중치를 레이어 값(aiAssist · aiOverride)으로 제한하고,
-    /// 충돌 회피는 그쪽 Auto-GCAS가 맡음 (AvoidDanger 등 HUD 값은 GCAS 상태를 그대로 보여 줌).
+    /// Rules
+    ///   1) pilot first: axes the pilot is moving beyond the deadzone always take the pilot's value (even during evade overrides)
+    ///   2) other axes: lerp(pilot, ai, smoothstep(w))
+    ///   3) threat evasion (IsEvading): w = 1 for the duration, then returns smoothly over authorityDecayTime
+    ///   4) aiEnabled = false blocks AI intervention entirely
+    ///   5) AI assist input expires if not refreshed within assistTimeout (in case the link drops)
+    /// Collision avoidance (safety channel): casts a ship-sized sphere along the direction of travel and only reduces / pushes back translation toward obstacles. Rotation is untouched.
+    /// With an FbwModeController present: the intervention weight is capped by the layer values (aiAssist · aiOverride),
+    /// and collision avoidance is handled by its Auto-GCAS (HUD values like AvoidDanger show the GCAS state as-is).
     ///
-    /// 축 규약은 ShipFlight와 같은 의미 기준: translate (sway +오른쪽, heave +위, surge +전진),
-    /// rotate (pitch +기수 올림, yaw +우선회, roll +우롤).
-    /// 외부 UDP(4310) assist_vec은 Godot 규약(yaw · roll + = 왼쪽)을 유지하고 받을 때 바꾼다.
+    /// Axis convention is the same semantic one as ShipFlight: translate (sway +right, heave +up, surge +forward),
+    /// rotate (pitch +nose up, yaw +right turn, roll +right roll).
+    /// External UDP (4310) assist_vec keeps the Godot convention (yaw · roll + = left) and is converted on receipt.
     /// </summary>
     [RequireComponent(typeof(ShipFlight))]
     public sealed class TacticalAssistBridge : MonoBehaviour, IFlightAssist
     {
-        [Tooltip("AI 개입 허용. 끄면 모든 AI 입력 무시 (조종사 단독)")]
+        [Tooltip("Allow AI intervention. Off = ignore all AI input (pilot only)")]
         public bool aiEnabled = true;
         [Range(0f, 1f)] public float maxAuthority = 0.6f;
         [Range(0f, 0.5f)] public float pilotDeadzone = 0.05f;
@@ -38,7 +38,7 @@ namespace DeltaAux.AI
         public float authorityDecayTime = 0.8f;
         public float authorityRiseTime = 0.15f;
         public float assistTimeout = 0.5f;
-        [Tooltip("목표 방향과의 각도(rad) → 회전 명령")]
+        [Tooltip("Angle to the target direction (rad) → rotation command")]
         public float alignGain = 2.5f;
         [Range(0f, 1f)] public float nilMinConfidence = 0.4f;
 
@@ -49,7 +49,7 @@ namespace DeltaAux.AI
         public float avoidProbeRadius = 2.6f;
         [Range(0f, 1f)] public float avoidStrength = 1f;
         public float avoidMinSpeed = 3f;
-        [Tooltip("장애물과 유지할 거리 (m)")]
+        [Tooltip("Distance to keep from obstacles (m)")]
         public float avoidStandoff = 15f;
 
         [Header("OpenDecider UDP (JSON)")]
@@ -62,7 +62,7 @@ namespace DeltaAux.AI
         public event Action<float> AvoidStarted;
         public event Action AvoidEnded;
 
-        // 상태 (HUD · 로그)
+        // state (HUD · log)
         public Vector3 PilotTranslate { get; private set; }
         public Vector3 PilotRotate { get; private set; }
         public bool IsEvading { get; private set; }
@@ -97,7 +97,7 @@ namespace DeltaAux.AI
         {
             if (!udpEnabled) return;
             udp = UdpEndpoint.Listen(listenPort);
-            UdpEndpoint.Warn("TacticalAssistBridge", $"127.0.0.1:{listenPort} 바인드", udp);
+            UdpEndpoint.Warn("TacticalAssistBridge", $"bind 127.0.0.1:{listenPort}", udp);
         }
 
         void OnDisable()
@@ -106,7 +106,7 @@ namespace DeltaAux.AI
             udp = null;
         }
 
-        // ─── 입력 API ───
+        // ─── Input API ───
         public void SetAiAssist(Vector3 translate, Vector3 rotate, float authority, float hold = -1f, string label = "ASSIST")
         {
             aiTranslate = Clamp1(translate);
@@ -116,11 +116,11 @@ namespace DeltaAux.AI
             TaskLabel = label;
         }
 
-        /// <summary>기수를 월드 방향으로 정렬하는 회전 보조.</summary>
+        /// <summary>Rotation assist that aligns the nose with a world direction.</summary>
         public void SetAssistDirection(Vector3 worldDir, float authority, float hold = -1f, string label = "ALIGN")
             => SetAiAssist(Vector3.zero, AlignRates(worldDir), authority, hold, label);
 
-        /// <summary>위협 회피 오버라이드: duration 동안 가중치 1 (조종사가 조작 중인 축은 여전히 조종사 우선).</summary>
+        /// <summary>Threat evade override: weight 1 for duration (axes the pilot is moving still go to the pilot).</summary>
         public void TriggerEvade(Vector3 translate, Vector3 rotate, float duration = -1f, string source = "AI", string label = "EVADE")
         {
             if (!aiEnabled) return;
@@ -141,7 +141,7 @@ namespace DeltaAux.AI
             EvadeEnded?.Invoke();
         }
 
-        // ─── 매 물리 틱 (ShipFlight가 FBW 직전에 호출) ───
+        // ─── Every physics tick (called by ShipFlight right before the FBW) ───
         public void Blend(Vector3 pilotTranslate, Vector3 pilotRotate, float dt, out Vector3 translate, out Vector3 rotate)
         {
             PilotTranslate = pilotTranslate;
@@ -160,7 +160,7 @@ namespace DeltaAux.AI
                 }
             }
 
-            // 모드 × 레이어가 허용하는 정도 (모드 컨트롤러 없으면 1 = 예전과 같음)
+            // how much the mode × layer allows (1 without a mode controller = same as before)
             bool gated = modes != null && modes.isActiveAndEnabled;
             float assistW = gated ? modes.AiAssistWeight : 1f;
             float overrideW = gated ? modes.AiOverrideWeight(false) : 1f;
@@ -170,8 +170,8 @@ namespace DeltaAux.AI
                 if (IsEvading) target = overrideW;
                 else if (assistLeft > 0f) target = Mathf.Min(aiAuthority, maxAuthority) * assistW;
             }
-            if (!aiEnabled) EffectiveAuthority = 0f;                          // AI 끔: 즉시 조종사 단독
-            else if (IsEvading && target >= 0.999f) EffectiveAuthority = 1f;  // 회피는 즉시 전권
+            if (!aiEnabled) EffectiveAuthority = 0f;                          // AI off: pilot only, immediately
+            else if (IsEvading && target >= 0.999f) EffectiveAuthority = 1f;  // evasion gets full authority immediately
             else
             {
                 float tau = target > EffectiveAuthority ? authorityRiseTime : authorityDecayTime;
@@ -187,7 +187,7 @@ namespace DeltaAux.AI
             if (gated) modes.ReportAiAuthority(w);
             outTranslate = BlendAxes(pilotTranslate, aiTranslate, w);
             rotate = BlendAxes(pilotRotate, aiRotate, w);
-            if (gated && modes.HandlesCollision) SyncFromGcas();   // 회피는 Auto-GCAS가 (모드 컨트롤러 파이프라인)
+            if (gated && modes.HandlesCollision) SyncFromGcas();   // avoidance handled by Auto-GCAS (mode controller pipeline)
             else
             {
                 UpdateAvoidance();
@@ -200,13 +200,13 @@ namespace DeltaAux.AI
         {
             var o = Vector3.zero;
             for (int i = 0; i < 3; i++)
-                o[i] = Mathf.Abs(pilot[i]) > pilotDeadzone ? pilot[i] : Mathf.Lerp(pilot[i], ai[i], w);   // 조종사 우선 (축별)
+                o[i] = Mathf.Abs(pilot[i]) > pilotDeadzone ? pilot[i] : Mathf.Lerp(pilot[i], ai[i], w);   // pilot first (per axis)
             return o;
         }
 
         static Vector3 Clamp1(Vector3 v) => new Vector3(Mathf.Clamp(v.x, -1f, 1f), Mathf.Clamp(v.y, -1f, 1f), Mathf.Clamp(v.z, -1f, 1f));
 
-        // ─── 충돌 회피 ───
+        // ─── Collision avoidance ───
         void UpdateAvoidance()
         {
             bool was = AvoidDanger > 0f;
@@ -223,7 +223,7 @@ namespace DeltaAux.AI
             if (speed >= avoidMinSpeed) dir = v / speed;
             else
             {
-                // 느릴 때: 조종사가 미는 방향 (벽에 붙어서도 계속 미는 경우)
+                // when slow: the direction the pilot is pushing (in case they keep pushing while touching a wall)
                 Vector3 push = transform.TransformDirection(outTranslate);
                 if (push.magnitude < 0.1f)
                 {
@@ -253,7 +253,7 @@ namespace DeltaAux.AI
         }
 
         /// <summary>
-        /// 모드 컨트롤러의 Auto-GCAS 상태를 HUD · 이벤트용 값으로 (지난 틱 감지 결과 — 명령 정리 · 회피 추력은 GCAS가 직접).
+        /// Converts the mode controller's Auto-GCAS state into values for the HUD · events (last tick's detection — command trimming · evade thrust are done by GCAS directly).
         /// </summary>
         void SyncFromGcas()
         {
@@ -267,20 +267,20 @@ namespace DeltaAux.AI
             else if (AvoidDanger <= 0f && was) AvoidEnded?.Invoke();
         }
 
-        /// <summary>이동 명령에서 장애물 쪽 성분을 줄이고 반대쪽으로 밀어냄.</summary>
+        /// <summary>Reduces the obstacle-ward component of the translation command and pushes back the other way.</summary>
         Vector3 ApplyAvoidance(Vector3 t)
         {
-            Vector3 nb = transform.InverseTransformDirection(AvoidNormal);   // 로컬 = (sway, heave, surge) 축
+            Vector3 nb = transform.InverseTransformDirection(AvoidNormal);   // local = (sway, heave, surge) axes
             for (int i = 0; i < 3; i++)
             {
-                float into = -nb[i] * Mathf.Sign(t[i]);   // >0 이면 장애물 쪽으로 미는 명령
+                float into = -nb[i] * Mathf.Sign(t[i]);   // > 0 means a command pushing toward the obstacle
                 if (t[i] != 0f && into > 0f) t[i] *= 1f - AvoidDanger * Mathf.Clamp01(into);
             }
             t += nb * (AvoidDanger * avoidStrength);
             return Clamp1(t);
         }
 
-        /// <summary>부스트 · 근접 돌진용: 이 월드 방향으로 가속하면 장애물 쪽인지.</summary>
+        /// <summary>For boost · close-in charges: whether accelerating in this world direction heads toward an obstacle.</summary>
         public bool IsBlockingDirection(Vector3 worldDir)
             => AvoidDanger > 0.3f && Vector3.Dot(worldDir.normalized, -AvoidNormal) > 0.3f;
 
@@ -289,24 +289,24 @@ namespace DeltaAux.AI
         {
             if (udp == null) return;
             string latest = null;
-            foreach (var p in udp.Poll()) latest = Encoding.UTF8.GetString(p);   // 밀린 건 버리고 최신만
+            foreach (var p in udp.Poll()) latest = Encoding.UTF8.GetString(p);   // drop backlog, keep only the latest
             if (latest == null) return;
             var d = MiniJson.ParseObject(latest);
             var v = d.Arr("assist_vec");
             if (v == null || v.Count < 6) return;
             float F(int i) => (float)MiniJson.ToDouble(v[i]);
             var t = new Vector3(F(0), F(1), F(2));
-            var r = new Vector3(F(3), -F(4), -F(5));   // Godot 규약 (요 · 롤 + = 왼쪽) → 의미 기준
+            var r = new Vector3(F(3), -F(4), -F(5));   // Godot convention (yaw · roll + = left) → semantic
             float dur = d.F("duration", -1f);
             if (d.Bool("evade")) TriggerEvade(t, r, dur, "UDP", "EVADE");
             else SetAiAssist(t, r, d.F("authority"), dur, "ASSIST");
             AssistReceived?.Invoke("UDP", TaskLabel);
         }
 
-        // ─── NIL "pilot" 세트 응답 → 기동 보조 (1차 매핑) ───
+        // ─── NIL "pilot" set response → maneuver assist (first-order mapping) ───
         public void ApplyNilCommand(NilCommand cmd)
         {
-            if (!aiEnabled || cmd.set != "pilot") return;   // 전술 세트는 ThreatAdvisor가 처리
+            if (!aiEnabled || cmd.set != "pilot") return;   // the tactical set is handled by ThreatAdvisor
             string man = cmd.Choice("maneuver", "none");
             if (man == "none" || cmd.Value("maneuver.confidence") < nilMinConfidence) return;
             float urg = Mathf.Clamp01(cmd.Value("urgency.value", 0.6f));
@@ -328,12 +328,12 @@ namespace DeltaAux.AI
                     StartRates(new Vector3(0, 0, surge), new Vector3(sp * mag, 0, 0), Mathf.Clamp(amount, 10f, 60f) / (rates.x * mag), auth, man);
                     break;
                 case "roll":
-                    StartRates(Vector3.zero, new Vector3(0, 0, -mag), 360f / (rates.z * mag), auth, man);   // Godot: 좌롤
+                    StartRates(Vector3.zero, new Vector3(0, 0, -mag), 360f / (rates.z * mag), auth, man);   // Godot: left roll
                     break;
                 case "evade_left":
                 case "evade_right":
                     float sx = man == "evade_left" ? -1f : 1f;
-                    // 조종사처럼 A/D + 부스트: 기수는 그대로, 옆으로 (조종사가 부스트 중이면 부스트 생략)
+                    // A/D + boost like a pilot: nose unchanged, sideways (boost skipped if the pilot is boosting)
                     float d = evadeHoldTime * (0.7f + 0.6f * urg);
                     TriggerEvade(new Vector3(sx, 0, 0), Vector3.zero, d, "NIL", man);
                     ship.RequestAiBoost(new Vector3(sx, 0, 0), Mathf.Min(d, 0.8f));
@@ -361,7 +361,7 @@ namespace DeltaAux.AI
             SetAiAssist(translate, rotate, auth, taskLeft, label);
         }
 
-        /// <summary>매 틱 다시 계산하는 보조 (수평 복귀, 표적 정렬).</summary>
+        /// <summary>Assists recomputed every tick (level out, target alignment).</summary>
         void RunTask(float dt)
         {
             if (task == "") return;
@@ -373,10 +373,10 @@ namespace DeltaAux.AI
             }
             if (task == "level")
             {
-                // 롤 0, 기수 수평: 오른쪽 날개가 올라간 정도 / 기수가 올라간 정도
+                // roll 0, nose level: how far the right wing is raised / how far the nose is raised
                 float roll = Mathf.Atan2(transform.right.y, transform.up.y);
                 float pitch = Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f));
-                // 날개가 올라가 있으면(좌롤 상태) 우롤(+)로, 기수가 올라가 있으면 내림(-)으로
+                // if the wing is up (left-rolled), roll right (+); if the nose is up, pitch down (-)
                 SetAiAssist(Vector3.zero, Clamp1(new Vector3(-pitch * alignGain, 0f, roll * alignGain)), aiAuthority, 0.2f, "level");
             }
             else if (task == "align" && targeting != null && Targetable.Valid(targeting.LockTarget))
@@ -386,11 +386,11 @@ namespace DeltaAux.AI
             }
         }
 
-        /// <summary>월드 방향으로 기수를 돌리는 회전 명령 (의미 기준: +yaw 오른쪽, +pitch 위).</summary>
+        /// <summary>Rotation command turning the nose toward a world direction (semantic: +yaw right, +pitch up).</summary>
         Vector3 AlignRates(Vector3 worldDir)
         {
             if (worldDir.sqrMagnitude < 1e-6f) return Vector3.zero;
-            Vector3 d = transform.InverseTransformDirection(worldDir.normalized);   // +Z 전방
+            Vector3 d = transform.InverseTransformDirection(worldDir.normalized);   // +Z forward
             float yaw = Mathf.Atan2(d.x, d.z);
             float pitch = Mathf.Atan2(d.y, Mathf.Sqrt(d.x * d.x + d.z * d.z));
             return Clamp1(new Vector3(pitch * alignGain, yaw * alignGain, 0f));
@@ -398,7 +398,7 @@ namespace DeltaAux.AI
 
         Vector3 MaxRatesDeg() => fbw != null ? fbw.maxRateDeg * fbw.rateScale : new Vector3(196f, 200f, 237f);
 
-        /// <summary>HUD 요약: "AVOID 20m  AI 0.85 EVADE_LEFT" / "AI OFF" / "".</summary>
+        /// <summary>HUD summary: "AVOID 20m  AI 0.85 EVADE_LEFT" / "AI OFF" / "".</summary>
         public string Status()
         {
             var parts = new System.Collections.Generic.List<string>();

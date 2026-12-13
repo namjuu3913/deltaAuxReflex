@@ -1,7 +1,7 @@
-"""Passive BCI 디버그 · 튜닝 GUI 실행 (파이프라인과 별도 프로세스).
+"""Launch the passive BCI debug / tuning GUI (separate process from the pipeline).
 
-  python run_gui.py                 # 파이프라인이 돌고 있으면 바로 붙음, 아니면 [Start pipeline]
-  python run_gui.py --screenshot out.png --quit-after 6   # (시험용) 화면 저장 후 종료
+  python run_gui.py                 # attaches immediately if the pipeline is running, otherwise offers [Start pipeline]
+  python run_gui.py --screenshot out.png --quit-after 6   # (testing) save a screenshot and exit
 """
 from __future__ import annotations
 

@@ -6,9 +6,9 @@ using System.Text;
 namespace DeltaAux.AI
 {
     /// <summary>
-    /// 작은 JSON 파서 · 직렬화기 (키가 정해지지 않은 데이터용 — NIL 스키마, BCI 상태 패킷, LLM 응답).
-    /// 객체 → Dictionary&lt;string, object&gt;, 배열 → List&lt;object&gt;, 숫자 → double, 그 외 string / bool / null.
-    /// 정해진 형식은 Unity JsonUtility를 써도 되지만 이건 형식이 바뀌어도 깨지지 않는다.
+    /// Small JSON parser · serializer (for data without fixed keys — NIL schema, BCI state packets, LLM responses).
+    /// object → Dictionary&lt;string, object&gt;, array → List&lt;object&gt;, number → double, otherwise string / bool / null.
+    /// Unity JsonUtility works for fixed formats, but this does not break when the format changes.
     /// </summary>
     public static class MiniJson
     {
@@ -23,13 +23,13 @@ namespace DeltaAux.AI
             }
             catch (Exception)
             {
-                return null;   // 깨진 패킷은 무시
+                return null;   // ignore broken packets
             }
         }
 
         public static Dictionary<string, object> ParseObject(string json) => Parse(json) as Dictionary<string, object>;
 
-        // ── 읽기 도우미 ──
+        // ── Read helpers ──
         public static double Num(this Dictionary<string, object> d, string key, double def = 0)
             => d != null && d.TryGetValue(key, out var v) ? ToDouble(v, def) : def;
         public static float F(this Dictionary<string, object> d, string key, float def = 0f) => (float)d.Num(key, def);
@@ -50,7 +50,7 @@ namespace DeltaAux.AI
             _ => def,
         };
 
-        // ── 파서 ──
+        // ── Parser ──
         static void Ws(string s, ref int i)
         {
             while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
@@ -132,7 +132,7 @@ namespace DeltaAux.AI
             }
         }
 
-        // ── 직렬화 ──
+        // ── Serialization ──
         public static string Serialize(object v)
         {
             var sb = new StringBuilder();

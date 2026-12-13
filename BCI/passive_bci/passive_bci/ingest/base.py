@@ -1,4 +1,4 @@
-"""EEG 입력 추상 인터페이스 — 실제 보드 / mock / 파일 재생 / 원패킷을 같은 방식으로 다룬다."""
+"""EEG input abstract interface — real board / mock / file replay / raw packets are handled the same way."""
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -19,13 +19,13 @@ class EEGSource(ABC):
 
     @abstractmethod
     def read(self) -> EEGChunk | None:
-        """지난 호출 이후 새로 들어온 샘플 (없으면 None). 블로킹하지 않음."""
+        """Samples received since the last call (None if none). Non-blocking."""
 
     @abstractmethod
     def stop(self) -> None: ...
 
     def send_command(self, cmd: str) -> str:
-        """보드 명령 (예: ~6). 지원하지 않는 소스는 무시."""
+        """Board command (e.g. ~6). Ignored by sources that do not support it."""
         return ""
 
 
@@ -43,4 +43,4 @@ def make_source(cfg: Config, kind: str | None = None) -> EEGSource:
     if kind == "raw_udp":
         from .raw_packet import RawUdpSource
         return RawUdpSource(cfg)
-    raise ValueError(f"알 수 없는 source.type: {kind}")
+    raise ValueError(f"unknown source.type: {kind}")

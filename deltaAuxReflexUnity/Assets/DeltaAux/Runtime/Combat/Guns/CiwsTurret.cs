@@ -4,21 +4,21 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 근접 방어 기관포 (적 SAM 포대 등에 부착). 사거리 안 · 시야(지형) 확보된 상대 진영 기체를 BallisticWeapon 리드 조준으로 사격.
-    /// 포탑은 slewRate로만 돈다 → 빠르게 가로지르면 따라오지 못함. ThreatManager가 CIWS_Fire 위협으로 읽는다.
+    /// Close-in weapon system (attached to enemy SAM sites etc.). Fires with BallisticWeapon lead aiming at opposing craft within range and line of sight (terrain).
+    /// The turret turns only at slewRate → it cannot keep up with fast crossing targets. ThreatManager reads it as a CIWS_Fire threat.
     /// </summary>
     public sealed class CiwsTurret : MonoBehaviour
     {
         public BallisticWeapon gun;
         public Faction faction = Faction.Enemy;
         public float range = 2500f;
-        [Tooltip("포탑 선회 속도 (°/s)")]
+        [Tooltip("Turret slew rate (°/s)")]
         public float slewRateDeg = 100f;
-        [Tooltip("겨눔 오차가 이 각도(°) 안이면 사격")]
+        [Tooltip("Fire when the aim error is within this angle (°)")]
         public float fireConeDeg = 1.5f;
-        [Tooltip("미사일도 요격")]
+        [Tooltip("Also intercept missiles")]
         public bool engageMissiles = true;
-        [Tooltip("최저 고각 (°) — 지면을 쏘지 않게")]
+        [Tooltip("Minimum elevation (°) — so it does not shoot the ground")]
         public float minElevationDeg = -5f;
 
         static readonly List<CiwsTurret> active = new List<CiwsTurret>();
@@ -39,7 +39,7 @@ namespace DeltaAux.Combat
             if (gun == null) gun = GetComponentInChildren<BallisticWeapon>();
         }
 
-        /// <summary>최근 0.5 s 안에 t를 향해 쏨.</summary>
+        /// <summary>Fired toward t within the last 0.5 s.</summary>
         public bool IsEngaging(Targetable t) => t != null && Target == t && Time.time - lastFire < 0.5f;
 
         void FixedUpdate()
@@ -82,7 +82,7 @@ namespace DeltaAux.Combat
                 if (el < minElevationDeg) continue;
                 if (Physics.Linecast(o + d / dist * 2f, t.Position, out var hit, MissileController.TerrainMask, QueryTriggerInteraction.Ignore)
                     && hit.collider.GetComponentInParent<Targetable>() != t) continue;
-                // 미사일은 가까울수록 우선 (거리 절반으로 취급)
+                // missiles get priority the closer they are (treated as half the distance)
                 float score = t.IsMissile ? dist * 0.5f : dist;
                 if (score < bestD) { bestD = score; best = t; }
             }

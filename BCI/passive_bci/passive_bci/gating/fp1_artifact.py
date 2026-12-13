@@ -1,10 +1,10 @@
-"""artifact 역할 채널(Fp1, 눈썹 위)의 진폭 스파이크 → 일정 시간 동결.
+"""Amplitude spikes on the artifact-role channel (Fp1, above the eyebrow) → freeze for a while.
 
-최근 window_s 동안 피크-피크가 "유효 임계값"을 넘으면 스파이크. 마지막 스파이크 후 hold_s 동안 막음.
-유효 임계값 = max(threshold_uv, adaptive_k × 최근 adaptive_window_s 동안 피크-피크의 중앙값)
-  → 사람 · 전극 상태마다 다른 평소 진폭(느린 드리프트 · 안구 움직임)은 넘기고, 그보다 확 튀는 것만 잡는다.
-  (실측: 이마 건식 전극에서 평소 0.25초 피크-피크 중앙값 ≈ 94 µV — 고정 100 µV면 거의 항상 막힘)
-밴드파워 세그먼트 제외도 같은 기준 × segment_factor (1초 세그먼트는 0.25초 창보다 피크-피크가 큼).
+A spike is when the peak-to-peak over the last window_s exceeds the "effective threshold". Blocks for hold_s after the last spike.
+effective threshold = max(threshold_uv, adaptive_k × median peak-to-peak over the last adaptive_window_s)
+  → lets through the normal amplitude, which differs per person and electrode (slow drift, eye movement), and only catches sharp jumps.
+  (measured: on dry forehead electrodes the typical 0.25 s peak-to-peak median ≈ 94 µV — a fixed 100 µV would almost always block)
+Band power segment exclusion uses the same threshold × segment_factor (a 1 s segment has a larger peak-to-peak than a 0.25 s window).
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class Fp1ArtifactGate:
         if cols and len(filt) >= 2:
             w = filt[-n:, cols]
             self.last_ptp = float((w.max(axis=0) - w.min(axis=0)).max())
-            # 평소 수준 (스파이크로 막힌 순간은 빼고 모음 → 깜빡임이 잦아도 임계값이 따라 올라가지 않게)
+            # normal level (collected excluding blocked moments → frequent blinks do not drag the threshold up)
             if t >= self._until:
                 self._hist.append((t, self.last_ptp))
             horizon = float(g.get("adaptive_window_s", 30.0))

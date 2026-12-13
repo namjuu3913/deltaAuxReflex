@@ -6,7 +6,7 @@ static const uint8_t GAINS[7] = {1, 2, 4, 6, 8, 12, 24};
 static const uint16_t RATES[7] = {16000, 8000, 4000, 2000, 1000, 500, 250};
 static const char* FW_VERSION = "v3.1.2";
 
-// CONFIG2: [7:5]=110 고정, [4]INT_CAL, [2]TEST_AMP, [1:0]TEST_FREQ
+// CONFIG2: [7:5]=110 fixed, [4]INT_CAL, [2]TEST_AMP, [1:0]TEST_FREQ
 static constexpr uint8_t CONFIG2_OFF       = 0xC0;
 static constexpr uint8_t CONFIG2_1X_SLOW   = 0xD0;  // 1x, fCLK/2^21 (~1Hz)
 static constexpr uint8_t CONFIG2_1X_FAST   = 0xD1;  // 1x, fCLK/2^20 (~2Hz)
@@ -29,7 +29,7 @@ void Board::init(ADS1299* ads, SemaphoreHandle_t spi_mutex, bool ads_present) {
     if (present_) {
         xSemaphoreTake(mtx_, portMAX_DELAY);
         ads_->pause();
-        // 내부 레퍼런스 버퍼 + BIAS 버퍼 on, BIASREF 내부 생성 -> 안정화 대기
+        // internal reference buffer + BIAS buffer on, BIASREF generated internally -> wait to settle
         ads_->writeReg(ADS1299::CONFIG3, 0xEC);
         delay(150);
         ads_->writeReg(ADS1299::LOFF, 0x00);
@@ -42,7 +42,7 @@ void Board::init(ADS1299* ads, SemaphoreHandle_t spi_mutex, bool ads_present) {
 }
 
 void Board::setDefaults() {
-    // Cyton 기본: ON, Gain 24, NORMAL, BIAS 포함, SRB2 연결, SRB1 미사용 ("060110")
+    // Cyton default: ON, gain 24, NORMAL, in BIAS, SRB2 connected, SRB1 unused ("060110")
     for (auto& c : ch_) c = {false, 6, MUX_NORMAL, true, true, false};
     config2_ = CONFIG2_OFF;
 }
@@ -59,7 +59,7 @@ void Board::applyAll() {
     for (int i = 0; i < NUM_CH; i++) {
         const auto& c = ch_[i];
         if (c.powerDown) {
-            // 꺼진 채널: power-down + 입력 단락, BIAS/SRB2에서 제외
+            // disabled channel: power-down + input shorted, excluded from BIAS/SRB2
             chset[i] = 0x80 | (c.gainCode << 4) | MUX_SHORTED;
         } else {
             chset[i] = (c.gainCode << 4) | (c.srb2 ? 0x08 : 0) | (c.inputType & 0x07);
@@ -75,9 +75,9 @@ void Board::applyAll() {
     ads_->writeReg(ADS1299::CONFIG2, config2_);
     for (int i = 0; i < NUM_CH; i++) ads_->writeReg(ADS1299::CH1SET + i, chset[i]);
     ads_->writeReg(ADS1299::BIAS_SENSP, biasP);
-    ads_->writeReg(ADS1299::BIAS_SENSN, srb1 ? 0x00 : biasN);  // SRB1 사용 시 N측은 공통 레퍼런스
+    ads_->writeReg(ADS1299::BIAS_SENSN, srb1 ? 0x00 : biasN);  // with SRB1, the N side is the common reference
     ads_->writeReg(ADS1299::MISC1, srb1 ? 0x20 : 0x00);
-    // 변환은 항상 돌려둔다 (스트리밍 여부는 패킷 전송 단계에서 결정)
+    // conversion always keeps running (streaming is decided at the packet-sending stage)
     (void)was_running;
     ads_->resume();
     xSemaphoreGive(mtx_);
@@ -90,7 +90,7 @@ void Board::setTestSignal(uint8_t mux, uint8_t config2) {
 }
 
 String Board::handleChannelSet(const char* s) {
-    // s[0]=채널('1'-'8'), s[1]=POWER_DOWN, s[2]=GAIN, s[3]=INPUT, s[4]=BIAS, s[5]=SRB2, s[6]=SRB1
+    // s[0]=channel('1'-'8'), s[1]=POWER_DOWN, s[2]=GAIN, s[3]=INPUT, s[4]=BIAS, s[5]=SRB2, s[6]=SRB1
     int ch = s[0] - '1';
     if (ch < 0 || ch >= NUM_CH) return "Failure: invalid channel$$$";
     int pd = s[1] - '0', gain = s[2] - '0', input = s[3] - '0';
@@ -136,11 +136,11 @@ String Board::process(const String& cmds) {
     for (int i = 0; i < n; i++) {
         const char c = cmds[i];
         switch (c) {
-            // ---- 스트리밍 ----
+            // ---- streaming ----
             case 'b': streaming_ = true;  resp += "Stream started$$$"; break;
             case 's': streaming_ = false; resp += "Stream stopped$$$"; break;
 
-            // ---- 리셋 / 기본값 ----
+            // ---- reset / defaults ----
             case 'v':
                 streaming_ = false;
                 rateCode_ = 6;
@@ -157,7 +157,7 @@ String Board::process(const String& cmds) {
             case 'C': resp += "no daisy to attach!8$$$"; break;
             case '?': resp += registerDump(); break;
 
-            // ---- 샘플레이트 ~0..~6, ~~ 조회 ----
+            // ---- sample rate ~0..~6, ~~ query ----
             case '~': {
                 if (i + 1 >= n) { resp += "Failure: no sample rate$$$"; break; }
                 const char r = cmds[++i];
@@ -175,7 +175,7 @@ String Board::process(const String& cmds) {
                 break;
             }
 
-            // ---- 채널 설정 x CH PD GAIN INPUT BIAS SRB2 SRB1 X ----
+            // ---- channel settings x CH PD GAIN INPUT BIAS SRB2 SRB1 X ----
             case 'x': {
                 if (i + 8 < n && cmds[i + 8] == 'X') {
                     char buf[8];
@@ -190,7 +190,7 @@ String Board::process(const String& cmds) {
                 break;
             }
 
-            // ---- Lead-off z CH P N Z (미구현: 수신만 하고 무시) ----
+            // ---- lead-off z CH P N Z (not implemented: accepted and ignored) ----
             case 'z': {
                 if (i + 4 < n && cmds[i + 4] == 'Z') {
                     resp += String("Success: Lead off set for ") + cmds[i + 1] + "$$$";
@@ -202,7 +202,7 @@ String Board::process(const String& cmds) {
                 break;
             }
 
-            // ---- 채널 끄기 1-8 / 켜기 ! @ # $ % ^ & * ----
+            // ---- channel off 1-8 / on ! @ # $ % ^ & * ----
             case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8':
                 ch_[c - '1'].powerDown = true; applyAll(); break;
             case '!': ch_[0].powerDown = false; applyAll(); break;
@@ -214,7 +214,7 @@ String Board::process(const String& cmds) {
             case '&': ch_[6].powerDown = false; applyAll(); break;
             case '*': ch_[7].powerDown = false; applyAll(); break;
 
-            // ---- 내부 테스트 신호 ----
+            // ---- internal test signal ----
             case '0': setTestSignal(MUX_SHORTED, CONFIG2_OFF);     resp += "Success: Configured internal test signal.$$$"; break;
             case '-': setTestSignal(MUX_TESTSIG, CONFIG2_1X_SLOW); resp += "Success: Configured internal test signal.$$$"; break;
             case '=': setTestSignal(MUX_TESTSIG, CONFIG2_1X_FAST); resp += "Success: Configured internal test signal.$$$"; break;
@@ -222,7 +222,7 @@ String Board::process(const String& cmds) {
             case '[': setTestSignal(MUX_TESTSIG, CONFIG2_2X_SLOW); resp += "Success: Configured internal test signal.$$$"; break;
             case ']': setTestSignal(MUX_TESTSIG, CONFIG2_2X_FAST); resp += "Success: Configured internal test signal.$$$"; break;
 
-            // 줄바꿈 등은 무시, 그 외 미지원 명령도 조용히 무시 (Cyton 동작과 동일)
+            // newlines etc. are ignored, other unsupported commands are silently ignored too (same as a Cyton)
             default: break;
         }
     }
@@ -232,8 +232,8 @@ String Board::process(const String& cmds) {
 void Board::buildPacket(const uint8_t rx[27], uint8_t out[PACKET_SIZE]) {
     out[0] = START_BYTE;
     out[1] = sampleNum_++;
-    memcpy(&out[2], &rx[3], 24);   // 8ch x 24bit big-endian (상태 3바이트 제외)
-    memset(&out[26], 0, 6);        // aux (가속도계 없음)
+    memcpy(&out[2], &rx[3], 24);   // 8ch x 24-bit big-endian (without the 3 status bytes)
+    memset(&out[26], 0, 6);        // aux (no accelerometer)
     out[32] = END_BYTE;
 }
 

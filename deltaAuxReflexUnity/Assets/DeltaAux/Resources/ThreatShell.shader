@@ -1,10 +1,10 @@
-// 위협 영역 껍질 (ThreatZones) — SAM · SPAA · MANPADS 반구, SAM 미사일 탐색기 원뿔.
-//   안은 비우고 껍질 면만 색: 정면 _Alpha, 가장자리(비스듬히 보이는 곳) _RimAlpha, 위도 · 경도 격자, 띠(_BandAt: 반구 = 지면 0, 원뿔 = 끝 1).
-//   겹침: 면 채움(Fill 패스)은 스텐실로 픽셀당 한 겹만 → 반구가 여러 개 겹치거나 앞 · 뒤 면이 겹쳐도 진해지지 않음.
-//         격자 · 띠(Lines 패스)는 스텐실 없이 → 겹친 영역 안에서도 각 반구의 경계가 보임.
-//   ZTest LEqual (지형 뒤는 가려짐), Cull Off (안에서도 보임), ZWrite Off.
-//   카메라 far보다 먼 정점은 같은 방향 far × 0.95로 당김 → 렌더 거리보다 큰 반구도 잘리지 않고 방향 그대로 보임.
-//   _Color.a = 깜빡임 (락온) 배율. VR single-pass instanced 지원. Resources에 있어 빌드에서도 Shader.Find로 찾음.
+// Threat zone shells (ThreatZones) — SAM · SPAA · MANPADS hemispheres, SAM missile seeker cones.
+//   Hollow inside, only the shell surface is colored: _Alpha facing, _RimAlpha at grazing edges, lat/long grid, band (_BandAt: hemisphere = ground 0, cone = tip 1).
+//   Overlap: the surface fill (Fill pass) uses the stencil for one layer per pixel → overlapping hemispheres or front/back faces do not get darker.
+//         The grid and band (Lines pass) skip the stencil → each hemisphere's boundary stays visible inside overlaps.
+//   ZTest LEqual (hidden behind terrain), Cull Off (visible from inside), ZWrite Off.
+//   Vertices beyond the camera far plane are pulled to far × 0.95 along the same direction → hemispheres larger than render distance are not clipped and keep their direction.
+//   _Color.a = blink (lock-on) multiplier. Supports VR single-pass instanced. Lives in Resources so Shader.Find works in builds.
 Shader "DeltaAux/ThreatShell"
 {
     Properties
@@ -65,7 +65,7 @@ Shader "DeltaAux/ThreatShell"
             return o;
         }
 
-        /// 격자 + 띠 세기 (0..1)
+        /// grid + band intensity (0..1)
         float LineMask(float2 uv, out float band)
         {
             float2 gu = uv * _Grid.xy;
@@ -77,7 +77,7 @@ Shader "DeltaAux/ThreatShell"
         }
         ENDHLSL
 
-        // 면 채움: 스텐실 비트 128이 아직 없는 픽셀에만 → 모든 껍질 합쳐 한 겹
+        // surface fill: only on pixels without stencil bit 128 yet → one layer across all shells
         Pass
         {
             Name "ThreatShellFill"
@@ -105,7 +105,7 @@ Shader "DeltaAux/ThreatShell"
             ENDHLSL
         }
 
-        // 격자 · 띠: 스텐실 없이 (겹쳐도 각 껍질의 선이 보임)
+        // grid · band: no stencil (each shell's lines stay visible when overlapping)
         Pass
         {
             Name "ThreatShellLines"

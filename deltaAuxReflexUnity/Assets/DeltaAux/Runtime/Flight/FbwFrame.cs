@@ -3,12 +3,12 @@ using UnityEngine;
 namespace DeltaAux.Flight.Fbw
 {
     /// <summary>
-    /// Unity(왼손, +Z 기수) ↔ FBW 코어 좌표계(오른손, -Z 기수 = Godot) 변환. 둘 다 +X 오른쪽, +Y 위.
-    ///   위치·속도·힘 (극벡터):     (x, y, z) ↔ (x, y, -z)
-    ///   각속도·토크 (축벡터):      (x, y, z) ↔ (-x, -y, z)
-    ///   쿼터니언:                  (x, y, z, w) ↔ (-x, -y, z, w)
-    /// 확인: Unity 피치 + = 기수 내림, 요 + = 우선회, 롤 + = 좌측 롤 /
-    ///       코어 피치 + = 기수 올림, 요 + = 좌선회, 롤 + = 좌측 롤 → x·y만 부호가 바뀜.
+    /// Unity (left-handed, +Z nose) ↔ FBW core frame (right-handed, -Z nose = Godot) conversion. Both +X right, +Y up.
+    ///   position · velocity · force (polar vectors):   (x, y, z) ↔ (x, y, -z)
+    ///   angular velocity · torque (axial vectors):     (x, y, z) ↔ (-x, -y, z)
+    ///   quaternion:                                    (x, y, z, w) ↔ (-x, -y, z, w)
+    /// Check: Unity pitch + = nose down, yaw + = right turn, roll + = left roll /
+    ///        core pitch + = nose up, yaw + = left turn, roll + = left roll → only x · y flip sign.
     /// </summary>
     public static class FbwFrame
     {

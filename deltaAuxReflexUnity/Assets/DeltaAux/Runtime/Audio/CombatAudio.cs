@@ -6,17 +6,17 @@ using UnityEngine;
 namespace DeltaAux.Audio
 {
     /// <summary>
-    /// 무기 · 피격 · 외부 전투음 (소리는 SfxBank — Resources/Sfx/&lt;id&gt; 파일이 있으면 파일, 없으면 합성).
+    /// Weapon · hit · external combat sounds (from SfxBank — Resources/Sfx/&lt;id&gt; files if present, otherwise synthesized).
     ///
-    ///   내 무기 (2D, 머리 고정)   발칸 연사 루프 + 총열 회전음 · 과열 / 레일건 발사 · 재장전 · 장전 완료 /
-    ///                            120 mm 포성 · 장전 완료 / 미사일 발사 / 에너지 검 휘두름 · 돌진 · 타격 /
-    ///                            플레어 · 채프 / 무기 전환
-    ///   피격                      내 탄이 적에게 명중(틱) / 선체에 탄 · 미사일 · 충돌
-    ///   외부 (3D, 위치 있음)      모든 폭발(크기별 3단) · 적 미사일 발사 · 날아가는 미사일 로켓음(도플러) · 대공포 · CIWS 연사
+    ///   my weapons (2D, head-fixed)  Vulcan fire loop + barrel spin · overheat / railgun fire · reload · ready /
+    ///                            120 mm cannon report · ready / missile launch / energy sword swing · charge · strike /
+    ///                            flares · chaff / weapon switch
+    ///   hits                      my round hits an enemy (tick) / rounds · missiles · collisions on the hull
+    ///   external (3D, positional) all explosions (3 sizes) · enemy missile launch · in-flight missile rocket sound (Doppler) · AA guns · CIWS fire
     ///
-    /// 외부 소리는 조종석 너머로 듣는 소리: 저역 통과(insulationCutoff) + 거리가 멀수록 더 먹먹하게,
-    /// 소리 속도(343 m/s)만큼 늦게 도착 (먼 폭발은 섬광 뒤에 '쿵').
-    /// CockpitAudio.sfxEnabled가 꺼져 있으면(소리 없음 실험 조건) 함께 꺼진다.
+    /// External sounds are heard through the cockpit: low-pass (insulationCutoff) + more muffled with distance,
+    /// and arrive delayed by the speed of sound (343 m/s) (a distant explosion 'booms' after the flash).
+    /// Turned off together when CockpitAudio.sfxEnabled is off (no-sound experiment condition).
     /// </summary>
     public sealed class CombatAudio : MonoBehaviour
     {
@@ -27,14 +27,14 @@ namespace DeltaAux.Audio
         [Range(-40f, 6f)] public float worldVolumeDb = -2f;
 
         [Header("External sound")]
-        [Tooltip("조종석 차음: 외부 소리 저역 통과 (Hz, 가까울 때)")]
+        [Tooltip("Cockpit insulation: low-pass on external sounds (Hz, when close)")]
         public float insulationCutoff = 3500f;
-        [Tooltip("멀리서 들리는 소리의 저역 통과 (Hz, maxDistance에서)")]
+        [Tooltip("Low-pass for distant sounds (Hz, at maxDistance)")]
         public float distantCutoff = 500f;
-        [Tooltip("소리 속도만큼 늦게 들림")]
+        [Tooltip("Heard delayed by the speed of sound")]
         public bool speedOfSoundDelay = true;
         public float speedOfSound = 343f;
-        [Tooltip("날아가는 미사일 로켓음의 도플러 (0 = 끔)")]
+        [Tooltip("Doppler on in-flight missile rocket sounds (0 = off)")]
         [Range(0f, 1f)] public float missileDoppler = 0.5f;
 
         ShipFlight ship;
@@ -80,7 +80,7 @@ namespace DeltaAux.Audio
 
             for (int i = 0; i < 16; i++)
             {
-                var go = new GameObject("CombatAudio 3D");   // 월드에 둠 (기체를 따라가지 않음)
+                var go = new GameObject("CombatAudio 3D");   // placed in the world (does not follow the ship)
                 var v = new Voice3D { src = go.AddComponent<AudioSource>(), lp = go.AddComponent<AudioLowPassFilter>() };
                 Setup3D(v.src, false);
                 pool3D.Add(v);
@@ -125,7 +125,7 @@ namespace DeltaAux.Audio
                 hull.Impacted -= OnImpacted;
             }
             if (dispenser != null) dispenser.Dispensed -= OnDispensed;
-            var bs = FindFirstObjectByType<BulletSystem>();   // 종료 중에 Instance가 새로 만들지 않게
+            var bs = FindFirstObjectByType<BulletSystem>();   // so Instance does not create a new one during shutdown
             if (bs != null) bs.Hit -= OnBulletHit;
             CombatFx.Exploded -= OnExploded;
             BallisticWeapon.AnyFired -= OnGunFired;
@@ -137,7 +137,7 @@ namespace DeltaAux.Audio
             foreach (var v in pool3D) if (v.src != null) Destroy(v.src.gameObject);
         }
 
-        // ─────────────────────────── 매 프레임 ───────────────────────────
+        // ─────────────────────────── Every frame ───────────────────────────
 
         void Update()
         {
@@ -174,7 +174,7 @@ namespace DeltaAux.Audio
             cannonLoading = cl;
         }
 
-        /// <summary>새로 나타난 미사일: 적 미사일이면 발사음(3D), 모든 미사일에 로켓음 루프를 붙임.</summary>
+        /// <summary>Newly appeared missile: launch sound (3D) if it is an enemy missile; attaches a rocket loop to every missile.</summary>
         void UpdateMissiles()
         {
             foreach (var t in Targetable.All)
@@ -189,7 +189,7 @@ namespace DeltaAux.Audio
                 var src = kv.Value;
                 if (kv.Key == null || !kv.Key.IsAlive)
                 {
-                    if (src != null) src.Stop();   // 기폭 · 격추 → 로켓음 끝 (오브젝트는 곧 사라짐)
+                    if (src != null) src.Stop();   // detonated · shot down → rocket sound ends (object disappears soon)
                     (gone ??= new List<Targetable>()).Add(kv.Key);
                 }
                 else if (src != null) src.volume = On ? Db(worldVolumeDb - 4f) : 0f;
@@ -199,7 +199,7 @@ namespace DeltaAux.Audio
 
         AudioSource AttachMotor(Targetable t)
         {
-            var src = t.gameObject.AddComponent<AudioSource>();   // 미사일과 함께 사라짐
+            var src = t.gameObject.AddComponent<AudioSource>();   // disappears with the missile
             Setup3D(src, true);
             src.clip = SfxBank.Get("msl_motor");
             src.minDistance = 15f;
@@ -225,7 +225,7 @@ namespace DeltaAux.Audio
             if (drop != null) foreach (var g in drop) guns.Remove(g);
         }
 
-        // ─────────────────────────── 이벤트 ───────────────────────────
+        // ─────────────────────────── Events ───────────────────────────
 
         void OnRoundsFired(Weapon w, int n)
         {
@@ -243,7 +243,7 @@ namespace DeltaAux.Audio
         void OnWeaponChanged(Weapon w) => Play2D("weapon_switch", weaponVolumeDb - 6f);
         void OnDispensed(CountermeasureType type) => Play2D(type == CountermeasureType.Flare ? "flare" : "chaff", weaponVolumeDb - 3f, Random.Range(0.94f, 1.06f));
 
-        /// <summary>내 탄이 적에게 명중 — 발칸은 초당 수십 발이라 0.07 s에 한 번.</summary>
+        /// <summary>My round hits an enemy — the Vulcan fires dozens per second, so once per 0.07 s.</summary>
         void OnBulletHit(IDamageable d, string source)
         {
             if (d == null || d.Faction == Faction.Player || time - hitConfirmLast < 0.07f) return;
@@ -256,7 +256,7 @@ namespace DeltaAux.Audio
             switch (source)
             {
                 case "missile": Play2D("hull_blast", impactVolumeDb + 2f); break;
-                case "impact": break;   // OnImpacted가 처리
+                case "impact": break;   // handled by OnImpacted
                 default:
                     if (time - hullBulletLast < 0.06f) return;
                     hullBulletLast = time;
@@ -267,11 +267,11 @@ namespace DeltaAux.Audio
 
         void OnImpacted(float dv, bool damaging)
         {
-            if (dv < 2f) return;   // 살짝 스침은 무시
+            if (dv < 2f) return;   // ignore light grazes
             Play2D(damaging ? "impact_heavy" : "impact_light", impactVolumeDb + (damaging ? 2f : Mathf.Lerp(-12f, -2f, dv / 10f)));
         }
 
-        /// <summary>폭발: 크기(endScale)로 3단 — 공중 폭발탄 불꽃(작음)은 초당 12회까지.</summary>
+        /// <summary>Explosions: 3 tiers by size (endScale) — airburst round sparks (small) capped at 12 per second.</summary>
         void OnExploded(Vector3 pos, float scale)
         {
             string id;
@@ -287,7 +287,7 @@ namespace DeltaAux.Audio
             Play3D(id, pos, vol, Random.Range(0.9f, 1.1f), minD, maxD);
         }
 
-        /// <summary>대공포 · CIWS 기관포: 총구에 반복음을 붙여 쏘는 동안 울림.</summary>
+        /// <summary>AA guns · CIWS cannons: attach a loop at the muzzle that plays while firing.</summary>
         void OnGunFired(BallisticWeapon w, int n)
         {
             if (guns.TryGetValue(w, out var g) && g.src != null)
@@ -302,17 +302,17 @@ namespace DeltaAux.Audio
             src.clip = SfxBank.Get("aaa_fire");
             src.minDistance = 25f;
             src.maxDistance = 4000f;
-            src.pitch = w.roundsPerMinute > 0f ? Mathf.Clamp(w.roundsPerMinute / 2400f, 0.7f, 1.6f) : 1f;   // 빨리 쏘는 총은 높게
+            src.pitch = w.roundsPerMinute > 0f ? Mathf.Clamp(w.roundsPerMinute / 2400f, 0.7f, 1.6f) : 1f;   // faster-firing guns sound higher
             go.AddComponent<AudioLowPassFilter>().cutoffFrequency = insulationCutoff;
             guns[w] = (src, time);
         }
 
         void OnOriginShift(Vector3 delta)
         {
-            foreach (var v in pool3D) if (v.src != null) v.src.transform.position += delta;   // 지연 재생 중인 폭발음 위치 유지
+            foreach (var v in pool3D) if (v.src != null) v.src.transform.position += delta;   // keep positions of delayed explosion sounds
         }
 
-        // ─────────────────────────── 재생 ───────────────────────────
+        // ─────────────────────────── Playback ───────────────────────────
 
         AudioSource Make2D(Transform parent, bool loop)
         {
@@ -329,7 +329,7 @@ namespace DeltaAux.Audio
             src.loop = loop;
             src.spatialBlend = 1f;
             src.rolloffMode = AudioRolloffMode.Logarithmic;
-            src.dopplerLevel = 0f;   // 플로팅 원점 이동 때 튀지 않게 (미사일 로켓음만 따로 켬)
+            src.dopplerLevel = 0f;   // no jumps on floating origin shifts (only missile rocket sounds enable it separately)
             src.spread = 30f;
         }
 
@@ -361,7 +361,7 @@ namespace DeltaAux.Audio
             return true;
         }
 
-        /// <summary>월드 위치에서 한 번 (거리 감쇠 · 먹먹해짐 · 소리 속도 지연).</summary>
+        /// <summary>Once at a world position (distance attenuation · muffling · speed-of-sound delay).</summary>
         public bool Play3D(string id, Vector3 pos, float db, float pitch, float minDistance, float maxDistance)
         {
             if (!On) return false;
@@ -375,7 +375,7 @@ namespace DeltaAux.Audio
                 if (time >= c.busyUntil) { v = c; break; }
             if (v == null)
             {
-                v = pool3D[0];   // 다 쓰는 중이면 가장 오래된 것
+                v = pool3D[0];   // if all are in use, the oldest one
                 foreach (var c in pool3D) if (c.busyUntil < v.busyUntil) v = c;
             }
             float delay = speedOfSoundDelay ? dist / Mathf.Max(speedOfSound, 1f) : 0f;

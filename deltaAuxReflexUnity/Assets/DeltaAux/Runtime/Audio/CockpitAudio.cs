@@ -8,32 +8,32 @@ using UnityEngine;
 namespace DeltaAux.Audio
 {
     /// <summary>
-    /// 조종석 합성 효과음 — 경고음 · 탐지음 (Godot audio/cockpit_audio.gd 그대로. 음원 파일 없이 시작할 때 파형을 만든다).
+    /// Cockpit synthesized sound effects — warning tones · detection tones (same as Godot audio/cockpit_audio.gd. Waveforms are generated at startup without audio files).
     ///
-    ///   경고 (warning)                          탐지 (detect)
-    ///   msl_launch  적 미사일 새로 날아옴        contact       새 적 탐지 (IRST) / 다시 잡음
-    ///   msl_warn    적 미사일 접근 (반복,        contact_lost  보이던 적을 놓침
-    ///               가까울수록 빠르고 높게)      lock          총 · 소총 락온
-    ///   lock_warn   적 런처 · 대공포 레이더가 나를 조준 (반복)
-    ///   near_miss   대공포 탄이 곁을 스침 (충격파 '딱')
-    ///   pull_up     저고도 (반복 — 지형 생기면)  msl_lock      미사일 락온 추가 (개수마다 음이 올라감)
-    ///   avoid       장애물 충돌 방지 개입        msl_full      미사일 락온 가득 (6/6)
-    ///   hit         피격 · 충돌 피해             msl_unlock    미사일 락온 해제 (격파로 빠진 건 소리 없음)
-    ///   hull_low    선체 낮음 (반복)             gaze_tick     시선 락온 후보가 바뀜
-    ///   ai_override AI가 조종에 개입 시작        nil           NIL 응답 (조종사 명령만)
-    ///                                            priority      AI 우선순위 결과 도착
-    /// 실험용: 실제로 난 소리는 SoundPlayed → 세션 로그 "sound". 반복음은 시작/끝만 ("msl_warn start"/"stop").
-    /// 꺼진 분류의 소리는 나지도, 기록되지도 않음 (소리 없음 조건 비교용).
+    ///   warning                                  detect
+    ///   msl_launch  new enemy missile inbound     contact       new enemy detected (IRST) / reacquired
+    ///   msl_warn    enemy missile approaching     contact_lost  lost a previously visible enemy
+    ///               (repeats, faster/higher closer) lock          gun · rifle lock
+    ///   lock_warn   enemy launcher · AAA radar aiming at me (repeats)
+    ///   near_miss   AAA round passing close (shockwave 'crack')
+    ///   pull_up     low altitude (repeats — once there's terrain)  msl_lock   missile lock added (pitch rises with each)
+    ///   avoid       obstacle collision avoidance intervening       msl_full   missile locks full (6/6)
+    ///   hit         hit · collision damage                         msl_unlock missile lock removed (silent when removed by a kill)
+    ///   hull_low    hull low (repeats)                             gaze_tick  gaze lock candidate changed
+    ///   ai_override AI starts intervening in control               nil        NIL response (pilot commands only)
+    ///                                                              priority   AI priority result arrived
+    /// For experiments: sounds actually played → SoundPlayed → session log "sound". Repeating tones log start/end only ("msl_warn start"/"stop").
+    /// Sounds in a disabled category are neither played nor logged (for comparing against the no-sound condition).
     ///
-    /// 음성 (voice, 미리 뽑은 TTS — Resources/Voice/vo_&lt;id&gt;, edge_bridge/gen_warning_voice.py):
-    ///   경고음이 먼저, 음성은 그 경고음이 끝난 뒤. 반복 경고는 시작할 때 한 번만 말함. 한 번에 한 줄,
-    ///   우선순위 높은 것부터 (0이 가장 높음). 0~1순위는 말하고 있는 낮은 순위 음성을 끊고 들어감.
-    ///   늦게 나오면 틀린 정보라 요청 후 voiceExpire 초가 지나면 버림. 같은 음성은 id마다 쉬는 시간이 있음.
-    ///     0 msl_launch(SAM 미사일 → threat_sam, MANPADS → threat_manpads)
-    ///     1 pull_up   2 lock_warn   3 hull_low   4 evasive(PANIC 회피) · ai_override
-    ///     5 threat_aaa(대공포 탐지) · flare · chaff · link_lost · link_restored(NIL · BCI)
+    /// Voice (pre-generated TTS — Resources/Voice/vo_&lt;id&gt;, edge_bridge/gen_warning_voice.py):
+    ///   Tone first, the voice after that tone ends. Repeating warnings speak only once when they start. One line at a time,
+    ///   highest priority first (0 is highest). Priorities 0~1 cut off a lower priority voice that is speaking.
+    ///   A late warning is wrong information, so it's dropped once voiceExpire seconds pass after the request. Each voice id has its own cooldown.
+    ///     0 msl_launch (SAM missile → threat_sam, MANPADS → threat_manpads)
+    ///     1 pull_up   2 lock_warn   3 hull_low   4 evasive (PANIC evasion) · ai_override
+    ///     5 threat_aaa (AAA detected) · flare · chaff · link_lost · link_restored (NIL · BCI)
     ///     6 msl_full · priority · layer1~3 · barebone
-    ///   기록: SoundPlayed("vo_&lt;id&gt;", "voice"). sfxVoiceEnabled를 끄면 삑만 나는 조건.
+    ///   Logged as SoundPlayed("vo_&lt;id&gt;", "voice"). Turning off sfxVoiceEnabled gives the beeps-only condition.
     /// </summary>
     public sealed class CockpitAudio : MonoBehaviour
     {
@@ -47,29 +47,29 @@ namespace DeltaAux.Audio
         public bool sfxDetectEnabled = true;
         [Range(-40f, 6f)] public float sfxWarningVolumeDb = -6f;
         [Range(-40f, 6f)] public float sfxDetectVolumeDb = -12f;
-        [Tooltip("이 거리(m)에서 미사일 경보가 가장 느리게 울림")]
+        [Tooltip("Missile warning beeps slowest at this distance (m)")]
         public float sfxMissileFar = 1500f;
-        [Tooltip("선체가 이 비율 아래면 hull_low 반복")]
+        [Tooltip("hull_low repeats below this hull fraction")]
         public float sfxHullLowRatio = 0.3f;
-        [Tooltip("보이던 적이 이 시간(s) 이상 안 보이면 contact_lost")]
+        [Tooltip("contact_lost when a visible enemy is unseen for this long (s) or more")]
         public float sfxContactLostDelay = 1.5f;
-        [Tooltip("무기 · 피격 · 폭발음(CombatAudio)과 환경음(AmbientAudio)이 없으면 같이 붙임")]
+        [Tooltip("Also attach weapon · hit · explosion sounds (CombatAudio) and ambience (AmbientAudio) if missing")]
         public bool addCombatAndAmbient = true;
 
         [Header("Voice")]
         public bool sfxVoiceEnabled = true;
         [Range(-40f, 6f)] public float sfxVoiceVolumeDb = -2f;
-        [Tooltip("경고음이 끝나고 음성이 나오기까지 (s)")]
+        [Tooltip("Delay from the end of the tone until the voice (s)")]
         public float voiceGap = 0.05f;
-        [Tooltip("요청 후 이 시간(s) 안에 못 나온 음성은 버림 (늦은 경고는 틀린 정보)")]
+        [Tooltip("Drop voices that couldn't play within this time (s) of the request (a late warning is wrong information)")]
         public float voiceExpire = 2.5f;
-        [Tooltip("게임 시작 후 이 시간(s) 동안은 모드 · 레이어 · 링크 음성 안 함 (초기 설정값 알림 방지)")]
+        [Tooltip("No mode · layer · link voices for this long (s) after game start (avoids announcing initial settings)")]
         public float voiceStartupQuiet = 2f;
 
-        /// <summary>(소리 id, 분류)</summary>
+        /// <summary>(sound id, category)</summary>
         public event Action<string, string> SoundPlayed;
 
-        /// <summary>지면 위 고도 경고 (지형이 생기면 맵 쪽이 채움).</summary>
+        /// <summary>Height-above-ground warning (filled by the map side once there's terrain).</summary>
         public Func<bool> PullUpProvider { get; set; }
 
         readonly Dictionary<string, (AudioClip clip, string cat)> sounds = new Dictionary<string, (AudioClip, string)>();
@@ -109,15 +109,15 @@ namespace DeltaAux.Audio
                 src.spatialBlend = 0f;
                 pool.Add(src);
             }
-            if (hull != null) hull.Damaged += (_, __) => Play("hit");   // 미사일 피격 · 충돌 피해 모두
+            if (hull != null) hull.Damaged += (_, __) => Play("hit");   // both missile hits · collision damage
             if (targeting != null) targeting.TargetLocked += _ => Play("lock");
-            if (targeting != null) targeting.MissileLockAdded += _ => Play("lock");   // 시선 + 락온 버튼으로 미사일 락온 추가
+            if (targeting != null) targeting.MissileLockAdded += _ => Play("lock");   // missile lock added via gaze + lock button
             if (bridge != null) bridge.AvoidStarted += _ => Play("avoid");
             var prio = GetComponent<TargetPriority>();
             if (prio != null) prio.PriorityReady += (r, s, src) => { if (r.Count > 0) Play("priority"); };
             SpaagSite.NearMissed += OnNearMiss;
             var nil = GetComponent<NilLink>();
-            if (nil != null) nil.CommandReceived += c => { if (c.set == "pilot") Play("nil"); };   // 조종사 명령만
+            if (nil != null) nil.CommandReceived += c => { if (c.set == "pilot") Play("nil"); };   // pilot commands only
             SetupVoice(prio, nil);
         }
 
@@ -125,7 +125,7 @@ namespace DeltaAux.Audio
 
         float nearMissLast = -99f;
 
-        /// <summary>나를 스친 대공포 탄 — 너무 잦으면 0.12 s에 한 번 (점사 중 연속 '딱딱').</summary>
+        /// <summary>AAA round that grazed me — at most once per 0.12 s if very frequent (continuous 'crack crack' during a burst).</summary>
         void OnNearMiss(SpaagSite site, Targetable victim, Vector3 pos, float dist)
         {
             if (victim == null || victim.transform != transform || time - nearMissLast < 0.12f) return;
@@ -149,7 +149,7 @@ namespace DeltaAux.Audio
             Loop("lock_warn", aiming, 0.9f, dt);
             Loop("pull_up", pullUp, 0.5f, dt);
             Loop("hull_low", hullLow, 1.6f, dt);
-            // 음성은 경고음 분류와 따로 (경고음을 꺼도 음성만 나는 조건 가능) — 반복 경고는 시작할 때 한 번
+            // voice is separate from the tone category (allows a voice-only condition with tones off) — repeating warnings once at start
             if (Rising("lock_warn", aiming)) Say("lock_warn", 2, "lock_warn");
             if (Rising("pull_up", pullUp)) Say("pull_up", 1, "pull_up");
             if (Rising("hull_low", hullLow)) Say("hull_low", 3, "hull_low");
@@ -168,15 +168,15 @@ namespace DeltaAux.Audio
             gazeCand = cand;
         }
 
-        // ─── 재생 ───
-        /// <summary>한 번 재생 (분류가 꺼져 있으면 무시). 실제로 재생했으면 true.</summary>
+        // ─── Playback ───
+        /// <summary>Plays once (ignored if the category is off). true if it actually played.</summary>
         public bool Play(string id, float pitch = 1f, bool logIt = true)
         {
             if (!sounds.TryGetValue(id, out var s) || !CategoryOn(s.cat)) return false;
             AudioSource p = pool[0];
             foreach (var c in pool)
                 if (!c.isPlaying) { p = c; break; }
-            pool.Remove(p);   // 가장 오래 전에 쓴 소스가 앞으로 오게
+            pool.Remove(p);   // so the least recently used source comes first
             pool.Add(p);
             p.clip = s.clip;
             p.pitch = pitch;
@@ -193,7 +193,7 @@ namespace DeltaAux.Audio
             _ => sfxDetectEnabled,
         };
 
-        /// <summary>반복음: active인 동안 interval마다 삑. 기록은 시작/끝만.</summary>
+        /// <summary>Repeating tone: beep every interval while active. Logs only start/end.</summary>
         void Loop(string id, bool active, float interval, float dt, float pitch = 1f)
         {
             string cat = sounds[id].cat;
@@ -215,14 +215,14 @@ namespace DeltaAux.Audio
 
         readonly HashSet<string> risingOn = new HashSet<string>();
 
-        /// <summary>조건이 이번 프레임에 켜졌으면 true (소리 분류와 무관).</summary>
+        /// <summary>true if the condition turned on this frame (independent of sound category).</summary>
         bool Rising(string key, bool on)
         {
             if (!on) { risingOn.Remove(key); return false; }
             return risingOn.Add(key);
         }
 
-        // ─── 음성 ───
+        // ─── Voice ───
         sealed class VoiceReq { public string id; public int prio; public float readyAt, expireAt, asked; }
 
         AudioSource voiceSrc;
@@ -232,7 +232,7 @@ namespace DeltaAux.Audio
         VoiceReq voiceNow;
         bool nilWasOnline, bciWasOnline, nilLostSaid, bciLostSaid;
 
-        /// <summary>같은 음성을 다시 말하기까지 쉬는 시간 (s). 없으면 1 s.</summary>
+        /// <summary>Cooldown before the same voice can speak again (s). 1 s if not set.</summary>
         static readonly Dictionary<string, float> VoiceCooldown = new Dictionary<string, float>
         {
             ["msl_launch"] = 2f, ["threat_sam"] = 2f, ["threat_manpads"] = 2f,
@@ -245,7 +245,7 @@ namespace DeltaAux.Audio
             voiceSrc = gameObject.AddComponent<AudioSource>();
             voiceSrc.playOnAwake = false;
             voiceSrc.spatialBlend = 0f;
-            voiceSrc.priority = 0;   // 소리가 많을 때 가장 늦게 잘림
+            voiceSrc.priority = 0;   // cut last when there are many sounds
 
             var modes = GetComponent<FbwModeController>();
             if (modes != null)
@@ -266,7 +266,7 @@ namespace DeltaAux.Audio
             var disp = GetComponent<CountermeasureDispenser>();
             if (disp != null) disp.Dispensed += type => Say(type == CountermeasureType.Flare ? "flare" : "chaff", 5);
             if (prio != null) prio.PriorityReady += (r, s, src) => { if (r.Count > 0) Say("priority", 6, "priority"); };
-            // 링크: 한 번 연결된 적이 있어야 '끊김', 끊김을 말한 뒤에만 '복구'
+            // link: 'lost' only if it was connected once, 'restored' only after 'lost' was spoken
             if (nil != null) nil.StatusChanged += on => LinkVoice(on, ref nilWasOnline, ref nilLostSaid);
             var bci = GetComponent<BCIStateReceiver>();
             if (bci != null) bci.LinkChanged += on => LinkVoice(on, ref bciWasOnline, ref bciLostSaid);
@@ -290,8 +290,8 @@ namespace DeltaAux.Audio
         }
 
         /// <summary>
-        /// 음성 요청. afterTone: 방금 울린 경고음 id — 그 소리가 끝난 뒤에 말함.
-        /// 분류가 꺼졌거나 파일이 없거나 쉬는 시간이면 무시. 요청을 받았으면 true.
+        /// Voice request. afterTone: id of the tone just played — speaks after that sound ends.
+        /// Ignored if the category is off, the file is missing, or on cooldown. true if the request was accepted.
         /// </summary>
         public bool Say(string id, int priority, string afterTone = null)
         {
@@ -300,7 +300,7 @@ namespace DeltaAux.Audio
             if (voiceLast.TryGetValue(id, out var last) && time - last < cd) return false;
             if (voiceNow != null && voiceNow.id == id && voiceSrc.isPlaying) return false;
             foreach (var q in voiceQueue) if (q.id == id) return false;
-            // 경고음이 실제로 울리는 분류일 때만 그 길이만큼 기다림
+            // wait for the tone's length only if that tone's category actually plays
             float wait = afterTone != null && sounds.TryGetValue(afterTone, out var s) && s.clip != null && CategoryOn(s.cat) ? s.clip.length + voiceGap : 0f;
             voiceQueue.Add(new VoiceReq { id = id, prio = priority, asked = time, readyAt = time + wait, expireAt = time + wait + voiceExpire });
             voiceLast[id] = time;
@@ -330,7 +330,7 @@ namespace DeltaAux.Audio
             foreach (var q in voiceQueue)
                 if (time >= q.readyAt && (next == null || q.prio < next.prio || (q.prio == next.prio && q.asked < next.asked))) next = q;
             if (next == null) return;
-            if (busy && !(next.prio <= 1 && next.prio < voiceNow.prio)) return;   // 급한 것만 끊고 들어감
+            if (busy && !(next.prio <= 1 && next.prio < voiceNow.prio)) return;   // only urgent ones cut in
 
             voiceQueue.Remove(next);
             voiceNow = next;
@@ -348,7 +348,7 @@ namespace DeltaAux.Audio
             if (voiceSrc != null && voiceSrc.isPlaying) voiceSrc.Stop();
         }
 
-        /// <summary>날아오는 미사일 종류별 발사 음성.</summary>
+        /// <summary>Launch voice per incoming missile type.</summary>
         static string LaunchVoice(Targetable missile)
         {
             var cat = missile.Missile != null ? missile.Missile.Category : ThreatCategory.ARH_Missile;
@@ -360,7 +360,7 @@ namespace DeltaAux.Audio
             };
         }
 
-        // ─── 경고 ───
+        // ─── Warnings ───
         void UpdateMissiles(float dt)
         {
             float nearest = float.PositiveInfinity;
@@ -381,7 +381,7 @@ namespace DeltaAux.Audio
             Loop("msl_warn", !float.IsInfinity(nearest), Mathf.Lerp(0.07f, 0.6f, k), dt, Mathf.Lerp(1.3f, 1f, k));
         }
 
-        /// <summary>적 런처가 사정거리 안에서 나를 노리는 중.</summary>
+        /// <summary>An enemy launcher in range is aiming at me.</summary>
         bool EnemyAiming()
         {
             foreach (var t in Targetable.All)
@@ -390,12 +390,12 @@ namespace DeltaAux.Audio
                 var l = t.GetComponent<EnemyLauncher>();
                 if (l != null && l.Engaged && Vector3.Distance(t.Position, transform.position) <= l.launchRange) return true;
                 var g = t.GetComponent<SpaagSite>();
-                if (g != null && g.RadarLocking(Targetable.Of(this))) return true;   // 대공포 사격 통제 레이더 (광학 모드는 무경보)
+                if (g != null && g.RadarLocking(Targetable.Of(this))) return true;   // AAA fire control radar (no warning in optical mode)
             }
             return false;
         }
 
-        // ─── 탐지 ───
+        // ─── Detection ───
         void UpdateContacts()
         {
             if (targeting == null) return;
@@ -414,7 +414,7 @@ namespace DeltaAux.Audio
             {
                 var t = kv.Key;
                 if (targeting.IsIrstTracked(t)) continue;
-                if (!Targetable.Valid(t)) drop.Add(t);   // 격파 · 삭제: 소리 없음
+                if (!Targetable.Valid(t)) drop.Add(t);   // destroyed · deleted: no sound
                 else if (!contactLost.Contains(t) && time - kv.Value > sfxContactLostDelay)
                 {
                     contactLost.Add(t);
@@ -426,7 +426,7 @@ namespace DeltaAux.Audio
                 contactSeen.Remove(t);
                 contactLost.Remove(t);
             }
-            if (newPing) Play("contact");      // 같은 프레임에 여럿이면 한 번만
+            if (newPing) Play("contact");      // only once if several in the same frame
             if (lostPing) Play("contact_lost");
         }
 
@@ -437,7 +437,7 @@ namespace DeltaAux.Audio
             foreach (var t in targeting.MissileLocks) if (Targetable.Valid(t)) ids.Add(t);
             bool added = false, removed = false;
             foreach (var t in ids) if (!mslLocks.Contains(t)) added = true;
-            foreach (var t in mslLocks) if (!ids.Contains(t) && Targetable.Valid(t)) removed = true;   // 격파로 빠진 건 소리 없음
+            foreach (var t in mslLocks) if (!ids.Contains(t) && Targetable.Valid(t)) removed = true;   // silent when removed by a kill
             mslLocks = ids;
             if (added)
             {
@@ -451,13 +451,13 @@ namespace DeltaAux.Audio
             else if (removed) Play("msl_unlock");
         }
 
-        // ─── 파형 합성 ───
-        // 구간 = (시작 Hz, 끝 Hz, 길이 s, 파형, 세기). Hz 0 = 쉼.
+        // ─── Waveform synthesis ───
+        // segment = (start Hz, end Hz, length s, waveform, level). Hz 0 = rest.
         void BuildSounds()
         {
             var defs = new Dictionary<string, (string cat, (float f0, float f1, float len, string wave, float amp)[] segs)>
             {
-                // 경고: 각지고(사각파/톱니) 거슬리는 소리
+                // warnings: angular (square/saw), grating sounds
                 ["msl_launch"] = (Warning, new[] { (900f, 900f, .07f, "sq", .5f), (1300f, 1300f, .07f, "sq", .5f), (900f, 900f, .07f, "sq", .5f),
                                                    (1300f, 1300f, .07f, "sq", .5f), (900f, 900f, .07f, "sq", .5f), (1300f, 1300f, .09f, "sq", .5f) }),
                 ["msl_warn"] = (Warning, new[] { (1250f, 1250f, .05f, "sq", .45f) }),
@@ -468,7 +468,7 @@ namespace DeltaAux.Audio
                 ["near_miss"] = (Warning, new[] { (2400f, 900f, .07f, "crack", .85f) }),
                 ["hull_low"] = (Warning, new[] { (330f, 330f, .3f, "tri", .5f) }),
                 ["ai_override"] = (Warning, new[] { (480f, 1150f, .16f, "tri", .55f), (0f, 0f, .03f, "", 0f), (1150f, 1150f, .08f, "tri", .45f) }),
-                // 탐지: 둥근(사인) 소리, 짧고 작게
+                // detection: round (sine) sounds, short and quiet
                 ["contact"] = (Detect, new[] { (1750f, 1750f, .16f, "ping", .5f) }),
                 ["contact_lost"] = (Detect, new[] { (720f, 720f, .2f, "ping", .45f) }),
                 ["lock"] = (Detect, new[] { (1200f, 1200f, .045f, "sine", .5f), (0f, 0f, .03f, "", 0f), (1600f, 1600f, .06f, "sine", .5f) }),
@@ -483,8 +483,8 @@ namespace DeltaAux.Audio
             var rng = new System.Random(1);
             foreach (var kv in defs)
             {
-                var clip = Render(kv.Key, kv.Value.segs, rng);   // 항상 렌더 → 파일 유무와 상관없이 rng 순서 같음
-                var file = SfxBank.LoadFile(kv.Key);              // Resources/Sfx/<id> 가 있으면 그 파일
+                var clip = Render(kv.Key, kv.Value.segs, rng);   // always render → same rng order whether or not files exist
+                var file = SfxBank.LoadFile(kv.Key);              // use Resources/Sfx/<id> if present
                 sounds[kv.Key] = (file != null ? file : clip, kv.Value.cat);
             }
         }
@@ -508,16 +508,16 @@ namespace DeltaAux.Audio
                         float sn = Mathf.Sin(2f * Mathf.PI * phase);
                         switch (s.wave)
                         {
-                            case "sq": v = Mathf.Clamp(sn * 3f, -1f, 1f) * 0.8f; break;   // 부드러운 사각파
+                            case "sq": v = Mathf.Clamp(sn * 3f, -1f, 1f) * 0.8f; break;   // soft square wave
                             case "saw": v = (phase * 2f - 1f) * 0.7f; break;
                             case "tri": v = 1f - 4f * Mathf.Abs(phase - 0.5f); break;
-                            case "ping": v = (sn + 0.25f * Mathf.Sin(2f * Mathf.PI * phase * 2f)) * Mathf.Exp(-t * 4f); break;   // 맑게 울리고 사라짐
-                            case "crack": v = (((float)rng.NextDouble() * 2f - 1f) * 0.8f + sn * 0.3f) * Mathf.Exp(-t * 14f); break;   // 초음속 탄 충격파
+                            case "ping": v = (sn + 0.25f * Mathf.Sin(2f * Mathf.PI * phase * 2f)) * Mathf.Exp(-t * 4f); break;   // clear ring that fades
+                            case "crack": v = (((float)rng.NextDouble() * 2f - 1f) * 0.8f + sn * 0.3f) * Mathf.Exp(-t * 14f); break;   // supersonic round shockwave
                             case "thud": v = (sn * 0.7f + ((float)rng.NextDouble() * 2f - 1f) * 0.5f * Mathf.Exp(-t * 10f)) * Mathf.Exp(-t * 5f); break;
                             default: v = sn; break;
                         }
                     }
-                    // 시작 5 ms · 끝 15 ms 페이드 (딸깍 소리 방지)
+                    // 5 ms fade in · 15 ms fade out (prevents clicks)
                     float env = Mathf.Min(Mathf.Min(j / (0.005f * Rate), 1f), Mathf.Min((n - j) / (0.015f * Rate), 1f));
                     data[i] = Mathf.Clamp(v * s.amp * env, -1f, 1f) * (32000f / 32768f);
                 }

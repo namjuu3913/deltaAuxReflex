@@ -6,15 +6,15 @@ using UnityEngine;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 전술 레이어 (LLM 명령 set_tactical_map_layer: threat · radar · terrain · all) — 전방위 디스플레이에 실제 방향으로.
-    /// (무릎 위 구형 맵은 레이어와 무관하게 늘 500 m 근접 맵 + 지형. 위협 영역은 랩 콘솔 오른쪽 지도에도 늘 표시 — CockpitPanels.)
-    ///   Threat  = RWR 경보 마커: 나를 탐지한 적 레이더 · 나를 락온한 레이더 · ThreatManager 위협 ·
-    ///             나를 노리는 미사일 · 교전 중인 적 — 위협 방향 모니터 구면에 링 + 마름모 + 기호 · 거리 (탐색 주황 / 락온 빨강)
-    ///   Radar   = 위협 영역 (ThreatZones): 나를 탐지한(= 그때부터 알게 된, 파괴 전까지 기억) SAM(노랑) · SPAA(마젠타) 레이더 범위 반구, 나를 노리는 SAM 미사일
-    ///             탐색기 원뿔(주황), 마지막으로 본 MANPADS(흰색, 본 동안만 갱신) 교전 범위 반구 — 월드 3D 껍질
-    ///             (안은 비고 껍질만 색) + 위협원 위치 표식 · 거리 · LOCK
-    ///   Terrain = Godot 지형 모습: 실제 지형 텍스처 · 나무 대신 어두운 회색 + 20 m 격자 + 10 m 등고선 발광
-    ///             (Terrain.materialTemplate을 DeltaAux/TacticalTerrain으로 바꿈, 끄면 원래대로)
+    /// Tactical layers (LLM command set_tactical_map_layer: threat · radar · terrain · all) — on the all-around display in true directions.
+    /// (The spherical lap map is always the 500 m close-range map + terrain regardless of layers. Threat zones always show on the lap console's right map too — CockpitPanels.)
+    ///   Threat  = RWR warning markers: enemy radars detecting me · radars locked on me · ThreatManager threats ·
+    ///             missiles targeting me · engaged enemies — ring + diamond + symbol · distance on the monitor sphere in the threat direction (search orange / lock red)
+    ///   Radar   = threat zones (ThreatZones): radar range hemispheres of SAMs (yellow) · SPAAs (magenta) that detected me (= known from then on, remembered until destroyed), seeker cones (orange)
+    ///             of SAM missiles targeting me, engagement hemispheres of the last-seen MANPADS (white, updated only while seen) — 3D shells in the world
+    ///             (hollow, only the shell is colored) + emitter position markers · distance · LOCK
+    ///   Terrain = Godot terrain look: dark gray + 20 m grid + 10 m glowing contours instead of real terrain textures · trees
+    ///             (swaps Terrain.materialTemplate to DeltaAux/TacticalTerrain; restored when off)
     /// </summary>
     public sealed partial class TacticalHud
     {
@@ -22,18 +22,18 @@ namespace DeltaAux.Hud
 
         public const string TacticalTerrainShaderName = "DeltaAux/TacticalTerrain";
 
-        [Header("전술 레이어 (전방위 디스플레이, LLM set_tactical_map_layer)")]
+        [Header("Tactical layers (all-around display, LLM set_tactical_map_layer)")]
         public bool showThreatLayer = true;
         public bool showRadarLayer = false;
         public bool showTerrainLayer = false;
-        [Tooltip("Threat: 교전 중인 적(레이더 없음)을 경보로 표시하는 최대 거리 (m)")]
+        [Tooltip("Threat: max distance at which engaged enemies (no radar) are shown as warnings (m)")]
         [Min(0f)] public float threatLayerEngagedRange = 8000f;
-        [Tooltip("Terrain: Godot식 지형 재질 (비우면 실행 중 DeltaAux/TacticalTerrain으로 만듦)")]
+        [Tooltip("Terrain: Godot-style terrain material (empty = created at runtime from DeltaAux/TacticalTerrain)")]
         public Material tacticalTerrainMaterial;
 
         static readonly Color LayerSearch = new Color(1f, 0.62f, 0.12f, 1f), LayerLock = new Color(1f, 0.16f, 0.14f, 1f);
 
-        /// <summary>레이어, 켜짐.</summary>
+        /// <summary>Layer, on.</summary>
         public event Action<MapLayer, bool> LayerChanged;
 
         public bool IsLayerOn(MapLayer layer) => layer switch
@@ -55,7 +55,7 @@ namespace DeltaAux.Hud
             LayerChanged?.Invoke(layer, on);
         }
 
-        /// <summary>"threat" / "radar" / "terrain" (대소문자 무시).</summary>
+        /// <summary>"threat" / "radar" / "terrain" (case-insensitive).</summary>
         public static bool TryParseLayer(string s, out MapLayer layer)
         {
             switch (s?.ToLowerInvariant())
@@ -67,7 +67,7 @@ namespace DeltaAux.Hud
             }
         }
 
-        /// <summary>테스트 · 디버그: 마지막 프레임에 그린 위협 경보 · 위협 영역 표식 수, 전술 지형 재질을 쓰는 Terrain 수.</summary>
+        /// <summary>Tests · debug: number of threat warnings · threat zone markers drawn in the last frame, and Terrains using the tactical terrain material.</summary>
         public int LayerThreatMarks { get; private set; }
         public int LayerZoneMarks { get; private set; }
         public int TacticalTerrainCount => terrainSaved.Count;
@@ -76,7 +76,7 @@ namespace DeltaAux.Hud
         readonly HashSet<Transform> layerMarked = new HashSet<Transform>();
         ThreatZones zones;
 
-        /// <summary>레이어 상태를 실제 표시에 반영 (3D 껍질 켜기 · 지형 재질 바꾸기). 매 프레임 불러도 가벼움.</summary>
+        /// <summary>Applies the layer state to the actual display (enables 3D shells · swaps terrain materials). Cheap enough to call every frame.</summary>
         void SyncLayers()
         {
             if (zones == null) zones = ThreatZones.Of(this);
@@ -90,7 +90,7 @@ namespace DeltaAux.Hud
             ApplyTerrainLayer(false);
         }
 
-        /// <summary>표식 레이어 (Threat 경보 · Radar 위협원) — 콕핏에서는 구면 마커 면(arSlotMode) 안에서 부름.</summary>
+        /// <summary>Marker layers (Threat warnings · Radar emitters) — called inside the spherical marker surfaces (arSlotMode) in the cockpit.</summary>
         void DrawLayerMarkers()
         {
             LayerThreatMarks = LayerZoneMarks = 0;
@@ -111,7 +111,7 @@ namespace DeltaAux.Hud
             layerMarked.Clear();
             Vector3 me = transform.position;
 
-            // 1) 레이더: 나를 락온 = 빨강, 나를 탐지(탐색 접촉) = 탐색 — 탐지 안 됐으면 모름
+            // 1) radar: locked on me = red, detecting me (search contact) = search — unknown if not detected
             var radars = RadarSensor.Active;
             for (int i = 0; i < radars.Count; i++)
             {
@@ -122,20 +122,20 @@ namespace DeltaAux.Hud
                 var owner = Targetable.Of(r);
                 ThreatMark(owner != null ? owner.transform : r.transform, r.Origin, locked, EmitterLabel(r));
             }
-            // 2) ThreatManager 위협 (미사일 · CIWS · 레이더 락) = 빨강
+            // 2) ThreatManager threats (missiles · CIWS · radar lock) = red
             if (rwrThreats != null)
             {
                 var list = rwrThreats.Threats;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var th = list[i];
-                    if (th.Category == ThreatCategory.AAA_Optical) continue;   // 광학 대공포: RWR 신호 없음
+                    if (th.Category == ThreatCategory.AAA_Optical) continue;   // optical AA gun: no RWR signal
                     Transform src = th.Radar != null ? (Targetable.Of(th.Radar) is Targetable o ? o.transform : th.Radar.transform) : th.ThreatSource;
                     Vector3 pos = src != null ? src.position : me + th.WorldDirection * Mathf.Max(th.Distance, 50f);
                     ThreatMark(src, pos, true, th.IsMissile ? RwrSymbols.MissileLabel(th.Missile) : th.IsGunfire ? RwrSymbols.Aaa : "LCK");
                 }
             }
-            // 3) 나를 노리는 미사일 = 빨강, 4) 교전 중인 적 = 탐색
+            // 3) missiles targeting me = red, 4) engaged enemies = search
             foreach (var t in Targetable.All)
             {
                 if (t == null || !t.IsAlive || t.faction != Faction.Enemy) continue;
@@ -159,7 +159,7 @@ namespace DeltaAux.Hud
             return "RDR";
         }
 
-        /// <summary>위협 방향에 RWR 링 마커 (같은 위협원은 한 번만).</summary>
+        /// <summary>RWR ring marker in the threat direction (once per emitter).</summary>
         void ThreatMark(Transform src, Vector3 world, bool lockLvl, string label)
         {
             if (src != null && !layerMarked.Add(src)) return;
@@ -190,22 +190,22 @@ namespace DeltaAux.Hud
             return t.TryGetComponent<EnemyBot>(out var b) && b.Engaged;
         }
 
-        // ═════════════ Radar (위협 영역 표식) ═════════════
+        // ═════════════ Radar (threat zone markers) ═════════════
 
-        /// <summary>위협원 위치: 영역 색 사각형 + 안테나, 종류 · 거리 · 반경, 락온 · 범위 안 · (MANPADS) 마지막 목격 뒤 시간.</summary>
+        /// <summary>Emitter position: zone-colored square + antenna, type · distance · radius, lock · in range · (MANPADS) time since last sighting.</summary>
         void ZoneMark(ThreatZones.Zone z)
         {
-            if (z.kind == ThreatZones.Kind.SamMissile) return;   // 미사일 자체는 Threat 레이어 · 적 미사일 마커가 표시 (여기선 원뿔만)
+            if (z.kind == ThreatZones.Kind.SamMissile) return;   // missiles themselves are shown by the Threat layer · enemy missile markers (only cones here)
             if (!OnScreen(z.center, out var p)) return;
             float k = uiScale * px;
             bool blink = time % 0.4f < 0.26f;
             Color col = zones.ColorOf(z.kind);
             col.a = z.locking && !blink ? 0.4f : 0.95f;
-            if (!z.active) col.a *= 0.55f;   // 탐지가 끊겨 기억만 남음
+            if (!z.active) col.a *= 0.55f;   // detection lost, only remembered
             float s = 9f * k;
             var sq = new[] { p + new Vector2(-s, -s), p + new Vector2(s, -s), p + new Vector2(s, s), p + new Vector2(-s, s) };
             Poly(sq, col, 1.5f * k, true);
-            L(p + new Vector2(0, -s), p + new Vector2(0, -s * 2f), col, 1.5f * k);   // 안테나
+            L(p + new Vector2(0, -s), p + new Vector2(0, -s * 2f), col, 1.5f * k);   // antenna
             ArcG(p + new Vector2(0, -s * 2f), s * 0.6f, col, 1.2f * k);
             float dist = Vector3.Distance(transform.position, z.center);
             TxtC(p + new Vector2(0, s + 14f * k), $"{ThreatZones.LabelOf(z.kind)} {DistText(dist)}  R{DistText(z.radius)}", Fs(11f), col);
@@ -217,7 +217,7 @@ namespace DeltaAux.Hud
             LayerZoneMarks++;
         }
 
-        // ═════════════ Terrain (Godot 지형 모습) ═════════════
+        // ═════════════ Terrain (Godot terrain look) ═════════════
 
         struct TerrainState { public Material mat; public bool instanced, trees; }
         readonly Dictionary<Terrain, TerrainState> terrainSaved = new Dictionary<Terrain, TerrainState>();
@@ -231,7 +231,7 @@ namespace DeltaAux.Hud
             var sh = Shader.Find(TacticalTerrainShaderName);
             if (sh == null)
             {
-                if (!terrainShaderWarned) Debug.LogWarning($"[TacticalHud] {TacticalTerrainShaderName} 셰이더 없음 — Terrain 레이어 표시 안 함");
+                if (!terrainShaderWarned) Debug.LogWarning($"[TacticalHud] {TacticalTerrainShaderName} shader not found — Terrain layer not shown");
                 terrainShaderWarned = true;
                 return null;
             }
@@ -239,7 +239,7 @@ namespace DeltaAux.Hud
             return tacticalTerrainTemp;
         }
 
-        /// <summary>on: 모든 지형을 Godot식 재질로 (실제 텍스처 · 나무 · 풀 숨김), off: 원래 재질 · 설정으로.</summary>
+        /// <summary>on: all terrain with the Godot-style material (real textures · trees · grass hidden), off: original materials · settings.</summary>
         void ApplyTerrainLayer(bool on)
         {
             if (!on)
@@ -276,8 +276,8 @@ namespace DeltaAux.Hud
                 if (!terrainSaved.ContainsKey(t))
                     terrainSaved[t] = new TerrainState { mat = t.materialTemplate, instanced = t.drawInstanced, trees = t.drawTreesAndFoliage };
                 t.materialTemplate = mat;
-                t.drawInstanced = false;           // 인스턴싱 지형은 전용 셰이더가 필요 → 패치 메시로
-                t.drawTreesAndFoliage = false;     // 실제 맵(나무 · 풀) 숨김
+                t.drawInstanced = false;           // instanced terrain needs a dedicated shader → draw as patch meshes
+                t.drawTreesAndFoliage = false;     // hide the real map (trees · grass)
             }
             if (!float.IsInfinity(lo))
             {

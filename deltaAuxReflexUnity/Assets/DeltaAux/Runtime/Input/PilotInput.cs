@@ -5,26 +5,26 @@ using UnityEngine;
 namespace DeltaAux.Input
 {
     /// <summary>
-    /// 조종사 입력의 단일 창구. 연결된 모든 장치(키보드·마우스 / HOTAS / VR)를 매 프레임 읽어
-    /// 하나의 PilotCommand로 합친다. 게임 코드는 장치를 몰라도 되고 이것만 본다.
+    /// Single entry point for pilot input. Reads every connected device (keyboard · mouse / HOTAS / VR) each frame
+    /// and merges them into one PilotCommand. Game code does not need to know about devices; it only looks at this.
     ///
-    /// 사용:
-    ///   · 축·누르고 있는 버튼: FixedUpdate에서 Current를 읽어도 된다.
-    ///   · one-shot(미사일·무기 선택 등): Update에서 읽거나 CommandUpdated 이벤트로 받는다.
-    ///     (FixedUpdate는 프레임마다 0번 또는 여러 번 돌아서 one-shot을 놓치거나 두 번 볼 수 있음)
+    /// Usage:
+    ///   · axes · held buttons: reading Current in FixedUpdate is fine.
+    ///   · one-shots (missile · weapon select etc.): read in Update or receive via the CommandUpdated event.
+    ///     (FixedUpdate runs 0 or several times per frame, so it can miss or double-read one-shots)
     ///
-    /// AI 개입(L1~L4)은 이 값을 바꾸지 않는다 — 조종사 입력 원본으로 남기고, 블렌딩은 비행 계층에서.
+    /// AI intervention (L1~L4) never changes these values — they stay the raw pilot input; blending happens in the flight layer.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public sealed class PilotInput : MonoBehaviour
     {
-        [Tooltip("비워 두면 기본값")]
+        [Tooltip("Leave empty for defaults")]
         public PilotInputSettings settings;
 
-        [Tooltip("지금 적용 중인 기동 감도 (실행 중 Inspector · F1 메뉴로 바꿈). 시작 때 settings 기본값 → 저장된 값 순으로 덮어씀")]
+        [Tooltip("Maneuver sensitivity currently applied (changed at runtime via the Inspector · F1 menu). At start, overwritten by settings defaults → saved values")]
         [SerializeField] ManeuverSensitivity maneuverSensitivity = ManeuverSensitivity.Default;
 
-        /// <summary>기동(회전) 감도 — 바꾸면 바로 적용, rememberManeuverSensitivity면 저장.</summary>
+        /// <summary>Maneuver (rotation) sensitivity — applied immediately on change, saved if rememberManeuverSensitivity.</summary>
         public ManeuverSensitivity Sensitivity
         {
             get => maneuverSensitivity.Clamped();
@@ -38,7 +38,7 @@ namespace DeltaAux.Input
             }
         }
 
-        /// <summary>감도를 settings 기본값으로 (저장된 값도 지움).</summary>
+        /// <summary>Resets sensitivity to the settings defaults (also clears the saved value).</summary>
         public void ResetSensitivity()
         {
             ManeuverSensitivity.DeleteSaved();
@@ -50,13 +50,13 @@ namespace DeltaAux.Input
 
         public PilotCommand Current { get; private set; }
 
-        /// <summary>마지막으로 의미 있는 입력을 준 장치 이름 ("none" = 아직 없음).</summary>
+        /// <summary>Name of the device that last gave meaningful input ("none" = none yet).</summary>
         public string ActiveSource { get; private set; } = "none";
 
-        /// <summary>마지막으로 조종 입력(축 또는 버튼)이 있던 시각 (Time.time).</summary>
+        /// <summary>Time of the last control input (axis or button) (Time.time).</summary>
         public float LastActiveTime { get; private set; }
 
-        /// <summary>조종사가 입력을 안 한 지 몇 초 — L4(조종사 무반응) 판정용.</summary>
+        /// <summary>Seconds since the pilot last gave input — for the L4 (pilot unresponsive) check.</summary>
         public float SecondsSinceInput => Time.time - LastActiveTime;
 
         public KeyboardMouseSource KeyboardMouse { get; private set; }
@@ -64,7 +64,7 @@ namespace DeltaAux.Input
         public XRControllerSource XR { get; private set; }
         public IReadOnlyList<IPilotInputSource> Sources => sources;
 
-        /// <summary>UI 패널이 열려 있을 때 true로 두면 클릭으로 커서를 잡지 않는다.</summary>
+        /// <summary>Set true while a UI panel is open so clicks do not capture the cursor.</summary>
         public bool InputLocked
         {
             get => KeyboardMouse != null && KeyboardMouse.InputLocked;
@@ -72,8 +72,8 @@ namespace DeltaAux.Input
         }
 
         /// <summary>
-        /// true면 조종 명령을 전부 0으로 내보냄 (HOSAS 바인딩 메뉴가 열려 있는 동안 — 클릭 · 스틱 입력이 비행에 새지 않게).
-        /// 장치는 계속 읽으므로 손 지정 같은 처리는 돈다.
+        /// When true, outputs an all-zero control command (while the HOSAS binding menu is open — so clicks · stick input do not leak into flight).
+        /// Devices are still read, so things like hand assignment keep working.
         /// </summary>
         public bool Suspended { get; set; }
 
@@ -98,7 +98,7 @@ namespace DeltaAux.Input
             LastActiveTime = Time.time;
         }
 
-        /// <summary>실행 중 Inspector에서 감도를 바꾸면 바로 적용 · 저장 (F1 메뉴 슬라이더도 따라감).</summary>
+        /// <summary>Changing sensitivity in the Inspector at runtime applies · saves immediately (the F1 menu sliders follow).</summary>
         void OnValidate()
         {
             maneuverSensitivity = maneuverSensitivity.Clamped();
@@ -149,7 +149,7 @@ namespace DeltaAux.Input
             }
 
             total.ClampAxes();
-            maneuverSensitivity.Apply(ref total);   // 기동 감도 (회전 축만)
+            maneuverSensitivity.Apply(ref total);   // maneuver sensitivity (rotation axes only)
             if (Suspended)
             {
                 total = default;

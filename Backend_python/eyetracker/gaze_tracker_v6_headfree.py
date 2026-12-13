@@ -1,25 +1,25 @@
 """QHD gaze tracker V6 (head-motion compensated): MediaPipe iris + blendshapes + 3D head pose.
 
-목표: 눈동자로 조준하되, 머리 움직임(호흡/미세 흔들림/의도적 고개 돌림)이 커서를 흔들지 않게.
+Goal: aim with the eyes while head motion (breathing, micro sway, deliberate head turns) does not shake the cursor.
 
-V5에서 머리 움직임이 노이즈가 되던 이유와 V6의 대응
-  1) 회귀에 머리 각도/위치가 들어가지만 캘리브레이션 중 머리는 거의 고정 → 머리 계수가 잡음에 맞춰져
-     작은 고개 움직임도 커서를 엉뚱하게 움직임.
-     → 머리 보정 단계 추가: 점 하나를 계속 보면서 고개를 천천히 움직이는 데이터를 함께 학습.
-        "목표는 그대로인데 머리/눈이 바뀐다"는 관계를 직접 배워서 머리 움직임이 상쇄됨.
-  2) 머리 자세를 CNN이 매 프레임 크롭에서 다시 추정 → 흔들림.
-     → MediaPipe facial transformation matrix(얼굴 메쉬 전체에 맞춘 3D 강체 자세) 사용: 훨씬 안정적.
-  3) 눈 신호가 카메라 기준이라 머리 회전이 섞임.
-     → 머리 기준 눈 신호 2종: 눈꼬리 축 기준 홍채 위치(roll 보정) + 블렌드셰이프 eyeLook*(머리와 무관한 안구 회전).
-  4) 빠른 고개 회전 중에는 모션 블러로 랜드마크가 흔들림 → 그때만 출력 평활화를 강하게.
+Why head motion became noise in V5, and how V6 handles it
+  1) Head angle/position were regression inputs, but the head was nearly still during calibration → the head coefficients fit noise
+     and small head movements moved the cursor erratically.
+     → Added a head calibration stage: also learn from data where you keep looking at one point while slowly moving the head.
+        Learning "the target stays the same while the head/eyes change" directly makes head motion cancel out.
+  2) The CNN re-estimated head pose from each frame's crop → jitter.
+     → Use the MediaPipe facial transformation matrix (a 3D rigid pose fitted to the whole face mesh): far more stable.
+  3) Eye signals were camera-relative, so head rotation leaked in.
+     → Two head-relative eye signals: iris position relative to the eye-corner axis (roll corrected) + eyeLook* blendshapes (eye rotation independent of the head).
+  4) During fast head turns, motion blur shakes the landmarks → apply stronger output smoothing only then.
 
-Install: pip install opencv-python mediapipe numpy      (OpenVINO 불필요)
-face_landmarker.task 를 이 파일 옆에 둘 것.
+Install: pip install opencv-python mediapipe numpy      (no OpenVINO needed)
+Put face_landmarker.task next to this file.
 
-Controls (tracking 창)
-  ESC: 종료   R: 재캘리브레이션   V: 9점 정확도 검사   H: 머리 흔들림 검사   D: 디버그(보정 전 원시값 표시)
+Controls (tracking window)
+  ESC: quit   R: recalibrate   V: 9-point accuracy check   H: head sway check   D: debug (show raw values before correction)
 
-UDP: float32 x2 little-endian ('<ff'), 기본 0~1 정규화 화면 좌표 → 127.0.0.1:4242 (Godot GazeReticle).
+UDP: float32 x2 little-endian ('<ff'), screen coordinates normalized 0–1 by default → 127.0.0.1:4242 (game gaze reticle).
 """
 
 import math
@@ -45,48 +45,48 @@ import numpy as np
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
-# ------------------------------ 설정 ------------------------------
+# ------------------------------ Settings ------------------------------
 SCREEN_WIDTH, SCREEN_HEIGHT = 2560, 1440
 CAMERA_INDEX = 0
-# 카메라 모드: "1080p60" (지연 최소, 권장) 또는 "4k30" (홍채 화소 4배, 프레임 간격 33ms)
+# camera mode: "1080p60" (lowest latency, recommended) or "4k30" (4x iris pixels, 33 ms frame interval)
 CAMERA_MODE = "1080p60"
 CAMERA_MODES = {"1080p60": (1920, 1080, 60), "4k30": (3840, 2160, 30), "720p60": (1280, 720, 60)}
-# MediaPipe에는 이 폭으로 줄여서 넣음 (모델이 내부적으로 얼굴을 작은 크기로 잘라 쓰므로 4K 원본은 CPU만 소모)
+# downscaled to this width for MediaPipe (the model crops the face to a small size internally, so 4K input only costs CPU)
 DETECT_WIDTH = 1280
-# 원본 해상도 눈 영역에서 홍채 중심 정밀 보정 (실험용): "auto" = 원본 폭 2560 이상(4K)일 때만, True/False 강제
-# 실측(이 카메라): 켜면 프레임 간 홍채 신호 떨림이 오히려 커짐 (1080p x 10.6→12.1, y 4.7→7.2 / 4K y 4.2→7.4)
-# → 기본 끔. MediaPipe 홍채 랜드마크가 더 안정적.
+# precise iris-center refinement in the full-resolution eye region (experimental): "auto" = only when source width >= 2560 (4K), or force True/False
+# measured (this camera): enabling it actually increases frame-to-frame iris jitter (1080p x 10.6→12.1, y 4.7→7.2 / 4K y 4.2→7.4)
+# → off by default. MediaPipe iris landmarks are more stable.
 IRIS_REFINE = False
 UDP_IP, UDP_PORT = "127.0.0.1", 4242
-OUTPUT_MODE = "normalized"            # "normalized"(0~1) 또는 "pixels"
+OUTPUT_MODE = "normalized"            # "normalized" (0–1) or "pixels"
 
-GRID_SIZE = 4                         # 4x4 = 16점 (머리 고정, 눈만 움직임)
+GRID_SIZE = 4                         # 4x4 = 16 points (head still, eyes only)
 SETTLE_SECONDS = 0.7
 COLLECT_SECONDS = 0.9
 MIN_SAMPLES = 12
 
-# 머리 보정 단계: 이 점들을 보면서 고개를 천천히 움직임 (좌우 → 상하 → 원)
+# head calibration stage: look at these points while slowly moving the head (left-right → up-down → circle)
 HEAD_TARGETS = [(0.5, 0.5), (0.22, 0.5), (0.78, 0.5), (0.5, 0.22), (0.5, 0.78)]
-HEAD_SECONDS = 6.0                    # 점마다 머리를 움직이는 시간 (좌우 → 상하 → 원 → 앞뒤, 각 1.5초)
+HEAD_SECONDS = 6.0                    # head-motion time per point (left-right → up-down → circle → forward-back, 1.5 s each)
 HEAD_SETTLE = 0.8
-HEAD_WEIGHT = 1.0                     # 머리 단계 전체 가중치 (격자 점 전체 대비)
+HEAD_WEIGHT = 1.0                     # total weight of the head stage (relative to all grid points)
 
-# 출력 필터 (정규화 좌표 단위). 응시 중엔 MIN_CUTOFF로 강하게, 도약(saccade) 시 BETA로 빠르게.
+# output filter (normalized coordinate units). Strong at MIN_CUTOFF while fixating, fast via BETA during saccades.
 SMOOTH_MIN_CUTOFF = 1.2
 SMOOTH_BETA = 0.35
-# 고개를 빠르게 돌릴 때(°/s) 추가 평활화: cutoff /= 1 + head_speed / HEAD_SPEED_REF
+# extra smoothing during fast head turns (°/s): cutoff /= 1 + head_speed / HEAD_SPEED_REF
 HEAD_SPEED_REF = 60.0
 
-BLINK_OPENNESS = 0.085                # 눈 뜸 비율이 이보다 작으면 깜빡임 → 직전 출력 유지
+BLINK_OPENNESS = 0.085                # eye openness below this = blink → hold the previous output
 WINDOW = "Gaze V6 (head compensated)"
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "face_landmarker.task")
 # ------------------------------------------------------------------
 
-# 특징 벡터 인덱스
-EYE = slice(0, 4)     # iris_x, iris_y, bs_x, bs_y   (머리 기준 눈 회전)
-HEAD = slice(4, 10)   # yaw, pitch, roll (deg), pos_x, pos_y (카메라 대비 각위치), dist (cm)
+# feature vector indices
+EYE = slice(0, 4)     # iris_x, iris_y, bs_x, bs_y   (head-relative eye rotation)
+HEAD = slice(4, 10)   # yaw, pitch, roll (deg), pos_x, pos_y (angular position relative to camera), dist (cm)
 N_FEAT = 10
-# 표준화 하한: 거의 변하지 않는 특징의 잡음이 증폭되지 않게
+# standardization floor: keeps noise in nearly constant features from being amplified
 SCALE_FLOOR = np.array([0.03, 0.03, 0.05, 0.05, 2.0, 2.0, 2.0, 0.02, 0.02, 1.5])
 
 
@@ -116,14 +116,14 @@ class OneEuroFilter:
         return x_hat
 
 
-# ------------------------------ 특징 추출 ------------------------------
+# ------------------------------ Feature extraction ------------------------------
 def _pt(lm, i, w, h):
     return np.array([lm[i].x * w, lm[i].y * h], dtype=np.float64)
 
 
 def _eye(lm, outer, inner, upper, lower, iris, w, h, iris_xy=None):
-    """눈꼬리 축 기준 홍채 위치 (roll에 무관). 반환 (x, y, 눈 너비, 뜸 비율) 또는 None
-    iris_xy: 정밀 보정된 홍채 중심 (정규화 좌표). None이면 MediaPipe 값"""
+    """Iris position relative to the eye-corner axis (roll independent). Returns (x, y, eye width, openness) or None
+    iris_xy: refined iris center (normalized coordinates). None = use the MediaPipe value"""
     a, b = _pt(lm, outer, w, h), _pt(lm, inner, w, h)
     if a[0] > b[0]:
         a, b = b, a
@@ -144,7 +144,7 @@ def head_pose(matrix):
     """MediaPipe facial transformation matrix(4x4) → yaw, pitch, roll(deg), pos_x, pos_y, dist(cm)"""
     m = np.asarray(matrix, dtype=np.float64).reshape(4, 4)
     r, t = m[:3, :3], m[:3, 3]
-    fwd = r @ np.array([0.0, 0.0, 1.0])          # 얼굴 정면 방향
+    fwd = r @ np.array([0.0, 0.0, 1.0])          # face forward direction
     yaw = math.degrees(math.atan2(fwd[0], fwd[2]))
     pitch = math.degrees(math.atan2(-fwd[1], math.hypot(fwd[0], fwd[2])))
     roll = math.degrees(math.atan2(r[1, 0], r[0, 0]))
@@ -153,7 +153,7 @@ def head_pose(matrix):
 
 
 def blend_gaze(blendshapes):
-    """eyeLook* 블렌드셰이프 → 머리 기준 눈 회전 (x: 피험자 기준 좌우, y: 상하)"""
+    """eyeLook* blendshapes → head-relative eye rotation (x: subject's left/right, y: up/down)"""
     s = {c.category_name: c.score for c in blendshapes}
     bx = ((s.get("eyeLookOutLeft", 0) - s.get("eyeLookInLeft", 0))
           + (s.get("eyeLookInRight", 0) - s.get("eyeLookOutRight", 0))) * 0.5
@@ -163,14 +163,14 @@ def blend_gaze(blendshapes):
 
 
 def refine_iris(full, lm, c_idx, e_idx):
-    """원본(좌우반전 전) 고해상도 프레임의 눈 영역에서 홍채 중심을 다시 계산 → 반전 좌표계의 정규화 (x, y)
+    """Recompute the iris center in the eye region of the original (unmirrored) high-res frame → normalized (x, y) in mirrored coordinates
 
-    MediaPipe 홍채 원(중심 + 테두리 4점) 안에서 어두운 화소의 가중 무게중심을 구함.
-    눈꺼풀/반사광에 흔들리지 않게: 원 안쪽만, 어두운 쪽 35%만, 이동량은 반지름의 35%로 제한.
-    해상도가 부족하거나 실패하면 None (→ MediaPipe 값 사용).
+    Takes the weighted centroid of dark pixels inside the MediaPipe iris circle (center + 4 rim points).
+    To resist eyelids/reflections: inside the circle only, darkest 35% only, shift limited to 35% of the radius.
+    Returns None on insufficient resolution or failure (→ use the MediaPipe value).
     """
     H, W = full.shape[:2]
-    # 랜드마크는 좌우반전 영상 기준 → 원본 x = (1 - x) * W
+    # landmarks are in mirrored image space → original x = (1 - x) * W
     cx, cy = (1.0 - lm[c_idx].x) * W, lm[c_idx].y * H
     edges = np.array([[(1.0 - lm[i].x) * W, lm[i].y * H] for i in e_idx])
     r = float(np.mean(np.linalg.norm(edges - [cx, cy], axis=1)))
@@ -202,8 +202,8 @@ def refine_iris(full, lm, c_idx, e_idx):
 
 
 def extract(result, w, h, full=None):
-    """→ (특징 벡터, 상태 문자열). 얼굴 없음/깜빡임이면 (None, 이유)
-    full: 원본 고해상도 프레임(반전 전). 주면 홍채 중심을 정밀 보정"""
+    """→ (feature vector, status string). (None, reason) if no face / blinking
+    full: original high-res frame (before mirroring). If given, the iris center is refined"""
     if not result.face_landmarks:
         return None, "Face not detected"
     lm = result.face_landmarks[0]
@@ -219,7 +219,7 @@ def extract(result, w, h, full=None):
         return None, "Eyes not visible"
     if min(left[3], right[3]) < BLINK_OPENNESS:
         return None, "Blink"
-    # 고개를 돌리면 먼 쪽 눈이 작아져 잡음이 커짐 → 눈 너비로 가중 평균
+    # turning the head shrinks the far eye and increases its noise → weighted mean by eye width
     wl, wr = left[2], right[2]
     ix = (left[0] * wl + right[0] * wr) / (wl + wr)
     iy = (left[1] * wl + right[1] * wr) / (wl + wr)
@@ -231,15 +231,15 @@ def extract(result, w, h, full=None):
     return (f, "") if np.isfinite(f).all() else (None, "Invalid features")
 
 
-# ------------------------------ 회귀 모델 ------------------------------
+# ------------------------------ Regression model ------------------------------
 class GazeModel:
-    """가중 릿지 회귀: 화면 좌표 = W · [1, 표준화 특징, 눈 2차항, 거리 상호작용항]
+    """Weighted ridge regression: screen coordinate = W · [1, standardized features, eye quadratic terms, distance interaction terms]
 
-    거리 상호작용항: 화면 위 위치 ≈ 거리 × tan(시선 각도) 이므로 거리 변화는 덧셈이 아니라 곱셈으로 작용.
-    (화면에 다가가면 같은 시선 각도가 화면에서 더 짧은 거리, 멀어지면 더 긴 거리)
-    → 시선 각도를 이루는 신호(눈 회전 x/y, 머리 yaw/pitch)에 거리 비율 변화 (거리/기준거리 - 1)를 곱한 항 추가.
+    Distance interaction terms: on-screen position ≈ distance × tan(gaze angle), so distance changes act multiplicatively, not additively.
+    (moving closer, the same gaze angle covers a shorter on-screen distance; moving away, a longer one)
+    → add terms multiplying the gaze-angle signals (eye rotation x/y, head yaw/pitch) by the relative distance change (dist/ref - 1).
     """
-    LEAN_UNIT = 0.10   # 거리 비율 변화 10% = 1 (다른 표준화 특징과 비슷한 크기로 맞춰 릿지가 공정하게 작용)
+    LEAN_UNIT = 0.10   # 10% distance change = 1 (similar scale to the other standardized features so the ridge treats them fairly)
 
     def design(self, feats):
         f = np.atleast_2d(feats)
@@ -263,13 +263,13 @@ class GazeModel:
         allf = np.vstack([gf, hf]) if len(hf) else gf
         self.mean = np.median(allf, axis=0)
         self.scale = np.maximum(np.std(allf, axis=0), SCALE_FLOOR)
-        self.dist_ref = max(float(self.mean[9]), 1e-3)   # 캘리브레이션 중 기준 거리 (cm)
+        self.dist_ref = max(float(self.mean[9]), 1e-3)   # reference distance during calibration (cm)
         x_all = self.design(allf)
         y_all = np.vstack([gt, ht]) if len(hf) else gt
-        # 격자 점 하나 = 가중치 1, 머리 단계 전체 = HEAD_WEIGHT × 격자 점 수
+        # one grid point = weight 1, the whole head stage = HEAD_WEIGHT × number of grid points
         w_head = (HEAD_WEIGHT * len(gf) / len(hf)) if len(hf) else 0.0
         w_all = np.concatenate([np.ones(len(gf)), np.full(len(hf), w_head)])
-        # 릿지 강도는 격자 점 하나씩 빼고 맞추는 교차검증으로 선택
+        # ridge strength chosen by leave-one-grid-point-out cross-validation
         n_g = len(gf)
         best, best_s = float("inf"), 1.0
         for s in (0.03, 0.1, 0.3, 1.0, 3.0):
@@ -284,7 +284,7 @@ class GazeModel:
                 best, best_s = score, s
         self.ridge = best_s
         self.coef = self._solve(x_all, y_all, w_all, best_s)
-        # 머리 단계 데이터에서의 흔들림(목표 고정인데 예측이 얼마나 퍼지는지)
+        # jitter on the head-stage data (how much the prediction spreads while the target is fixed)
         head_spread = 0.0
         if len(hf):
             pred = x_all[n_g:] @ self.coef
@@ -295,7 +295,7 @@ class GazeModel:
         return self.design(f)[0] @ self.coef
 
     def sensitivity(self, f0):
-        """특징을 하나씩 조금 바꿨을 때 화면 이동량(px) — 머리 1°, 눈 신호 1σ, 거리 10% 기준"""
+        """Screen shift (px) when each feature changes slightly — head 1°, eye signal 1σ, distance 10%"""
         out = {}
         base = self.predict(f0)
         for name, idx, step in (("head yaw 1deg", 4, 1.0), ("head pitch 1deg", 5, 1.0),
@@ -307,7 +307,7 @@ class GazeModel:
         return out
 
 
-# ------------------------------ 화면 표시 ------------------------------
+# ------------------------------ Display ------------------------------
 def grid_positions(size, lo=0.06, hi=0.94):
     vals = np.linspace(lo, hi, size)
     pts = []
@@ -370,11 +370,11 @@ def draw_tracking(p, raw, ok, msg, stats, debug, fps):
     cv2.imshow(WINDOW, img)
 
 
-# ------------------------------ 메인 ------------------------------
+# ------------------------------ Main ------------------------------
 def open_camera():
-    """카메라를 CAMERA_MODE로 연다.
-    주의(실측): DirectShow는 해상도/fps를 먼저 정하고 MJPG를 나중에 지정해야 MJPG가 적용됨.
-    MJPG를 먼저 지정하면 무압축 YUY2로 열려 4K가 12fps, 1080p가 53fps로 떨어짐."""
+    """Opens the camera in CAMERA_MODE.
+    Note (measured): with DirectShow, MJPG only takes effect if resolution/fps are set first and MJPG afterwards.
+    Setting MJPG first opens uncompressed YUY2, dropping 4K to 12 fps and 1080p to 53 fps."""
     w, h, fps = CAMERA_MODES[CAMERA_MODE]
     backends = [cv2.CAP_DSHOW, cv2.CAP_MSMF] if sys.platform == "win32" else [cv2.CAP_ANY]
     for be in backends:
@@ -385,7 +385,7 @@ def open_camera():
         cam.set(cv2.CAP_PROP_FRAME_WIDTH, w)
         cam.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
         cam.set(cv2.CAP_PROP_FPS, fps)
-        cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))   # 반드시 해상도 다음에
+        cam.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))   # must come after the resolution
         cam.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         ok, frame = cam.read()
         if not ok or frame is None:
@@ -402,9 +402,9 @@ def open_camera():
 
 
 class LatestFrame:
-    """별도 스레드가 카메라를 계속 읽어 '가장 최근 프레임'만 보관.
-    처리(MediaPipe 등)가 프레임 간격보다 길어져도 밀린 프레임이 쌓이지 않음 → 지연이 누적되지 않음.
-    MJPG 디코딩도 이 스레드에서 일어남 (OpenCV가 GIL을 놓으므로 메인 처리와 병렬)."""
+    """A separate thread keeps reading the camera and keeps only the 'latest frame'.
+    Even if processing (MediaPipe etc.) takes longer than a frame interval, stale frames do not pile up → latency does not accumulate.
+    MJPG decoding also happens on this thread (OpenCV releases the GIL, so it runs in parallel with main processing)."""
 
     def __init__(self, cam):
         import threading
@@ -427,7 +427,7 @@ class LatestFrame:
                 self.cond.notify_all()
 
     def read(self, last_seq, timeout=1.0):
-        """last_seq보다 새 프레임을 기다려 반환 → (frame, 촬영 시각, seq) / 시간 초과면 (None, 0, last_seq)"""
+        """Waits for a frame newer than last_seq → (frame, capture time, seq) / on timeout (None, 0, last_seq)"""
         with self.cond:
             if not self.cond.wait_for(lambda: self.seq > last_seq, timeout):
                 return None, 0.0, last_seq
@@ -443,8 +443,8 @@ def main():
         raise FileNotFoundError(f"Missing MediaPipe model: {MODEL_PATH}")
     cam, cam_fps = open_camera()
     grab = LatestFrame(cam)
-    refine = None   # 첫 프레임 크기 보고 결정
-    head_thin = max(1, round(cam_fps / 30))   # 머리 단계 샘플 솎기: 60fps면 2프레임에 1개, 30fps면 전부
+    refine = None   # decided from the first frame size
+    head_thin = max(1, round(cam_fps / 30))   # head-stage sample thinning: 1 in 2 frames at 60 fps, all at 30 fps
     seq = 0
     opts = vision.FaceLandmarkerOptions(
         base_options=python.BaseOptions(model_asset_path=MODEL_PATH),
@@ -464,7 +464,7 @@ def main():
         if not on:
             cv2.resizeWindow(WINDOW, 720, 400)
 
-    # 단계 상태
+    # stage state
     stage = "grid"
     idx = 0
     t_dot = time.perf_counter()
@@ -498,29 +498,29 @@ def main():
                 if refine is None:
                     refine = (fw >= 2560) if IRIS_REFINE == "auto" else bool(IRIS_REFINE)
                     print(f"Iris refinement on full-res frame: {'ON' if refine else 'OFF'}")
-                # MediaPipe는 축소본에서 (원본 4K는 CPU만 더 듦) — 좌우반전도 작은 영상에서
+                # MediaPipe runs on the downscaled image (the 4K original only costs more CPU) — mirroring is done on the small image too
                 dw = min(DETECT_WIDTH, fw)
                 small = cv2.resize(full, (dw, int(fh * dw / fw)), interpolation=cv2.INTER_LINEAR) if dw < fw else full
                 small = cv2.flip(small, 1)
-                ms = max(int((t - t_start) * 1000), last_ms + 1)   # 촬영 시각 기준
+                ms = max(int((t - t_start) * 1000), last_ms + 1)   # based on capture time
                 last_ms = ms
                 res = det.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB,
                                                     data=cv2.cvtColor(small, cv2.COLOR_BGR2RGB)), ms)
-                # 특징은 원본 비율의 좌표계에서 (정규화 좌표 × 원본 크기)
+                # features in the original aspect coordinate space (normalized × original size)
                 f, why = extract(res, fw, fh, full if refine else None)
                 fps_n += 1
                 if t - fps_t >= 1.0:
                     fps, fps_t, fps_n = fps_n / (t - fps_t), t, 0
 
-                # 머리 각속도 (°/s) — 빠른 고개 회전 시 추가 평활화용
+                # head angular velocity (°/s) — for extra smoothing during fast head turns
                 if f is not None:
                     if prev_pose is not None:
                         dps = np.linalg.norm(f[4:6] - prev_pose) / max(t - prev_t, 1e-3)
-                        a = 1.0 - math.exp(-max(t - prev_t, 1e-3) / 0.08)   # 시간 기준 평활(fps 무관, τ=80ms)
+                        a = 1.0 - math.exp(-max(t - prev_t, 1e-3) / 0.08)   # time-based smoothing (fps independent, τ=80ms)
                         head_speed += a * (dps - head_speed)
                     prev_pose, prev_t = f[4:6].copy(), t
 
-                # ───────── 캘리브레이션 / 검사 단계 ─────────
+                # ───────── Calibration / check stages ─────────
                 if stage in ("grid", "head", "validate", "headtest"):
                     if stage == "grid":
                         pts, settle, collect = grid_pts, SETTLE_SECONDS, COLLECT_SECONDS
@@ -551,7 +551,7 @@ def main():
                             grid_f.append(np.median(samples, axis=0))
                             grid_t.append(pts[idx])
                         elif stage == "head":
-                            kept = samples[::head_thin]          # 프레임 간 상관 줄이려 솎음 (fps 기준)
+                            kept = samples[::head_thin]          # thinned to reduce inter-frame correlation (fps based)
                             head_f.extend(kept)
                             head_t.extend([pts[idx]] * len(kept))
                         elif stage == "validate":
@@ -601,7 +601,7 @@ def main():
                                 fullscreen(False)
                                 reset_filters()
 
-                # ───────── 추적 ─────────
+                # ───────── Tracking ─────────
                 else:
                     p = raw = None
                     if f is not None:
@@ -610,7 +610,7 @@ def main():
                         p = np.clip([fx.update(float(raw[0]), t, cs), fy.update(float(raw[1]), t, cs)], 0, 1)
                         last_out = p
                     elif last_out is not None and why == "Blink":
-                        p = last_out                    # 깜빡임 동안은 직전 위치 유지 (튀지 않게)
+                        p = last_out                    # hold the previous position while blinking (no jumps)
                     if p is not None:
                         out = p if OUTPUT_MODE == "normalized" else p * [SCREEN_WIDTH - 1, SCREEN_HEIGHT - 1]
                         sock.sendto(struct.pack("<ff", float(out[0]), float(out[1])), (UDP_IP, UDP_PORT))

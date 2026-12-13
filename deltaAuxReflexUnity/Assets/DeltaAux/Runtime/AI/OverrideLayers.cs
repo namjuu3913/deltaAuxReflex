@@ -7,18 +7,18 @@ using UnityEngine;
 namespace DeltaAux.AI
 {
     /// <summary>
-    /// AI 개입 레이어 — 조종사 생체 · 행동 신호를 AI 개입의 근거로 쓰는 규칙들. 레이어마다 따로 켜고 끈다
+    /// AI intervention layers — rules that use the pilot's physiological · behavioral signals as a basis for AI intervention. Each layer toggles independently
     /// (Godot fbw/override_layers.gd).
     ///
-    ///   L1 eegHard     EEG 확인 근거(override.eligible)가 있으면 조종사 부스트를 무시하고 AI 회피 부스트 허용
-    ///                  (EEG 파이프라인이 없으면 Bio-FSM PANIC — F3 목업 / 튜닝 시뮬레이션)
-    ///   L2 eegLatch    EEG 근거가 한 번 확인되면 몇 초 유지된 것(latched)도 L1 근거로 인정
-    ///   L3 eegSoft     빠른 지표 readiness(0..1, 약 0.6 s 지연)만큼 미리 준비: NIL 회피 문턱 ↓, 급회피 시점 ↑
-    ///   L4 pilotFreeze 적 미사일 경보 후 freezeWindowS 동안 조종사의 회피 입력(이동 · 부스트)이 없으면 "무반응"
-    ///                  → NIL 판단을 기다리지 않고 가장 위험한 미사일에 급회피를 걸어 둠 (readiness = 1)
-    /// 모든 레이어의 시작/끝과 근거는 LayerEvent → 세션 로그 "ai_layer".
-    /// 조종사 우선 원칙: L3 · L4는 조종사가 부스트를 누르고 있으면 개입하지 않음 (부스트 무시는 L1만).
-    /// ShipFlight의 PanicOverrideProvider / OverrideBasisProvider를 이 컴포넌트가 채운다.
+    ///   L1 eegHard     with a confirmed EEG basis (override.eligible), ignore the pilot's boost and allow AI evade boost
+    ///                  (without an EEG pipeline, Bio-FSM PANIC — F3 mock / tuning simulation)
+    ///   L2 eegLatch    once an EEG basis is confirmed, the held (latched) state also counts as an L1 basis for a few seconds
+    ///   L3 eegSoft     prepare in advance by the fast readiness indicator (0..1, ~0.6 s delay): NIL evade threshold ↓, hard-evade timing ↑
+    ///   L4 pilotFreeze if the pilot gives no evasive input (translation · boost) for freezeWindowS after an enemy missile warning = "unresponsive"
+    ///                  → arms a hard evade against the most dangerous missile without waiting for the NIL decision (readiness = 1)
+    /// Start/end and basis of every layer → LayerEvent → session log "ai_layer".
+    /// Pilot-first principle: L3 · L4 do not intervene while the pilot holds boost (only L1 overrides boost).
+    /// This component fills ShipFlight's PanicOverrideProvider / OverrideBasisProvider.
     /// </summary>
     [DefaultExecutionOrder(-45)]
     public sealed class OverrideLayers : MonoBehaviour
@@ -30,18 +30,18 @@ namespace DeltaAux.AI
         public bool pilotFreeze = true;
 
         [Header("L3 EEG soft")]
-        [Tooltip("readiness 1일 때 NIL 회피 문턱을 이만큼 낮춤")]
+        [Tooltip("Lowers the NIL evade threshold by this much at readiness 1")]
         public float softThresholdDrop = 0.2f;
-        [Tooltip("readiness 1일 때 급회피 시점을 이만큼(s) 일찍")]
+        [Tooltip("Moves the hard-evade timing this many seconds earlier at readiness 1")]
         public float softBreakTtcAdd = 0.15f;
 
         [Header("L4 Pilot freeze")]
-        [Tooltip("경보 후 이 시간(s) 동안 회피 입력이 없으면 무반응")]
+        [Tooltip("Unresponsive if there is no evasive input for this long (s) after the warning")]
         public float freezeWindowS = 1.5f;
-        [Tooltip("이동 입력 크기가 이 이상이면 회피 입력으로 봄 (0..1)")]
+        [Tooltip("Translation input at or above this magnitude counts as evasive input (0..1)")]
         public float freezeInputMin = 0.3f;
 
-        /// <summary>(레이어, 켜짐, 근거)</summary>
+        /// <summary>(layer, on, basis)</summary>
         public event Action<string, bool, string> LayerEvent;
 
         ShipFlight ship;
@@ -95,7 +95,7 @@ namespace DeltaAux.AI
         }
 
         // ─── L1 + L2 ───
-        /// <summary>조종사 부스트를 무시해도 되는 근거 ("" = 없음).</summary>
+        /// <summary>Basis for ignoring the pilot's boost ("" = none).</summary>
         public string HardBasis()
         {
             if (!eegHard) return "";
@@ -110,14 +110,14 @@ namespace DeltaAux.AI
         }
 
         // ─── L3 ───
-        /// <summary>EEG만으로 본 준비도.</summary>
+        /// <summary>Readiness from EEG alone.</summary>
         public float EegReadiness()
         {
             if (eegSoft && eeg != null && eeg.IsActive && (eeg.Calibrated || !eeg.requireCalibrated)) return eeg.SoftReadiness;
             return 0f;
         }
 
-        /// <summary>실제로 쓰는 준비도 = max(EEG 준비도, 조종사 무반응이면 1).</summary>
+        /// <summary>Effective readiness = max(EEG readiness, 1 if the pilot is unresponsive).</summary>
         public float SoftReadiness() => PilotUnresponsive() ? 1f : EegReadiness();
 
         public float EffectiveEvadeThreshold(float b) => Mathf.Max(b - SoftReadiness() * softThresholdDrop, 0.05f);
@@ -136,7 +136,7 @@ namespace DeltaAux.AI
             return $"pilot no evasive input for {time - Mathf.Max(lastInput, warnStart):0.0} s since missile warning";
         }
 
-        /// <summary>지금 AI 개입의 근거 요약 (로그 · HUD).</summary>
+        /// <summary>Summary of the current basis for AI intervention (log · HUD).</summary>
         public string Describe()
         {
             var parts = new List<string>();

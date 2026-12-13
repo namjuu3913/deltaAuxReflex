@@ -1,8 +1,8 @@
-"""핵심 프로세스 ↔ GUI (localhost UDP). GUI가 멈추거나 꺼져도 핵심은 영향 없음.
+"""Core process ↔ GUI (localhost UDP). The core is unaffected if the GUI freezes or closes.
 
-핵심 → GUI (gui_port, rate_hz): {"type":"frame", "wave":{"t":[...],"x":[[8ch]...]}, "state":{...}, "bands":{...},
+core → GUI (gui_port, rate_hz): {"type":"frame", "wave":{"t":[...],"x":[[8ch]...]}, "state":{...}, "bands":{...},
                                   "quality":{...}, "z":{...}, "fp1_ptp":..., "calib":{...}, "source":..., "fs":...}
-GUI → 핵심 (control_port): {"cmd":"set","path":"gating.fp1.threshold_uv","value":120}
+GUI → core (control_port): {"cmd":"set","path":"gating.fp1.threshold_uv","value":120}
                            {"cmd":"channel","index":5,"enabled":true}
                            {"cmd":"calibrate","seconds":10}   {"cmd":"save"}
                            {"cmd":"source","type":"mock"}     {"cmd":"mock_mode","mode":"panic"}
@@ -27,7 +27,7 @@ class TelemetryServer:
 
     def send(self, frame: dict) -> None:
         data = json.dumps(frame, separators=(",", ":"), default=_np).encode()
-        if len(data) > MAX_DGRAM:      # 파형이 너무 길면 줄여서
+        if len(data) > MAX_DGRAM:      # shrink the waveform if it is too long
             w = frame.get("wave", {})
             for k in ("t", "x"):
                 if k in w:

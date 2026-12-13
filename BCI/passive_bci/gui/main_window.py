@@ -1,12 +1,12 @@
-"""Passive BCI 디버그 · 튜닝 GUI (PyQtGraph + PySide6).
+"""Passive BCI debug / tuning GUI (PyQtGraph + PySide6).
 
-핵심 파이프라인과는 별도 프로세스 — localhost UDP로 텔레메트리를 받고(gui_port) 명령을 보낸다(control_port).
-GUI가 멈추거나 꺼져도 파이프라인 · 게임 출력에는 영향이 없다.
+Runs as a separate process from the core pipeline — receives telemetry over localhost UDP (gui_port) and sends commands (control_port).
+If the GUI freezes or closes, the pipeline and game output are unaffected.
 
-  ┌ 상단: 소스 · 수신 상태 · [Start pipeline] · 소스 전환 · Mock 모드 · [Calibrate] 진행 · [Save config]
-  ├ 왼쪽: 채널 8개 실시간 파형 (필터 후) + 채널별 On/Off · 상태(ok/noisy/railed/flat) · RMS · Railed %
-  └ 오른쪽: 상태 게이지(panic/relax/load) · 라벨 · 오버라이드 근거 · 게이트(Fp1 피크-피크 vs 임계값)
-            상태 기록 그래프(60초) · 밴드파워 막대 · 튜닝 슬라이더 · 알림 로그
+  ┌ Top: source · link status · [Start pipeline] · source switch · Mock mode · [Calibrate] progress · [Save config]
+  ├ Left: 8 live channel waveforms (filtered) + per-channel On/Off · status (ok/noisy/railed/flat) · RMS · Railed %
+  └ Right: state gauges (panic/relax/load) · label · override basis · gate (Fp1 peak-to-peak vs threshold)
+            state history graph (60 s) · band power bars · tuning sliders · notification log
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ STATE_COLOR = {"panic": "#e53935", "relax": "#42a5f5", "load": "#ffb300", "muscl
 LABEL_COLOR = {"CALM": "#4caf50", "FOCUS": "#ffb300", "PANIC": "#e53935"}
 BAND_COLOR = {"theta": "#ab47bc", "alpha": "#42a5f5", "low_beta": "#ef5350"}
 
-# (이름, config 경로, 최소, 최대, 단계)
+# (name, config path, min, max, step)
 SLIDERS = [
     ("Fp1 gate floor (µV)", "gating.fp1.threshold_uv", 50, 500, 5),
     ("Fp1 adaptive k", "gating.fp1.adaptive_k", 0, 6, 0.1),
@@ -56,7 +56,7 @@ SLIDERS = [
 
 
 class Link:
-    """텔레메트리 수신 + 명령 송신."""
+    """Receives telemetry + sends commands."""
 
     def __init__(self, gui_port: int, control_port: int):
         self.rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -110,7 +110,7 @@ class SliderRow(QtWidgets.QWidget):
 
     def _changed(self, _):
         self.val.setText(f"{self.value():g}")
-        if not self.s.isSliderDown():      # 키보드 · 클릭 변경은 바로 전송 (드래그는 놓을 때)
+        if not self.s.isSliderDown():      # keyboard/click changes are sent immediately (drags on release)
             self._on_change(self.value())
 
 
@@ -124,7 +124,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.config_path = config_path
         self.link = Link(int(self.cfg.get("telemetry.gui_port", 5011)), int(self.cfg.get("telemetry.control_port", 5012)))
         self.fs = float(self.cfg.get("source.fs", 250))
-        self.wave = deque()                  # (t, x[8]) 묶음
+        self.wave = deque()                  # (t, x[8]) chunks
         self.hist = {k: deque() for k in ("t", "panic", "relax", "load", "emg")}
         self.last_frame_wall = 0.0
         self.frame: dict = {}
@@ -137,7 +137,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.timer.timeout.connect(self._tick)
         self.timer.start(40)
 
-    # ─── 화면 구성 ───
+    # ─── Layout ───
     def _build(self) -> None:
         central = QtWidgets.QWidget()
         self.setCentralWidget(central)
@@ -223,7 +223,7 @@ class MainWindow(QtWidgets.QMainWindow):
         w = QtWidgets.QWidget()
         lay = QtWidgets.QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
-        # 상태 게이지
+        # state gauges
         g = QtWidgets.QGridLayout()
         self.gauges = {}
         for r, k in enumerate(("panic", "relax", "load", "muscle")):
@@ -251,7 +251,7 @@ class MainWindow(QtWidgets.QMainWindow):
         lay.addWidget(self.override_lbl)
         self.gate_lbl = QtWidgets.QLabel("gate: -")
         lay.addWidget(self.gate_lbl)
-        # 상태 기록
+        # state history
         self.hist_plot = pg.PlotWidget()
         self.hist_plot.setYRange(0, 1)
         self.hist_plot.setMouseEnabled(x=False, y=False)
@@ -262,19 +262,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.emg_curve = self.hist_plot.plot(pen=pg.mkPen(STATE_COLOR["muscle"], width=1, style=QtCore.Qt.DashLine),
                                              name="muscle (÷2)")
         lay.addWidget(self.hist_plot)
-        # 밴드파워 막대 (채널 × 밴드, ln µV²)
+        # band power bars (channel × band, ln µV²)
         self.band_plot = pg.PlotWidget()
         self.band_plot.setMaximumHeight(170)
         self.band_plot.setMouseEnabled(x=False, y=False)
         self.band_plot.setLabel("left", "ln µV²")
-        self.band_plot.addLegend(offset=(-5, 5))   # 오른쪽 위
+        self.band_plot.addLegend(offset=(-5, 5))   # top right
         self.band_bars = {}
         for b, col in BAND_COLOR.items():
             item = pg.BarGraphItem(x=[], height=[], width=0.25, brush=col, name=b)
             self.band_plot.addItem(item)
             self.band_bars[b] = item
         lay.addWidget(self.band_plot)
-        # 슬라이더
+        # sliders
         box = QtWidgets.QGroupBox("Tuning (sent live · [Save config] writes config.yaml)")
         sl = QtWidgets.QVBoxLayout(box)
         self.sliders = {}
@@ -284,14 +284,14 @@ class MainWindow(QtWidgets.QMainWindow):
             sl.addWidget(row)
             self.sliders[path] = row
         lay.addWidget(box)
-        # 알림
+        # notifications
         self.log = QtWidgets.QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumHeight(110)
         lay.addWidget(self.log)
         return w
 
-    # ─── 파이프라인 실행 ───
+    # ─── Pipeline launch ───
     def _start_pipeline(self) -> None:
         if self.proc and self.proc.poll() is None:
             return
@@ -302,7 +302,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.proc = subprocess.Popen(args, cwd=str(ROOT), creationflags=flags)
         self.conn.setText("starting pipeline…")
 
-    # ─── 갱신 ───
+    # ─── Updates ───
     def _tick(self) -> None:
         frames = self.link.poll()
         for fr in frames:
@@ -316,7 +316,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.conn.setText(f"● {self.frame.get('source', '?')}  {self.frame.get('fs', 0):.0f} Hz")
             src = self.frame.get("source", "")
             if src in ("cyton_wifi", "mock") and not self.src_box.view().isVisible() and self.src_box.currentText() != src:
-                self.src_box.setCurrentText(src)          # 실제로 돌고 있는 소스 표시
+                self.src_box.setCurrentText(src)          # show the source that is actually running
             self.conn.setStyleSheet("color:#4caf50")
             self.btn_start.setEnabled(False)
         if frames:
@@ -344,7 +344,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _draw(self) -> None:
         fr = self.frame
-        # 파형
+        # waveforms
         if self.wave:
             t = np.concatenate([a for a, _ in self.wave])
             x = np.vstack([b for _, b in self.wave])
@@ -367,13 +367,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 emg_txt = f"  EMG {e['rms']:.0f}/{e['thr']:.0f}" if e else ""
                 self.ch_info[i].setText(f"{q['status']}  {q['rms']:.1f} µVrms  railed {q['railed_pct']:.1f}%{emg_txt}")
                 self.ch_info[i].setStyleSheet(f"color:{STATUS_COLOR.get(q['status'], '#888')}")
-        # 상태
+        # state
         st = fr.get("state")
         if st:
             for k, (bar, val) in self.gauges.items():
                 if k == "muscle":
                     lv = float(fr.get("emg_level", 0.0))
-                    bar.setValue(int(min(lv / 2.0, 1.0) * 1000))       # 1.0(임계값) = 절반
+                    bar.setValue(int(min(lv / 2.0, 1.0) * 1000))       # 1.0 (threshold) = half
                     val.setText(f"{lv:.1f}×")
                     continue
                 bar.setValue(int(st[k] * 1000))
@@ -396,7 +396,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 c.setData(ht, np.array(self.hist[k]))
             self.emg_curve.setData(ht, np.array(self.hist["emg"]))
             self.hist_plot.setXRange(-self.HIST_S, 0, padding=0)
-        # 밴드파워
+        # band power
         bands = fr.get("bands") or {}
         names = list((bands.get("alpha") or {}).keys())
         if names:
@@ -405,7 +405,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.band_bars[b].setOpts(x=np.arange(len(names)) + (j - 1) * 0.27, height=vals, width=0.25)
             ax = self.band_plot.getAxis("bottom")
             ax.setTicks([list(enumerate(names))])
-        # 캘리브레이션
+        # calibration
         cal = fr.get("calib", {})
         self.cal_bar.setValue(int(cal.get("progress", 0) * 100) if cal.get("collecting") else (100 if cal.get("calibrated") else 0))
         if cal.get("collecting"):
@@ -425,5 +425,5 @@ class MainWindow(QtWidgets.QMainWindow):
             self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
 
     def closeEvent(self, e: QtGui.QCloseEvent) -> None:
-        # GUI가 띄운 파이프라인은 그대로 둠 (게임 출력이 끊기지 않게) — 끄려면 그 콘솔 창에서 Ctrl+C
+        # leave a GUI-launched pipeline running (so game output is not interrupted) — stop it with Ctrl+C in its console window
         super().closeEvent(e)

@@ -5,16 +5,16 @@ using UnityEngine.InputSystem.XR;
 namespace DeltaAux.Input
 {
     /// <summary>
-    /// VR 컨트롤러 (OpenXR — Quest Touch / Index / Vive 등). 제조사와 무관하게
-    /// usage 이름({Primary2DAxis}, {TriggerButton} …)으로 바인딩한다.
+    /// VR controllers (OpenXR — Quest Touch / Index / Vive etc.). Bound by usage names
+    /// ({Primary2DAxis}, {TriggerButton} …) regardless of manufacturer.
     ///
-    ///   오른 스틱: pitch(앞으로 = 기수 내림) / yaw
-    ///   왼 스틱:   sway / surge — 왼 그립을 쥐고 있으면 roll / heave
-    ///   오른 트리거 사격 · 오른 그립 락온(쥐고 있기) · A 미사일 · B AI 우선순위
-    ///   왼 트리거 부스트 · X 다음 무기 · Y 재장전 · 왼 스틱 클릭 시선 조준(누르고 있기)
-    ///   오른 스틱 클릭 디버그
-    /// 버튼이 부족한 건 알려진 한계 — 본격 조종은 HOTAS, VR 컨트롤러는 보조로 본다.
-    /// 버튼 배치는 keybindings.json의 "xr" 열 (KeyBindings) — 스틱 축은 고정.
+    ///   right stick: pitch (forward = nose down) / yaw
+    ///   left stick:  sway / surge — roll / heave while holding the left grip
+    ///   right trigger fire · right grip lock-on (hold) · A missile · B AI priority
+    ///   left trigger boost · X next weapon · Y reload · left stick click gaze aim (hold)
+    ///   right stick click debug
+    /// Too few buttons is a known limitation — HOTAS is the real control scheme; VR controllers are secondary.
+    /// Button layout comes from the "xr" column of keybindings.json (KeyBindings) — stick axes are fixed.
     /// </summary>
     public sealed class XRControllerSource : IPilotInputSource
     {

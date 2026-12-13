@@ -1,0 +1,20 @@
+deltaAuxReflex
+Copyright 2026 Justin
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party content included in this repository:
+
+- Warning voice assets (deltaAuxReflexUnity/Assets/DeltaAux/Resources/Voice/vo_*.wav)
+  were pre-generated locally using Qwen3-TTS (speaker: Vivian, Apache-2.0).
+  https://github.com/QwenLM/Qwen3-TTS
+
+- Backend_python/eyetracker/models/: gaze-estimation-adas-0002 and
+  head-pose-estimation-adas-0001 from the Intel Open Model Zoo (Apache-2.0).
+
+- Backend_python/eyetracker/face_landmarker.task: Google MediaPipe Face
+  Landmarker model (Apache-2.0).
+
+Not included (install separately if you own them): Enviro 3 - Sky and Weather,
+Canyon Environment, Real World Heightmaps V2 (Unity Asset Store).
+OpenDecider models are downloaded from Hugging Face at runtime under their own licenses.

@@ -1,7 +1,7 @@
-"""VR HMD IMU 각속도 게이트 (훅) — 머리를 빠르게 돌리면 전극이 흔들려 잡음이 커지므로 그동안 동결.
+"""VR HMD IMU angular velocity gate (hook) — fast head turns shake the electrodes and add noise, so freeze meanwhile.
 
-나중에 HMD 쪽이 UDP(gating.imu.port)로 JSON {"wx": deg/s, "wy": ..., "wz": ...} 또는 {"dps": 크기}를 보내면
-크기가 threshold_dps를 넘을 때 hold_s 동안 막는다. 지금은 config에서 enabled: false (소켓도 안 엶).
+Later, when the HMD sends JSON {"wx": deg/s, "wy": ..., "wz": ...} or {"dps": magnitude} over UDP (gating.imu.port),
+it blocks for hold_s when the magnitude exceeds threshold_dps. Currently enabled: false in config (no socket is opened).
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class ImuGate:
             self.sock.setblocking(False)
 
     def feed(self, dps: float, t: float) -> None:
-        """직접 각속도를 넣는 경로 (테스트 · 다른 입력 연결용)."""
+        """Direct angular velocity input (for tests or other input sources)."""
         self.last_dps = dps
         if dps > float(self.cfg.get("gating.imu.threshold_dps", 60.0)):
             self._until = t + float(self.cfg.get("gating.imu.hold_s", 0.3))

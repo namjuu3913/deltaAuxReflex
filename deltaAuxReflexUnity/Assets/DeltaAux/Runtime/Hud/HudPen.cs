@@ -5,20 +5,20 @@ using UnityEngine.UI;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// HUD 벡터 펜 — Godot hud/hud_pen.gd의 2패스 방식 그대로.
-    ///   FILL    반투명 채움 (가장 아래)
-    ///   OUTLINE 모든 선 · 점의 검은 외곽선 (코어 + outlineExtra)
-    ///   CORE    밝은 선 — 외곽선을 다 그린 뒤라 교차점에서 밝은 선이 잘리지 않음
-    /// 매 프레임 Begin() → 그리기 → End(). 좌표는 HUD 캔버스 단위(y 위가 +).
-    /// 외곽선 두께는 그릴 때의 OutlineExtra 값을 요소마다 기억한다 (마커는 1.5, 계기는 3).
+    /// HUD vector pen — the same 2-pass approach as Godot hud/hud_pen.gd.
+    ///   FILL    translucent fill (bottom-most)
+    ///   OUTLINE black outline of every line · dot (core + outlineExtra)
+    ///   CORE    bright lines — drawn after all outlines so bright lines are not cut at intersections
+    /// Each frame Begin() → draw → End(). Coordinates are HUD canvas units (y up is +).
+    /// Outline thickness remembers the OutlineExtra value per element at draw time (markers 1.5, instruments 3).
     /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class HudPen : MaskableGraphic
     {
-        /// <summary>Godot HudPen.OUTLINE_COLOR (밤 배경 → 은은한 외곽선).</summary>
+        /// <summary>Godot HudPen.OUTLINE_COLOR (night background → subtle outline).</summary>
         public Color outlineColor = new Color(0f, 0f, 0f, 0.45f);
 
-        /// <summary>지금부터 그리는 요소의 외곽선 추가 두께.</summary>
+        /// <summary>Extra outline thickness for elements drawn from now on.</summary>
         public float OutlineExtra { get; set; } = 3f;
 
         struct Seg { public Vector2 a, b; public float w, ox; public Color c; public bool outline, round; }
@@ -41,7 +41,7 @@ namespace DeltaAux.Hud
         public void Line(Vector2 a, Vector2 b, Color c, float w = 2f, bool outlined = true, bool round = false)
             => segs.Add(new Seg { a = a, b = b, w = w, ox = OutlineExtra, c = c, outline = outlined, round = round });
 
-        /// <summary>둥근 끝 막대. outlined = false면 코어만 (막대 안 밝은 심).</summary>
+        /// <summary>Round-capped bar. outlined = false draws only the core (bright center inside a bar).</summary>
         public void Capsule(Vector2 a, Vector2 b, Color c, float w, bool outlined = true) => Line(a, b, c, w, outlined, true);
 
         public void Polyline(IList<Vector2> p, Color c, float w = 2f, bool closed = false)
@@ -73,10 +73,10 @@ namespace DeltaAux.Hud
             }
         }
 
-        /// <summary>채운 점 (외곽선 포함).</summary>
+        /// <summary>Filled dot (with outline).</summary>
         public void Dot(Vector2 p, float r, Color c) => dots.Add(new DotP { p = p, r = r, c = c, ox = OutlineExtra });
 
-        /// <summary>볼록 다각형 반투명 채움 (FILL 패스).</summary>
+        /// <summary>Translucent convex polygon fill (FILL pass).</summary>
         public void FillPoly(IList<Vector2> pts, Color c)
         {
             var a = new Vector2[pts.Count];
@@ -87,7 +87,7 @@ namespace DeltaAux.Hud
         public void FillRect(Vector2 min, Vector2 max, Color c)
             => FillPoly(new[] { min, new Vector2(max.x, min.y), max, new Vector2(min.x, max.y) }, c);
 
-        // ── 메시: FILL → OUTLINE → CORE ──
+        // ── Mesh: FILL → OUTLINE → CORE ──
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();

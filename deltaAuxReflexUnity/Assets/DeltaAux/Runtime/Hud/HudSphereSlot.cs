@@ -4,19 +4,19 @@ using UnityEngine.UI;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 구형 모니터 면 위의 작은 HUD 면 하나 — 표적 마커 1개(적 ▽ · 미사일 △ · 락온 괄호 · 리드 X 등)를 그린다.
-    /// AR 큐브 면에 그리면 면 경계(±45°)에서 잘리거나 늘어나 각져 보여서, 마커마다 그 방향의 모니터 구면에
-    /// 캔버스(MonitorUiCanvas + 곡면 UI 셰이더)를 붙이고 마커를 캔버스 원점 둘레에 그린다.
-    /// 단위는 AR 면 중심과 같은 각도 (같은 Godot 코드 · 같은 크기로 그려짐).
-    /// 원근감(VR 입체): 마커는 표적의 실제 거리(depth)에 놓이고 거리에 비례해 커져, 보이는 크기는 같고 깊이는 표적과 같다.
-    /// TacticalHud가 프레임마다 필요한 만큼 빌려 쓰고 남는 건 숨긴다.
+    /// One small HUD surface on the spherical monitor — draws one target marker (enemy ▽ · missile △ · lock brackets · lead X etc.).
+    /// Drawn on an AR cube face, markers get clipped or stretched at face edges (±45°) and look angular, so each marker gets a canvas
+    /// (MonitorUiCanvas + curved UI shader) on the monitor sphere in its direction and is drawn around the canvas origin.
+    /// Units are the same angles as at the AR face center (drawn with the same Godot code · same size).
+    /// Perspective (VR stereo): markers sit at the target's real distance (depth) and scale with distance, so the apparent size is constant and the depth matches the target.
+    /// TacticalHud borrows as many as needed each frame and hides the rest.
     /// </summary>
     public sealed class HudSphereSlot : HudSurface
     {
         public readonly MonitorUiCanvas canvas;
-        /// <summary>지금 눈에서 이 면까지 (m).</summary>
+        /// <summary>Current distance from the eye to this surface (m).</summary>
         public float radius => canvas.radius;
-        /// <summary>캔버스 1 단위의 각도 (라디안).</summary>
+        /// <summary>Angle of one canvas unit (radians).</summary>
         public readonly float radPerUnit;
 
         static Material curvedBase;
@@ -51,8 +51,8 @@ namespace DeltaAux.Hud
         }
 
         /// <summary>
-        /// 모니터 원점(눈) 기준 방향(부모 좌표)으로 옮김. depth = 눈에서의 거리 (m, 0이면 그대로) —
-        /// 거리에 비례해 키워 보이는 크기는 그대로, VR 입체 깊이만 표적에 맞춤.
+        /// Moves to a direction (parent coordinates) relative to the monitor origin (eye). depth = distance from the eye (m, 0 = unchanged) —
+        /// scaled with distance so the apparent size stays the same and only the VR stereo depth matches the target.
         /// </summary>
         public void Place(Vector3 localDir, float depth = 0f)
         {
@@ -69,8 +69,8 @@ namespace DeltaAux.Hud
         }
 
         /// <summary>
-        /// 월드 점 → 이 면의 Godot 좌표 (원점 = 면 중심, y 아래가 +). MonitorUI 셰이더의 휘기(호 길이)를 거꾸로:
-        /// 면 기준 방향 → (가로 각, 세로 각) → 단위. 면 중심에서 90° 넘게 떨어지면 false.
+        /// World point → Godot coordinates on this surface (origin = surface center, y down is +). Inverts the MonitorUI shader bending (arc length):
+        /// direction relative to the surface → (horizontal angle, vertical angle) → units. false if more than 90° from the surface center.
         /// </summary>
         public bool Project(Vector3 world, out Vector2 g)
         {

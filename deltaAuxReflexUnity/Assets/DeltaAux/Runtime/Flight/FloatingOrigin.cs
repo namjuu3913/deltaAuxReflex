@@ -7,36 +7,36 @@ using UnityEngine.SceneManagement;
 namespace DeltaAux.Flight
 {
     /// <summary>
-    /// Floating Origin — 기체가 원점에서 수평으로 threshold(m) 넘게 멀어지면 월드 전체를 옮겨 기체를 다시 원점 근처로.
-    /// 캐니언 맵은 원점에서 20~40 km까지 펼쳐져 있어, 그대로 두면 float 정밀도(2~4 mm)로 눈앞 0.4~3 m의 콕핏 UI · 계기가
-    /// 카메라와 따로 반올림돼 VR에서 심하게 떨린다. 옮긴 뒤에는 늘 원점 ±threshold 안이라 오차 ≈ 0.1 mm.
+    /// Floating Origin — when the ship gets more than threshold (m) horizontally from the origin, shifts the whole world to bring it back near the origin.
+    /// The canyon map spans 20–40 km from the origin; left as-is, float precision (2–4 mm) makes the cockpit UI · instruments 0.4–3 m away
+    /// round separately from the camera and jitter badly in VR. After shifting it always stays within ±threshold of the origin, so the error ≈ 0.1 mm.
     ///
-    /// 수평(x · z)만 옮김 — 높이 범위는 2 km 정도라 정밀도 문제 없고, 고도 · 수면 높이 같은 절대 y를 그대로 둠.
-    /// 옮기는 것: 모든 루트 오브젝트(DontDestroyOnLoad 포함) · 월드 공간 파티클 · 트레일 · 월드 좌표 LineRenderer.
-    /// 보간 Rigidbody는 옮기는 동안 보간을 잠깐 끔 (옛 위치와 섞여 한 프레임 번지지 않게) → 물리 스텝 두 번 뒤 복구.
-    /// 위치를 따로 저장하는 시스템(탄 · 레이더 추적 · 속도 추정 · 귀환 지점)은 Shifted 이벤트로 같은 만큼 옮긴다.
-    /// 셰이더: 전역 _FloatingOriginOffset (xyz = 누적 이동량, 실제 좌표 = 지금 좌표 + 이것) — 월드 좌표로 무늬를 찍는
-    /// 셰이더(물결 · 캐니언 지형 원거리 색 지도 · Unreal 변환 재질)가 옮김 전후로 무늬가 튀지 않게 더해 씀.
-    /// 정적 배칭된 메시는 옮길 수 없으므로 프로젝트 설정에서 정적 배칭을 끈다 (URP SRP Batcher가 대신).
+    /// Shifts horizontally (x · z) only — the height range is about 2 km, so precision is fine, and absolute y such as altitude · water level stays as-is.
+    /// What moves: all root objects (including DontDestroyOnLoad) · world-space particles · trails · world-space LineRenderers.
+    /// Interpolated Rigidbodies have interpolation briefly turned off during the shift (so the old position does not smear for a frame) → restored after two physics steps.
+    /// Systems that store positions separately (rounds · radar tracks · velocity estimates · home points) shift by the same amount via the Shifted event.
+    /// Shaders: global _FloatingOriginOffset (xyz = accumulated shift, true coords = current coords + this) — added by shaders that stamp patterns in world coordinates
+    /// (ripples · canyon terrain far color map · Unreal-converted materials) so patterns do not jump across a shift.
+    /// Statically batched meshes cannot be moved, so static batching is disabled in the project settings (the URP SRP Batcher takes over).
     /// </summary>
-    [DefaultExecutionOrder(10000)]   // 모든 LateUpdate(HUD 포함) 뒤, 렌더 직전
+    [DefaultExecutionOrder(10000)]   // after every LateUpdate (including the HUD), right before rendering
     [DisallowMultipleComponent]
     public sealed class FloatingOrigin : MonoBehaviour
     {
-        [Tooltip("따라갈 대상 (비우면 이 오브젝트 = 플레이어 기체)")]
+        [Tooltip("Target to follow (empty = this object = the player ship)")]
         public Transform focus;
-        [Tooltip("원점에서 수평으로 이만큼(m) 멀어지면 월드를 옮김")]
+        [Tooltip("Shifts the world when this far (m) horizontally from the origin")]
         [Min(100f)] public float threshold = 2000f;
 
         public static readonly int OffsetId = Shader.PropertyToID("_FloatingOriginOffset");
 
-        /// <summary>PlayerHull이 플레이어 기체에 자동으로 붙일지 (테스트는 끔 — 절대 좌표를 쓰는 테스트가 있음).</summary>
+        /// <summary>Whether PlayerHull attaches it to the player ship automatically (off in tests — some tests use absolute coordinates).</summary>
         public static bool AutoAttach = true;
 
-        /// <summary>월드 위치를 저장해 두는 시스템용: 옮긴 양 (모든 월드 좌표에 더할 값, y = 0).</summary>
+        /// <summary>For systems that store world positions: the shift amount (add to every world coordinate, y = 0).</summary>
         public static event Action<Vector3> Shifted;
 
-        /// <summary>누적 이동량 (실제 좌표 = 지금 좌표 + Offset). double로 누적 — 아주 멀리 가도 오차 없음.</summary>
+        /// <summary>Accumulated shift (true coords = current coords + Offset). Accumulated in double — no error even very far away.</summary>
         public static Vector3 Offset => new Vector3((float)offsetX, 0f, (float)offsetZ);
         public static int ShiftCount { get; private set; }
         public static FloatingOrigin Instance { get; private set; }
@@ -51,17 +51,17 @@ namespace DeltaAux.Flight
         Coroutine restore;
 
         /// <summary>
-        /// 옮기지 않을 루트 (월드와 상관없는 원격 무대 — 계기 창 · AR 면을 렌더 텍스처로 찍는 y −20 km 무대).
-        /// 같이 옮기면 이동할 때마다 그 무대가 원점에서 점점 멀어져 오히려 정밀도가 나빠짐.
+        /// Roots that are not shifted (remote stages unrelated to the world — the stage at y −20 km where instrument windows · AR faces are captured into render textures).
+        /// Shifting them along would move that stage further from the origin with every shift, making precision worse.
         /// </summary>
         public static void Exempt(Transform root)
         {
             if (root != null) exempt.Add(root);
         }
 
-        /// <summary>지금 좌표 → 실제(옮기기 전 기준) 좌표.</summary>
+        /// <summary>Current coordinates → true (pre-shift) coordinates.</summary>
         public static Vector3 ToTrue(Vector3 p) => p + Offset;
-        /// <summary>실제 좌표 → 지금 좌표.</summary>
+        /// <summary>True coordinates → current coordinates.</summary>
         public static Vector3 FromTrue(Vector3 p) => p - Offset;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -79,7 +79,7 @@ namespace DeltaAux.Flight
         {
             if (Instance != null && Instance != this)
             {
-                Debug.LogWarning($"[FloatingOrigin] 이미 {Instance.name}에 있음 — {name}의 것은 끔");
+                Debug.LogWarning($"[FloatingOrigin] Already on {Instance.name} — disabling the one on {name}");
                 enabled = false;
                 return;
             }
@@ -100,13 +100,13 @@ namespace DeltaAux.Flight
             if (p.x * p.x + p.z * p.z > threshold * threshold) Shift(new Vector3(-p.x, 0f, -p.z));
         }
 
-        /// <summary>월드 전체를 delta만큼 옮김 (y는 무시).</summary>
+        /// <summary>Shifts the whole world by delta (y ignored).</summary>
         public void Shift(Vector3 delta)
         {
             delta.y = 0f;
             if (delta.sqrMagnitude < 1e-6f) return;
 
-            // 1) 보간 Rigidbody: 잠깐 보간 끔 (이전 물리 자세가 옛 위치라 섞이지 않게)
+            // 1) interpolated Rigidbodies: briefly turn off interpolation (the previous physics pose is at the old position, so do not blend)
             if (restore != null) { StopCoroutine(restore); RestoreInterpolation(); }
             foreach (var rb in FindObjectsByType<Rigidbody>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
@@ -116,13 +116,13 @@ namespace DeltaAux.Flight
                 rb.interpolation = RigidbodyInterpolation.None;
             }
 
-            // 2) 루트 오브젝트
+            // 2) root objects
             CollectRoots();
             exempt.RemoveWhere(t => t == null);
             foreach (var go in roots)
                 if (go != null && !exempt.Contains(go.transform)) go.transform.position += delta;
 
-            // 3) 월드 공간에 남는 것: 파티클 · 트레일 · 선
+            // 3) things left in world space: particles · trails · lines
             foreach (var ps in FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
             {
                 if (ps.main.simulationSpace != ParticleSystemSimulationSpace.World) continue;
@@ -153,7 +153,7 @@ namespace DeltaAux.Flight
             }
             Physics.SyncTransforms();
 
-            // 4) 누적 · 셰이더 · 위치를 저장해 둔 시스템
+            // 4) accumulation · shader · systems that stored positions
             offsetX -= delta.x;
             offsetZ -= delta.z;
             ShiftCount++;
@@ -167,7 +167,7 @@ namespace DeltaAux.Flight
         IEnumerator RestoreAfterPhysics()
         {
             yield return new WaitForFixedUpdate();
-            yield return new WaitForFixedUpdate();   // 이전 · 현재 물리 자세가 모두 새 좌표가 된 뒤
+            yield return new WaitForFixedUpdate();   // after both the previous and current physics poses are in the new coordinates
             RestoreInterpolation();
             restore = null;
         }
@@ -188,7 +188,7 @@ namespace DeltaAux.Flight
                 var s = SceneManager.GetSceneAt(i);
                 if (s.isLoaded) roots.AddRange(s.GetRootGameObjects());
             }
-            // DontDestroyOnLoad 씬 (BulletSystem 등 — sceneCount에 안 들어감)
+            // DontDestroyOnLoad scene (BulletSystem etc. — not included in sceneCount)
             Scene ddol;
             if (gameObject.scene.name == "DontDestroyOnLoad") ddol = gameObject.scene;
             else

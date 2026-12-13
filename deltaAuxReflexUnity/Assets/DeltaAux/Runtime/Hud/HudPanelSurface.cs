@@ -4,10 +4,10 @@ using UnityEngine.UI;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 콕핏 곡면 패널 하나의 그리기 면.
-    ///   Screen Space - Camera 캔버스 ← 전용 직교 카메라 → RenderTexture (밉맵 없음 · MSAA 4x 기본)
-    /// 캔버스 단위 = RenderTexture 픽셀. 카메라는 HudPanel 레이어만 보고, 패널마다 멀리 떨어진 "무대"에 있어
-    /// 서로 · 월드와 섞이지 않는다. 결과 텍스처는 CurvedDisplayMesh가 HudPanel 셰이더로 곡면에 붙인다.
+    /// Drawing surface for one curved cockpit panel.
+    ///   Screen Space - Camera canvas ← dedicated orthographic camera → RenderTexture (no mipmaps · MSAA 4x by default)
+    /// Canvas units = RenderTexture pixels. The camera only sees the HudPanel layer, and each panel sits on a distant "stage",
+    /// so panels never mix with each other or the world. CurvedDisplayMesh maps the result texture onto the curve with the HudPanel shader.
     /// </summary>
     public sealed class HudPanelSurface : HudSurface
     {
@@ -35,7 +35,7 @@ namespace DeltaAux.Hud
 
             stage = new GameObject(name + " Stage") { layer = layer };
             stage.transform.position = stagePosition;
-            DeltaAux.Flight.FloatingOrigin.Exempt(stage.transform);   // 월드와 무관한 원격 무대 — 월드 이동에서 뺌
+            DeltaAux.Flight.FloatingOrigin.Exempt(stage.transform);   // remote stage unrelated to the world — excluded from world shifts
 
             var camGo = new GameObject("PanelCamera") { layer = layer };
             camGo.transform.SetParent(stage.transform, false);
@@ -43,7 +43,7 @@ namespace DeltaAux.Hud
             camera.orthographic = true;
             camera.orthographicSize = height * 0.5f;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(0f, 0f, 0f, 0f);   // 투명 → 패널 셰이더가 알파로 합성
+            camera.backgroundColor = new Color(0f, 0f, 0f, 0f);   // transparent → the panel shader composites by alpha
             camera.cullingMask = 1 << layer;
             camera.nearClipPlane = 0.01f;
             camera.farClipPlane = 4f;

@@ -5,9 +5,9 @@ for idx in range(5):
     if cap.isOpened():
         ret, frame = cap.read()
         if ret and frame is not None:
-            print(f"[성공] 카메라 인덱스 {idx}: 해상도 {frame.shape[1]}x{frame.shape[0]}")
+            print(f"[OK] camera index {idx}: resolution {frame.shape[1]}x{frame.shape[0]}")
         else:
-            print(f"[열림/프레임없음] 카메라 인덱스 {idx}")
+            print(f"[opened / no frame] camera index {idx}")
         cap.release()
     else:
-        print(f"[닫힘] 카메라 인덱스 {idx}")
+        print(f"[closed] camera index {idx}")

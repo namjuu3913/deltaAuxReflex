@@ -7,20 +7,20 @@ namespace DeltaAux.Combat
     public enum CountermeasureType { Chaff, Flare }
 
     /// <summary>
-    /// 기만체 하나 (채프 구름 / 플레어). 물리 엔진 없이 직접 이동: 투하 속도 → 강한 공기 저항으로 금방 멈춤(채프는 거의 즉시).
-    ///   · 채프: 레이더 반사(RadarStrength, m² 상당)가 0.25 s 만에 피었다가 수명 동안 줄어듦. 속도가 금방 0 → 도플러상 "멈춘 물체"
-    ///     → 표적이 빔 기동(접근 속도 ≈ 0)할 때 겹쳐야 레이더가 넘어감.
-    ///   · 플레어: 열(HeatStrength)이 즉시 최대 → 연소 시간 동안 감소. 중력으로 떨어짐.
-    /// 레이더(RadarSensor) · IR 탐색기(MissileController)가 All 목록을 훑는다.
+    /// One countermeasure (chaff cloud / flare). Moves directly without the physics engine: ejection velocity → stops quickly from strong drag (chaff almost instantly).
+    ///   · chaff: radar return (RadarStrength, ~m²) blooms within 0.25 s then decays over its lifetime. Velocity drops to 0 fast → a "stationary object" in Doppler terms
+    ///     → the radar only switches to it if it overlaps while the target beams (closing speed ≈ 0).
+    ///   · flare: heat (HeatStrength) peaks immediately → decays over the burn time. Falls under gravity.
+    /// Radar (RadarSensor) · IR seekers (MissileController) scan the All list.
     /// </summary>
     public sealed class Countermeasure : MonoBehaviour
     {
         public CountermeasureType type;
         public Faction faction;
         public float lifetime = 4f;
-        [Tooltip("채프: 최대 반사 면적 (m²) / 플레어: 최대 열 세기 (전투기 = 1)")]
+        [Tooltip("Chaff: max radar cross-section (m²) / flare: max heat intensity (fighter = 1)")]
         public float peakStrength = 60f;
-        [Tooltip("공기 저항 (1/s) — 속도가 e^(-drag·t)로 줄어듦")]
+        [Tooltip("Air drag (1/s) — velocity decays as e^(-drag·t)")]
         public float drag = 3f;
         public float gravity = 9.81f;
 
@@ -32,7 +32,7 @@ namespace DeltaAux.Combat
         public float Age { get; private set; }
         public bool Alive => this != null && Age < lifetime;
 
-        /// <summary>지금 세기 0..peak (채프: 반사 면적 · 플레어: 열).</summary>
+        /// <summary>Current intensity 0..peak (chaff: RCS · flare: heat).</summary>
         public float Strength
         {
             get
@@ -55,7 +55,7 @@ namespace DeltaAux.Combat
         Transform flareDot;
         Material dotMat;
 
-        /// <summary>기만체 투하.</summary>
+        /// <summary>Drops a countermeasure.</summary>
         public static Countermeasure Spawn(CountermeasureType type, Faction faction, Vector3 pos, Vector3 velocity)
         {
             var go = new GameObject(type == CountermeasureType.Chaff ? "Chaff" : "Flare");
@@ -81,7 +81,7 @@ namespace DeltaAux.Combat
             transform.position += Velocity * dt;
             if (Age >= lifetime)
             {
-                enabled = false;   // 목록에서 빠짐 (연기는 잠깐 남음)
+                enabled = false;   // removed from the list (smoke lingers briefly)
                 if (cloud != null) cloud.Stop(true, ParticleSystemStopBehavior.StopEmitting);
                 if (flareDot != null) flareDot.gameObject.SetActive(false);
                 Destroy(gameObject, 3f);
@@ -91,7 +91,7 @@ namespace DeltaAux.Combat
         void Update()
         {
             if (flareDot == null || dotMat == null) return;
-            // 플레어 불빛: 세기에 따라 깜빡이며 어두워짐, 멀리서도 점으로 보이게 거리 비례 최소 크기
+            // flare light: flickers and dims with intensity; minimum size proportional to distance so it stays a visible dot far away
             float k = Mathf.Clamp01(Strength / Mathf.Max(peakStrength, 0.01f));
             var cam = Camera.main;
             float d = cam != null ? Vector3.Distance(cam.transform.position, transform.position) : 50f;
@@ -117,7 +117,7 @@ namespace DeltaAux.Combat
                 r.SetPropertyBlock(mpb);
                 flareDot = dot.transform;
             }
-            // 연기: 채프 = 은빛 구름 / 플레어 = 흰 연기 꼬리 (월드 공간, 상한 낮게)
+            // smoke: chaff = silvery cloud / flare = white smoke trail (world space, low cap)
             var psGo = new GameObject("Smoke");
             psGo.transform.SetParent(transform, false);
             cloud = psGo.AddComponent<ParticleSystem>();

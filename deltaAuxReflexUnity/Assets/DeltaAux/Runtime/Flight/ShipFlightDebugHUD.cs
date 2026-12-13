@@ -4,9 +4,9 @@ using UnityEngine;
 namespace DeltaAux.Flight
 {
     /// <summary>
-    /// 비행 상태 표시 (데스크톱 창 전용, 임시 — 본 HUD는 VR 월드 공간 HUD로 따로 만든다).
-    /// 오른쪽 위: 속력 · 최고속 · FBW 상태 · 부스트 · Bio 상태. 화면 중앙: 조준 십자.
-    /// Tab(디버그 토글)으로 숨김.
+    /// Flight status display (desktop window only, temporary — the real HUD is a separate VR world-space HUD).
+    /// Top right: speed · top speed · FBW state · boost · Bio state. Screen center: aim cross.
+    /// Hidden with Tab (debug toggle).
     /// </summary>
     [RequireComponent(typeof(ShipFlight))]
     public sealed class ShipFlightDebugHUD : MonoBehaviour
@@ -53,7 +53,7 @@ namespace DeltaAux.Flight
                 ? "<color=#77ddff>BOOST</color>"
                 : $"boost {ship.BoostTimeLeft:0.0}s");
 
-            // 조준 십자 (화면 중앙)
+            // aim cross (screen center)
             float cx = Screen.width * 0.5f, cy = Screen.height * 0.5f;
             GUI.Box(new Rect(cx - 10, cy - 1, 20, 2), GUIContent.none);
             GUI.Box(new Rect(cx - 1, cy - 10, 2, 20), GUIContent.none);

@@ -11,10 +11,10 @@ using UnityEngine.TestTools;
 namespace DeltaAux.Tests
 {
     /// <summary>
-    /// 지상 방공 (SPAAG · MANPADS) × 위협 관리자(RWR · IRST) × AI 회피.
-    ///   SPAAG: 레이더 모드 1차 리드 · 점사 · RWR "AAA" / 노치 · 클러터 → 광학 전환 (레이더 침묵, RWR 무경보, 근접 탄을 본 뒤에만 AAA_Optical)
-    ///   MANPADS: 발사 전 무경보 · 1.5 s 적외선 락 → 발사, 모터 연소 중 IRST "IR" / 플레어 확률 (꼬리 · 최대 추력 ↓, 측면 · 저추력 ↑)
-    ///   AI: MANPADS IRST 감지 → 즉시 플레어 + 급선회 계획, 대공포 사선 → 측면 요동, 레이어가 막으면 아무것도 안 함
+    /// Ground air defense (SPAAG · MANPADS) × threat manager (RWR · IRST) × AI evasion.
+    ///   SPAAG: radar mode first-order lead · bursts · RWR "AAA" / notch · clutter → optical switch (radar silent, no RWR warning, AAA_Optical only after seeing near-miss rounds)
+    ///   MANPADS: no warning before launch · 1.5 s infrared lock → launch, IRST "IR" while the motor burns / flare probability (tail · max thrust ↓, side · low thrust ↑)
+    ///   AI: MANPADS IRST detection → immediate flares + hard-turn plan, AAA line of fire → lateral jink, nothing when the layer blocks it
     /// </summary>
     public sealed class AirDefenseTests
     {
@@ -33,7 +33,7 @@ namespace DeltaAux.Tests
         public void SetUp()
         {
             prevScale = Time.timeScale;
-            Time.timeScale = 4f;   // 시뮬레이션 시간만 빨리 (물리 틱 그대로)
+            Time.timeScale = 4f;   // speeds up simulation time only (physics tick unchanged)
         }
 
         [TearDown]
@@ -54,7 +54,7 @@ namespace DeltaAux.Tests
             for (int i = 0; i < n; i++) yield return new WaitForFixedUpdate();
         }
 
-        /// <summary>표적 기체 (Default 레이어 · 구 충돌체 · 등속). threats = ThreatManager(+ SignatureProfile) 붙임.</summary>
+        /// <summary>Target ship (Default layer · sphere collider · constant velocity). threats = attaches ThreatManager (+ SignatureProfile).</summary>
         Targetable Plane(Vector3 pos, Vector3 vel, bool threats = true, float radius = 2f)
         {
             var go = Track(new GameObject("Plane"));
@@ -106,7 +106,7 @@ namespace DeltaAux.Tests
             return m;
         }
 
-        /// <summary>조건이 참이 될 때까지 (시뮬레이션 초 한도). 참이면 true.</summary>
+        /// <summary>Until the condition becomes true (simulation-seconds limit). true if it did.</summary>
         static IEnumerator Until(System.Func<bool> cond, float seconds, bool[] result)
         {
             float t = 0f;
@@ -131,20 +131,20 @@ namespace DeltaAux.Tests
             var s = Spaag(Vector3.zero);
             var ok = new bool[1];
             yield return Until(() => s.Mode == SpaagMode.Radar, 2f, ok);
-            Assert.IsTrue(ok[0], $"레이더 락온 ({s.Status})");
+            Assert.IsTrue(ok[0], $"radar lock ({s.Status})");
             Assert.AreEqual(plane, s.Target);
             Assert.IsTrue(s.RadarLocking(plane));
 
-            // RWR: 대공포 레이더 = AAA (일반 레이더 락이 아님)
+            // RWR: AAA radar = AAA (not a generic radar lock)
             tm.Refresh();
             Assert.AreEqual(1, tm.CountOf(ThreatCategory.AAA_Radar));
-            Assert.AreEqual(0, tm.CountOf(ThreatCategory.RadarLock), "대공포 레이더는 AAA로만");
+            Assert.AreEqual(0, tm.CountOf(ThreatCategory.RadarLock), "AAA radar only as AAA");
             Assert.AreEqual(ThreatDetection.Rwr, tm.Threats.First(x => x.Category == ThreatCategory.AAA_Radar).DetectedBy);
             Assert.IsTrue(tm.IsSpiked);
             Assert.IsTrue(RwrSymbols.TryAaa(s.GetComponent<Targetable>(), plane.Position, plane, out bool show, out bool locked));
-            Assert.IsTrue(show && locked, "RWR AAA 락온 표시");
+            Assert.IsTrue(show && locked, "RWR AAA lock shown");
 
-            // 점사: 연속 사격은 burstTime 이하, 사이에 냉각
+            // bursts: continuous fire at most burstTime, with cooldown in between
             float streak = 0f, longest = 0f;
             bool sawCool = false, fired = false;
             for (float t = 0f; t < 7f; t += Time.fixedDeltaTime)
@@ -155,24 +155,24 @@ namespace DeltaAux.Tests
                 if (fired && s.InBurstCooldown) sawCool = true;
                 if (s.LastLead.valid && s.Mode == SpaagMode.Radar)
                 {
-                    // 1차 예측: 만나는 점 = 추적 위치 + 추적 속도 × 비행 시간
+                    // first-order prediction: meeting point = track position + track velocity × flight time
                     Assert.Less(Vector3.Distance(s.LastLead.interceptPoint, s.TrackPosition + s.TrackVelocity * s.LastLead.timeOfFlight), 0.05f);
                 }
             }
-            Assert.IsTrue(fired, $"사격 ({s.Status})");
-            Assert.LessOrEqual(longest, s.burstTime + 2f * Time.fixedDeltaTime, "점사 시간 제한");
-            Assert.IsTrue(sawCool, "점사 뒤 냉각");
-            Assert.Greater(plane.GetComponent<Dummy>().hits, 0, "등속 표적은 레이더 리드로 맞음");
+            Assert.IsTrue(fired, $"firing ({s.Status})");
+            Assert.LessOrEqual(longest, s.burstTime + 2f * Time.fixedDeltaTime, "burst time limit");
+            Assert.IsTrue(sawCool, "cooldown after a burst");
+            Assert.Greater(plane.GetComponent<Dummy>().hits, 0, "a constant-velocity target is hit with radar lead");
 
             tm.Refresh();
             var aaa = tm.Threats.FirstOrDefault(x => x.Category == ThreatCategory.AAA_Radar);
-            Assert.AreEqual(EvasionManeuver.Jink, aaa.RecommendedManeuver, "대공포 → 측면 요동 권고");
+            Assert.AreEqual(EvasionManeuver.Jink, aaa.RecommendedManeuver, "AAA → lateral jink advised");
         }
 
         [UnityTest]
         public IEnumerator Spaag_NotchOrClutter_SwitchesToOptical_RadarSilent()
         {
-            // 높은 곳의 대공포가 내려다봄 (배경 = 지면, 표적 AGL 100 m — 클러터 · 노치 조건)
+            // AAA on high ground looking down (background = ground, target AGL 100 m — clutter · notch conditions)
             var plane = Plane(new Vector3(0f, 100f, 1000f), new Vector3(0f, 0f, -60f), true, 1f);
             var tm = plane.GetComponent<ThreatManager>();
             var s = Spaag(new Vector3(0f, 600f, 0f), 0.01f, -45f);
@@ -180,25 +180,25 @@ namespace DeltaAux.Tests
             s.ModeChanged += (a, b) => modes.Add((a, b));
             var ok = new bool[1];
             yield return Until(() => s.Mode != SpaagMode.Search, 2f, ok);
-            Assert.IsTrue(ok[0], $"접근 중(도플러 큼)이면 레이더로 잡음 ({s.Status})");
+            Assert.IsTrue(ok[0], $"caught on radar while approaching (large Doppler) ({s.Status})");
 
-            // 빔 기동 (시선 속도 ≈ 0) → 도플러 노치 / 클러터 → 광학
+            // beam maneuver (LOS speed ≈ 0) → Doppler notch / clutter → optical
             plane.GetComponent<Rigidbody>().linearVelocity = new Vector3(25f, 0f, 0f);
             yield return Until(() => s.Mode == SpaagMode.Optical, 4f, ok);
-            Assert.IsTrue(ok[0], $"광학 전환 ({s.Status})");
-            Assert.IsTrue(modes.Any(m => m.to == SpaagMode.Optical), "모드 전환 이벤트");
-            Assert.IsFalse(s.Radar.Emitting, "광학 모드: 레이더 침묵");
+            Assert.IsTrue(ok[0], $"optical switch ({s.Status})");
+            Assert.IsTrue(modes.Any(m => m.to == SpaagMode.Optical), "mode change event");
+            Assert.IsFalse(s.Radar.Emitting, "optical mode: radar silent");
             Assert.IsFalse(s.RadarLocking(plane));
-            Assert.AreEqual(s.opticalRange, s.CurrentRange, "광학 사거리");
-            Assert.AreEqual(s.dispersionMoa * s.opticalDispersionMultiplier, s.Guns[0].dispersionMoa, 1e-4f, "광학: 분산 ↑");
+            Assert.AreEqual(s.opticalRange, s.CurrentRange, "optical range");
+            Assert.AreEqual(s.dispersionMoa * s.opticalDispersionMultiplier, s.Guns[0].dispersionMoa, 1e-4f, "optical: dispersion ↑");
 
-            // RWR: AAA 없음
+            // RWR: no AAA
             tm.Refresh();
             Assert.AreEqual(0, tm.CountOf(ThreatCategory.AAA_Radar));
             Assert.IsTrue(RwrSymbols.TryAaa(s.GetComponent<Targetable>(), plane.Position, plane, out bool show, out _));
-            Assert.IsFalse(show, "광학 모드는 RWR 무경보");
+            Assert.IsFalse(show, "optical mode gives no RWR warning");
 
-            // 근접 탄을 보기 전엔 광학 사격도 모름 → 본 뒤 AAA_Optical (Visual)
+            // optical fire is unknown until a near miss is seen → after seeing it, AAA_Optical (Visual)
             bool seenBefore = false;
             for (float t = 0f; t < 6f && s.LastNearMissTarget != plane; t += Time.fixedDeltaTime)
             {
@@ -210,13 +210,13 @@ namespace DeltaAux.Tests
                     seenBefore |= tm.CountOf(ThreatCategory.AAA_Optical) > 0;
                 }
             }
-            Assert.IsFalse(seenBefore, "근접 탄 전에는 광학 사격 경보 없음");
-            Assert.AreEqual(plane, s.LastNearMissTarget, $"광학 사격 근접 탄 ({s.Status})");
+            Assert.IsFalse(seenBefore, "no optical fire warning before a near miss");
+            Assert.AreEqual(plane, s.LastNearMissTarget, $"optical fire near miss ({s.Status})");
             tm.Refresh();
             if (s.IsEngaging(plane))
             {
                 var th = tm.Threats.First(x => x.Category == ThreatCategory.AAA_Optical);
-                Assert.AreEqual(ThreatDetection.Visual, th.DetectedBy, "눈으로 본 근접 탄");
+                Assert.AreEqual(ThreatDetection.Visual, th.DetectedBy, "near miss seen by eye");
                 Assert.AreEqual(EvasionManeuver.Jink, th.RecommendedManeuver);
             }
         }
@@ -228,14 +228,14 @@ namespace DeltaAux.Tests
             var s = Spaag(new Vector3(0f, 600f, 0f), 0.01f, -45f);
             var ok = new bool[1];
             yield return Until(() => s.Mode == SpaagMode.Optical, 4f, ok);
-            Assert.IsTrue(ok[0], $"노치 표적 → 광학 ({s.Status})");
-            var wall = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));   // 지형 차폐 (Default 레이어)
+            Assert.IsTrue(ok[0], $"notched target → optical ({s.Status})");
+            var wall = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));   // terrain masking (Default layer)
             wall.transform.position = new Vector3(0f, 350f, 450f);
             wall.transform.localScale = new Vector3(400f, 60f, 4f);
             Physics.SyncTransforms();
-            Assert.IsFalse(s.OpticalVisible(plane), "지형 뒤 → 광학으로도 안 보임");
+            Assert.IsFalse(s.OpticalVisible(plane), "behind terrain → not visible optically either");
             yield return Fixed(3);
-            Assert.AreNotEqual(SpaagMode.Optical, s.Mode, "지형 차폐 → 광학 추적 상실");
+            Assert.AreNotEqual(SpaagMode.Optical, s.Mode, "terrain masking → optical track lost");
         }
 
         // ─────────────────────────────────────────────
@@ -252,32 +252,32 @@ namespace DeltaAux.Tests
             float launchT = -1f, t = 0f;
             site.MissileLaunched += m => { launched = m; launchT = t; };
 
-            yield return Fixed(20);   // 탐색 · 락 진행 중
+            yield return Fixed(20);   // search · lock in progress
             t = 20 * Time.fixedDeltaTime;
-            Assert.IsTrue(site.IsLocking, $"적외선 락 진행 ({site.Status})");
-            Assert.IsNull(launched, "1.5 s 전엔 발사 안 함");
+            Assert.IsTrue(site.IsLocking, $"infrared lock in progress ({site.Status})");
+            Assert.IsNull(launched, "no launch before 1.5 s");
             tm.Refresh();
-            Assert.AreEqual(0, tm.Count, "발사 전: 패시브 적외선 → 경보 없음");
-            Assert.IsTrue(RwrSymbols.IsPassive(site.GetComponent<Targetable>()), "사수는 RWR에 안 나옴");
+            Assert.AreEqual(0, tm.Count, "before launch: passive infrared → no warning");
+            Assert.IsTrue(RwrSymbols.IsPassive(site.GetComponent<Targetable>()), "the gunner doesn't show on RWR");
 
             while (launched == null && t < 4f)
             {
                 yield return new WaitForFixedUpdate();
                 t += Time.fixedDeltaTime;
             }
-            Assert.IsNotNull(launched, "락 유지 → 발사");
-            Assert.GreaterOrEqual(launchT, site.lockTime - 0.3f, "락 시간 ≈ 1.5 s 뒤 발사");
+            Assert.IsNotNull(launched, "lock held → launch");
+            Assert.GreaterOrEqual(launchT, site.lockTime - 0.3f, "launch after lock time ≈ 1.5 s");
             Assert.AreEqual(ThreatCategory.MANPADS_IR, launched.Category);
 
             yield return Fixed(3);
             tm.Refresh();
             Assert.IsTrue(launched.IsMotorBurning);
             var th = tm.Threats.First(x => x.Category == ThreatCategory.MANPADS_IR);
-            Assert.IsTrue((th.DetectedBy & ThreatDetection.Irst) != 0, "모터 화염 → IRST");
-            Assert.AreEqual(EvasionManeuver.Break, th.RecommendedManeuver, "플레어 + 급선회 권고");
+            Assert.IsTrue((th.DetectedBy & ThreatDetection.Irst) != 0, "motor plume → IRST");
+            Assert.AreEqual(EvasionManeuver.Break, th.RecommendedManeuver, "flares + hard turn advised");
             Assert.IsTrue(tm.Detects(launched));
             Assert.IsTrue(RwrSymbols.MissileShown(launched, tm));
-            Assert.AreEqual(RwrSymbols.Ir, RwrSymbols.MissileLabel(launched), "RWR 기호 IR");
+            Assert.AreEqual(RwrSymbols.Ir, RwrSymbols.MissileLabel(launched), "RWR symbol IR");
         }
 
         [UnityTest]
@@ -289,16 +289,16 @@ namespace DeltaAux.Tests
             var high = Plane(new Vector3(0f, 2700f, 800f), Vector3.zero, false);
             yield return Fixed(1);
             Assert.IsTrue(site.CanEngage(near));
-            Assert.IsFalse(site.CanEngage(far), "3 km 밖");
-            Assert.IsFalse(site.CanEngage(high), "고도 제한 2500 m 위");
+            Assert.IsFalse(site.CanEngage(far), "beyond 3 km");
+            Assert.IsFalse(site.CanEngage(high), "above the 2500 m altitude limit");
             var wall = Track(GameObject.CreatePrimitive(PrimitiveType.Cube));
             wall.transform.position = new Vector3(0f, 300f, 750f);
             wall.transform.localScale = new Vector3(200f, 200f, 4f);
             Physics.SyncTransforms();
-            Assert.IsFalse(site.CanEngage(near), "시야가 가리면 락 불가");
+            Assert.IsFalse(site.CanEngage(near), "can't lock with the view blocked");
         }
 
-        /// <summary>표적(+Z를 보는 기체) 뒤 · 옆에서 같은 거리로 쏜 MANPADS에 플레어 하나 → 판정 확률.</summary>
+        /// <summary>One flare against a MANPADS fired from the same distance behind · beside the target (ship facing +Z) → check probability.</summary>
         IEnumerator FlareRoll(Vector3 offset, float throttle, float[] chance, bool[] decoyed, float sideBonus = -1f)
         {
             var plane = Plane(new Vector3(0f, 1500f, 0f), new Vector3(0f, 0f, 120f));
@@ -310,7 +310,7 @@ namespace DeltaAux.Tests
             var m = MissileController.Launch(d, Faction.Enemy, p, Quaternion.LookRotation(plane.Position - p), (plane.Position - p).normalized * 300f, plane, null, 5);
             yield return Fixed(15);
             plane.GetComponent<SignatureProfile>().SetThrottleForTest(throttle);
-            Assert.AreEqual(plane, m.target, "적외선 추적 중");
+            Assert.AreEqual(plane, m.target, "infrared tracking");
             var flare = Countermeasure.Spawn(CountermeasureType.Flare, Faction.Player, plane.Position, plane.GetComponent<Rigidbody>().linearVelocity);
             yield return Fixed(3);
             chance[0] = m.LastFlareChance;
@@ -326,22 +326,22 @@ namespace DeltaAux.Tests
             var cRear = new float[1];
             var cSide = new float[1];
             var dec = new bool[1];
-            yield return FlareRoll(new Vector3(0f, 0f, -1200f), 1f, cRear, dec);    // 꼬리 · 최대 추력
-            yield return FlareRoll(new Vector3(1200f, 0f, 0f), 0f, cSide, dec);     // 측면 · 저추력
-            Assert.GreaterOrEqual(cRear[0], 0f, "플레어 판정이 일어남");
-            Assert.Greater(cSide[0], cRear[0], $"측면 · 저추력({cSide[0]:0.00}) > 꼬리 · 최대 추력({cRear[0]:0.00})");
+            yield return FlareRoll(new Vector3(0f, 0f, -1200f), 1f, cRear, dec);    // tail · max thrust
+            yield return FlareRoll(new Vector3(1200f, 0f, 0f), 0f, cSide, dec);     // side · low thrust
+            Assert.GreaterOrEqual(cRear[0], 0f, "a flare check happened");
+            Assert.Greater(cSide[0], cRear[0], $"side · low thrust ({cSide[0]:0.00}) > tail · max thrust ({cRear[0]:0.00})");
 
-            // 확률을 끝까지 올리면 실제로 플레어로 전이 (기만)
+            // with the probability maxed out it actually transfers to the flare (deception)
             var c = new float[1];
             yield return FlareRoll(new Vector3(1200f, 0f, 0f), 0f, c, dec, 2f);
-            Assert.IsTrue(dec[0], $"플레어로 전이 (p={c[0]:0.00})");
+            Assert.IsTrue(dec[0], $"transferred to the flare (p={c[0]:0.00})");
         }
 
         // ─────────────────────────────────────────────
-        //  AI 회피 연동
+        //  AI evasion integration
         // ─────────────────────────────────────────────
 
-        /// <summary>회피 시험 기체 (SamEvasionTests와 같은 구성 + ThreatManager · SignatureProfile).</summary>
+        /// <summary>Evasion test ship (same setup as SamEvasionTests + ThreatManager · SignatureProfile).</summary>
         GameObject Ship(AssistLayer layer, Vector3 pos, Vector3 dir, float speed)
         {
             var go = Track(new GameObject("AdShip"));
@@ -385,19 +385,19 @@ namespace DeltaAux.Tests
             adv.AirDefenseReaction += (r, _) => reactions.Add(r);
             adv.BreakExecuted += b => { if (b.executed) plans.Add(b.plan); };
             var site = Manpads(Vector3.zero);
-            site.missile.flareSeduceChance = 0f;   // 이 시험은 회피 계획만 (플레어 전이로 미사일이 빠지면 급선회가 안 나옴)
-            yield return Fixed(40);                // FBW 모드 보간
+            site.missile.flareSeduceChance = 0f;   // this test is about the evasion plan only (if a flare diverts the missile, no hard turn happens)
+            yield return Fixed(40);                // FBW mode blending
             var m = site.ForceLaunch(ship.GetComponent<Targetable>());
             Assert.IsNotNull(m);
             yield return Fixed(6);
-            Assert.Contains("manpads_irst", reactions, "IRST 발사 감지 → 반사 반응");
-            Assert.AreEqual(1, adv.ManpadsReflexCount, "NIL 없이 바로 arm");
-            Assert.Less(disp.flares, flares0, "즉시 플레어");
+            Assert.Contains("manpads_irst", reactions, "IRST launch detection → reflex reaction");
+            Assert.AreEqual(1, adv.ManpadsReflexCount, "armed right away without NIL");
+            Assert.Less(disp.flares, flares0, "immediate flares");
 
             var ok = new bool[1];
             yield return Until(() => plans.Count > 0 || m == null || m.Done, 8f, ok);
-            Assert.IsTrue(plans.Count > 0, "급선회 실행");
-            Assert.AreEqual("B+C(IR)", plans[0], "IR: 플레어 + 다단 급선회 (노치 아님)");
+            Assert.IsTrue(plans.Count > 0, "hard turn executed");
+            Assert.AreEqual("B+C(IR)", plans[0], "IR: flares + multi-stage hard turn (not notch)");
         }
 
         [UnityTest]
@@ -405,17 +405,17 @@ namespace DeltaAux.Tests
         {
             var ship = Ship(AssistLayer.L3_ActiveAI, new Vector3(-500f, 450f, 1100f), Vector3.right, 150f);
             var adv = ship.GetComponent<ThreatAdvisor>();
-            adv.aaaJinkEnabled = true;   // 기본은 끔 — 켰을 때의 동작 확인
+            adv.aaaJinkEnabled = true;   // off by default — checks the behavior when on
             int flares0 = ship.GetComponent<CountermeasureDispenser>().flares, chaff0 = ship.GetComponent<CountermeasureDispenser>().chaff;
             var dirs = new List<Vector3>();
             adv.BreakExecuted += b => { if (b.executed && b.plan == "J(AAA)") dirs.Add(b.dir); };
             var s = Spaag(Vector3.zero);
             var ok = new bool[1];
             yield return Until(() => adv.AaaJinkCount >= 2, 9f, ok);
-            Assert.IsTrue(ok[0], $"대공포 사선 → 측면 요동 2회 이상 ({s.Status}, jinks {adv.AaaJinkCount})");
-            Assert.Less(Vector3.Dot(dirs[0], dirs[1]), 0f, "좌우 번갈아");
-            Assert.AreEqual(flares0, ship.GetComponent<CountermeasureDispenser>().flares, "대공포엔 플레어 안 씀");
-            Assert.AreEqual(chaff0, ship.GetComponent<CountermeasureDispenser>().chaff, "대공포엔 채프 안 씀");
+            Assert.IsTrue(ok[0], $"AAA line of fire → 2 or more lateral jinks ({s.Status}, jinks {adv.AaaJinkCount})");
+            Assert.Less(Vector3.Dot(dirs[0], dirs[1]), 0f, "alternating left/right");
+            Assert.AreEqual(flares0, ship.GetComponent<CountermeasureDispenser>().flares, "no flares against AAA");
+            Assert.AreEqual(chaff0, ship.GetComponent<CountermeasureDispenser>().chaff, "no chaff against AAA");
         }
 
         [UnityTest]
@@ -424,7 +424,7 @@ namespace DeltaAux.Tests
             var ship = Ship(AssistLayer.L3_ActiveAI, new Vector3(-500f, 450f, 1100f), Vector3.right, 150f);
             var adv = ship.GetComponent<ThreatAdvisor>();
             var tm = ship.GetComponent<ThreatManager>();
-            Assert.IsFalse(adv.aaaJinkEnabled, "대공포 AI 회피는 기본 끔");
+            Assert.IsFalse(adv.aaaJinkEnabled, "AI evasion of AAA is off by default");
             var s = Spaag(Vector3.zero);
             bool sawFire = false;
             for (float t = 0f; t < 8f; t += Time.fixedDeltaTime)
@@ -432,8 +432,8 @@ namespace DeltaAux.Tests
                 yield return new WaitForFixedUpdate();
                 sawFire |= tm.Threats.Any(x => x.Category == ThreatCategory.AAA_Radar && !float.IsInfinity(x.TimeToImpact));
             }
-            Assert.IsTrue(sawFire, $"대공포 사격은 위협으로 보고됨 ({s.Status})");
-            Assert.AreEqual(0, adv.AaaJinkCount, "AI는 대공포를 피하지 않음");
+            Assert.IsTrue(sawFire, $"AAA fire is reported as a threat ({s.Status})");
+            Assert.AreEqual(0, adv.AaaJinkCount, "AI doesn't evade AAA");
         }
 
         [UnityTest]
@@ -447,12 +447,12 @@ namespace DeltaAux.Tests
             site.ForceLaunch(ship.GetComponent<Targetable>());
             float t = 0f;
             while (t < 4f) { yield return new WaitForFixedUpdate(); t += Time.fixedDeltaTime; }
-            Assert.AreEqual(0, adv.AaaJinkCount, "L1 평시: AI 회피 없음");
+            Assert.AreEqual(0, adv.AaaJinkCount, "L1 normally: no AI evasion");
             Assert.AreEqual(0, adv.ManpadsReflexCount);
         }
 
         // ─────────────────────────────────────────────
-        //  AI 우선순위
+        //  AI priority
         // ─────────────────────────────────────────────
 
         [UnityTest]
@@ -466,7 +466,7 @@ namespace DeltaAux.Tests
             yield return Fixed(2);
             Assert.AreEqual(ThreatType.Spaag, TargetPriority.Classify(nearAaa));
             Assert.AreEqual(ThreatType.Manpads, TargetPriority.Classify(mp));
-            Assert.Greater(prio.LocalScore(nearAaa), prio.LocalScore(farAaa), "사거리 안 대공포가 더 급함");
+            Assert.Greater(prio.LocalScore(nearAaa), prio.LocalScore(farAaa), "AAA within range is more urgent");
             StringAssert.Contains("SPAAG", prio.Describe(nearAaa));
             StringAssert.Contains("MANPADS", prio.Describe(mp));
         }

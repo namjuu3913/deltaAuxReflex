@@ -1,8 +1,8 @@
-"""서버 테스트 클라이언트: 스키마 확인 → 명령 몇 개 전송 → 숫자/왕복 지연 출력
+"""Server test client: check schema → send a few commands → print numbers / round-trip latency
 
-  python client_test.py                     # 기본 명령 세트
+  python client_test.py                     # default command set
   python client_test.py "break right, missile six o'clock"
-  python client_test.py --bench 200         # 왕복 지연 통계
+  python client_test.py --bench 200         # round-trip latency stats
 """
 from __future__ import annotations
 
@@ -52,8 +52,8 @@ def main() -> None:
             rtt.append((time.perf_counter() - t) * 1000)
             srv.append(HEADER.unpack_from(data)[5])
         rtt.sort(); srv.sort()
-        print(f"{n}회  왕복 p50 {statistics.median(rtt):.2f}ms  p95 {rtt[int(n * .95)]:.2f}ms  max {rtt[-1]:.2f}ms"
-              f"  | 서버 처리 p50 {statistics.median(srv):.2f}ms  max {srv[-1]:.2f}ms")
+        print(f"{n} runs  round-trip p50 {statistics.median(rtt):.2f}ms  p95 {rtt[int(n * .95)]:.2f}ms  max {rtt[-1]:.2f}ms"
+              f"  | server processing p50 {statistics.median(srv):.2f}ms  max {srv[-1]:.2f}ms")
         return
 
     for i, text in enumerate(args or DEFAULT):
@@ -63,7 +63,7 @@ def main() -> None:
         magic, rid, status, _, n, srv_ms = HEADER.unpack_from(data)
         nums = struct.unpack_from(f"<{n}f", data, HEADER.size)
         pairs = "  ".join(f"{s}={v:.2f}" for s, v in zip(slots, nums))
-        print(f"[{rid}] status={status} 서버 {srv_ms:5.2f}ms 왕복 {rtt:5.2f}ms | {text}\n      {pairs}")
+        print(f"[{rid}] status={status} server {srv_ms:5.2f}ms round-trip {rtt:5.2f}ms | {text}\n      {pairs}")
 
 
 if __name__ == "__main__":

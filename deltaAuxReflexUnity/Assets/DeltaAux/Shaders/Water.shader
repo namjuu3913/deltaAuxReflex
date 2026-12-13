@@ -1,8 +1,8 @@
-// 물 표면 (URP, 반투명 1패스, VR Single Pass Instanced 지원).
-//   · 색: 깊이(수면 ~ 물 밑 지형 거리)에 따라 얕은 색 → 깊은 색, 물가는 투명하게 + 거품
-//   · 반사: 반사 프로브 / 하늘(Enviro가 갱신하는 환경광)을 프레넬로 — 비스듬히 볼수록 하늘이 비침
-//   · 해 반사광(스펙큘러) + 그림자, 두 겹 노멀 맵을 흘려 물결
-// 깊이 텍스처 필요 (URP 에셋 Depth Texture 켬 — PC_RPAsset은 켜져 있음). 노멀 맵은 world xz(미터)로 타일.
+// Water surface (URP, single translucent pass, supports VR Single Pass Instanced).
+//   · color: shallow → deep by depth (distance from surface to the terrain below), transparent + foam at the shoreline
+//   · reflection: reflection probe / sky (ambient light updated by the sky system) via Fresnel — more sky at grazing angles
+//   · sun specular + shadows, two scrolling normal maps for ripples
+// Requires the depth texture (Depth Texture on in the URP asset — enabled in PC_RPAsset). Normal maps tile in world xz (meters).
 Shader "DeltaAux/Water"
 {
     Properties
@@ -72,7 +72,7 @@ Shader "DeltaAux/Water"
                 float _ReflectionStrength, _Smoothness, _SunSpecular, _SunSharpness;
                 float _FoamWidth, _FoamTiling;
             CBUFFER_END
-            float4 _FloatingOriginOffset;   // 전역 (FloatingOrigin) — 월드를 옮겨도 물결 · 거품 무늬가 튀지 않게
+            float4 _FloatingOriginOffset;   // global (FloatingOrigin) — ripple and foam patterns do not jump when the world shifts
 
             struct Attributes
             {
@@ -110,7 +110,7 @@ Shader "DeltaAux/Water"
                 half3 n1 = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv1));
                 half3 n2 = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv2));
                 half2 d = (n1.xy + n2.xy) * strength;
-                return normalize(half3(d.x, 1.0, d.y));   // 수평 평면: 접선 공간 xy → 월드 xz
+                return normalize(half3(d.x, 1.0, d.y));   // horizontal plane: tangent-space xy → world xz
             }
 
             half4 frag(Varyings i) : SV_Target
@@ -123,18 +123,18 @@ Shader "DeltaAux/Water"
                 float dist = length(toCam);
                 half3 V = toCam / max(dist, 1e-4);
 
-                // 멀리서는 물결을 줄임 (반복 무늬 · 반짝임 방지)
+                // reduce ripples in the distance (avoids repeating patterns · sparkle)
                 float far = saturate(dist / _FarNormalFade);
                 float2 patternXZ = posWS.xz + _FloatingOriginOffset.xz;
                 half3 N = WaveNormal(patternXZ, _Time.y, _NormalStrength * (1.0 - 0.8 * far));
 
-                // 물 깊이 (시선 방향 두께)
+                // water depth (thickness along the view ray)
                 float2 suv = GetNormalizedScreenSpaceUV(i.positionCS);
                 float sceneEye = LinearEyeDepth(SampleSceneDepth(suv), _ZBufferParams);
                 float surfEye = LinearEyeDepth(posWS, UNITY_MATRIX_V);
                 float thick = max(sceneEye - surfEye, 0.0);
 
-                // 본체 색: 얕은 → 깊은, 해 · 환경광으로 밝힘
+                // body color: shallow → deep, lit by the sun · ambient light
                 Light sun = GetMainLight(TransformWorldToShadowCoord(posWS));
                 half shadow = lerp(1.0, sun.shadowAttenuation, 0.7);
                 half3 ambient = SampleSH(half3(0, 1, 0));
@@ -142,9 +142,9 @@ Shader "DeltaAux/Water"
                 half depthT = 1.0 - exp(-thick / max(_DepthFade, 0.01));
                 half3 body = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthT) * lightCol;
 
-                // 반사: 프로브 (Enviro 하늘) 와 환경광 기반 하늘색 중 밝은 쪽
+                // reflection: the brighter of the probe (sky) and an ambient-based sky color
                 half3 R = reflect(-V, N);
-                R.y = abs(R.y);   // 수평선 아래로 꺾인 반사는 위로 (평면 물)
+                R.y = abs(R.y);   // reflections bent below the horizon are flipped up (flat water)
                 half perceptualRough = 1.0 - _Smoothness;
                 half3 probe = GlossyEnvironmentReflection(R, posWS, perceptualRough, 1.0, suv);
                 half3 skyFallback = SampleSH(R) * _SkyTint.rgb * 1.6;
@@ -153,13 +153,13 @@ Shader "DeltaAux/Water"
                 half NdotV = saturate(dot(N, V));
                 half fresnel = 0.02 + 0.98 * pow(1.0 - NdotV, 5.0);
 
-                // 해 반사광
+                // sun specular
                 half3 H = normalize(sun.direction + V);
                 half spec = pow(saturate(dot(N, H)), _SunSharpness) * _SunSpecular * sun.shadowAttenuation;
 
                 half3 col = lerp(body, refl, fresnel) + sun.color * spec;
 
-                // 물가: 거품 + 투명
+                // shoreline: foam + transparent
                 float foamUv = 1.0 / max(_FoamTiling, 0.01);
                 half foamN = SAMPLE_TEXTURE2D(_FoamTex, sampler_FoamTex, patternXZ * foamUv + _Time.y * 0.03).r;
                 half foam = saturate(1.0 - thick / max(_FoamWidth, 0.01)) * smoothstep(0.35, 0.75, foamN) * (1.0 - far);

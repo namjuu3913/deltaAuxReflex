@@ -9,57 +9,57 @@ using UnityEngine.Networking;
 
 namespace DeltaAux.AI
 {
-    /// <summary>LLM 요청 1회 기록 (세션 로그 ai_llm).</summary>
+    /// <summary>Record of one LLM request (session log ai_llm).</summary>
     public sealed class LlmExchange
     {
         public string prompt, response, status;
         public float ms;
     }
 
-    /// <summary>우선순위 후보의 위협 종류 (LOCAL 점수 · LLM/NIL 문장).</summary>
+    /// <summary>Threat type of a priority candidate (LOCAL score · LLM/NIL text).</summary>
     public enum ThreatType
     {
-        /// <summary>무장 없는 소형 드론 (EnemyBot).</summary>
+        /// <summary>Small unarmed drone (EnemyBot).</summary>
         Drone,
-        /// <summary>미사일 발사 기체 (EnemyLauncher).</summary>
+        /// <summary>Missile-launching craft (EnemyLauncher).</summary>
         Launcher,
-        /// <summary>대형 지대공 포대 (SamSite).</summary>
+        /// <summary>Large SAM site (SamSite).</summary>
         Sam,
-        /// <summary>자주 대공포 (SpaagSite) — 레이더/광학 조준 쌍열포, 2 km.</summary>
+        /// <summary>Self-propelled AA gun (SpaagSite) — radar/optical twin cannon, 2 km.</summary>
         Spaag,
-        /// <summary>휴대용 적외선 대공 미사일 사수 (ManpadsSite) — 발사 전 무경보, 3 km.</summary>
+        /// <summary>Man-portable infrared SAM gunner (ManpadsSite) — no warning before launch, 3 km.</summary>
         Manpads,
-        /// <summary>나를 노리는 적 미사일.</summary>
+        /// <summary>Enemy missile targeting me.</summary>
         Missile,
     }
 
     /// <summary>
-    /// AI 우선순위 — "지금 가장 먼저 맞춰야 하는 게 누구냐?" (마우스 뒤 버튼 / T / 오른손 스틱 4번 / VR B)
+    /// AI target priority — "who do I need to hit first right now?" (mouse back button / T / right-hand stick button 4 / VR B)
     /// (Godot fbw/target_priority.gd).
     ///
-    /// 후보: 레이더(IRST)에 보이는 적 기체 (E1, E2 …) + 나를 노리는 적 미사일 (M1, M2 …)
-    /// 판단 순서 (앞 단계가 안 되면 다음):
-    ///   1. LLM — OpenAI 호환 chat completions, JSON 스키마 강제. 조종사 상태 + 적 기체 + 적 미사일을 한 번에 보고
-    ///            order(급한 순) · missiles(우리 유도 미사일을 걸 적 기체, 쏠 수 있는 칸 이하, 0개 가능) · why
-    ///   2. NIL — OpenDecider "priority" 세트, 적 기체마다 채점 (적 미사일은 LOCAL 점수)
-    ///   3. LOCAL — 게임 규칙 점수
-    /// 미사일 무장이면 결과대로 자동 락온 (응답이 왔을 때, 또는 표시 중에 4번으로 바꿀 때).
-    /// LLM 주소는 ai_endpoints.json (git 제외).
+    /// Candidates: enemy craft visible on radar (IRST) (E1, E2 …) + enemy missiles targeting me (M1, M2 …)
+    /// Decision order (falls through when a stage fails):
+    ///   1. LLM — OpenAI-compatible chat completions with an enforced JSON schema. Sees pilot state + enemy craft + enemy missiles at once and returns
+    ///            order (most urgent first) · missiles (enemy craft to commit our guided missiles to, up to the available slots, may be 0) · why
+    ///   2. NIL — OpenDecider "priority" set, scores each enemy craft (enemy missiles use the LOCAL score)
+    ///   3. LOCAL — game rule score
+    /// With missiles armed, locks automatically according to the result (when the response arrives, or when switching with button 4 during display).
+    /// LLM endpoint comes from .env (LLM_BASE_URL) or ai_endpoints.json (both git-ignored).
     /// </summary>
     public sealed class TargetPriority : MonoBehaviour
     {
-        [Tooltip("한 번에 물어볼 최대 적 기체 수 (가까운 순)")]
+        [Tooltip("Max enemy craft per query (nearest first)")]
         public int maxTargets = 8;
-        [Tooltip("함께 물어볼 최대 적 미사일 수 (충돌까지 빠른 순)")]
+        [Tooltip("Max enemy missiles per query (soonest impact first)")]
         public int maxMissileThreats = 4;
-        [Tooltip("NIL 응답 대기 한도 (s). 넘으면 받은 것만으로 순위")]
+        [Tooltip("NIL response wait limit (s). After that, rank with what has arrived")]
         public float timeout = 0.8f;
-        [Tooltip("순위 표시 유지 시간 (s, 마커의 P1 P2 …)")]
+        [Tooltip("How long the ranking stays displayed (s, P1 P2 … on markers)")]
         public float showTime = 8f;
 
         [Header("LLM")]
         public bool llmEnabled = true;
-        [Tooltip("이 시간(s) 안에 답이 없으면 NIL로 넘어감")]
+        [Tooltip("Fall through to NIL if there is no answer within this time (s)")]
         public float llmTimeout = 1.5f;
         public int llmMaxTokens = 160;
         [TextArea] public string llmMission = "Survive and destroy the enemy missile launchers.";
@@ -74,12 +74,12 @@ namespace DeltaAux.AI
             "Answer only JSON: 'order' = every target id, most urgent first; 'missiles' = ship ids to lock our homing missiles on " +
             "(at most the ready launch slots, may be empty); 'why' = one short sentence.";
 
-        /// <summary>(후보 수, "llm" / "nil" / "local")</summary>
+        /// <summary>(candidate count, "llm" / "nil" / "local")</summary>
         public event Action<int, string> PriorityRequested;
-        /// <summary>(순위, 점수, 출처 "LLM" / "NIL" / "NIL+LOCAL" / "LOCAL" / "NONE")</summary>
+        /// <summary>(ranking, scores, source "LLM" / "NIL" / "NIL+LOCAL" / "LOCAL" / "NONE")</summary>
         public event Action<List<Targetable>, List<float>, string> PriorityReady;
         public event Action<LlmExchange> LlmExchanged;
-        /// <summary>AI 결과대로 미사일 자동 락온 (락온 수, 출처).</summary>
+        /// <summary>Automatic missile lock from the AI result (lock count, source).</summary>
         public event Action<int, string> MissileLocksApplied;
 
         public List<Targetable> Ranking { get; private set; } = new List<Targetable>();
@@ -137,7 +137,7 @@ namespace DeltaAux.AI
             else Finish();
         }
 
-        /// <summary>우선순위 요청. 후보가 없거나 이미 기다리는 중이면 false.</summary>
+        /// <summary>Priority request. false if there are no candidates or a request is already pending.</summary>
         public bool Request()
         {
             if (Pending || ship.controlsSuspended) return false;
@@ -163,9 +163,9 @@ namespace DeltaAux.AI
         }
 
         bool Gated => modes != null && modes.isActiveAndEnabled;
-        /// <summary>AI 레이어가 LLM을 허용 (L2 · L3, Barebone 아님). FBW 모드 컨트롤러가 없으면 허용.</summary>
+        /// <summary>The AI layer allows the LLM (L2 · L3, not Barebone). Allowed if there is no FBW mode controller.</summary>
         public bool LlmAllowed => !Gated || modes.AllowsLlm;
-        /// <summary>AI 레이어가 NIL 우선순위 단계를 허용 (L3만 — L1 · L2 PANIC은 회피 질의만). 컨트롤러가 없으면 허용.</summary>
+        /// <summary>The AI layer allows the NIL priority stage (L3 only — L1 · L2 PANIC only query evasion). Allowed if there is no controller.</summary>
         public bool NilAllowed => !Gated || (modes.AiSystemsEnabled && modes.EffectiveLayer.UsesNil());
 
         public int RankOf(Targetable t) => showLeft > 0f && t != null ? Ranking.IndexOf(t) : -1;
@@ -262,7 +262,7 @@ namespace DeltaAux.AI
             if (auth != null) r.SetRequestHeader("Authorization", auth);
             http = r;
             yield return r.SendWebRequest();
-            if (http != r)   // 이미 시간 초과로 NIL로 넘어간 뒤 늦게 온 답
+            if (http != r)   // a late answer after already timing out to NIL
             {
                 r.Dispose();
                 yield break;
@@ -292,7 +292,7 @@ namespace DeltaAux.AI
                 LlmFailed("bad json", content);
                 return;
             }
-            // 순위: LLM 순서대로, 빠진 후보는 LOCAL 점수 순으로 뒤에
+            // ranking: in LLM order, missing candidates appended by LOCAL score
             var order = new List<Targetable>();
             foreach (var id in orderIds)
                 if (llmIds.TryGetValue(Convert.ToString(id), out var n) && Targetable.Valid(n) && !order.Contains(n)) order.Add(n);
@@ -312,12 +312,12 @@ namespace DeltaAux.AI
             if (pick.Count > slots) pick.RemoveRange(slots, pick.Count - slots);
             MissilePick = pick;
             Reason = ans.Str("why");
-            foreach (var kv in llmIds)   // E2 → LNC-422 처럼 HUD에 보이는 이름으로
+            foreach (var kv in llmIds)   // E2 → the name shown on the HUD, e.g. LNC-422
                 if (Targetable.Valid(kv.Value)) Reason = Reason.Replace(kv.Key, kv.Value.Designation);
             LlmExchanged?.Invoke(new LlmExchange { prompt = llmPrompt, response = content, ms = (Time.realtimeSinceStartup - llmT0) * 1000f, status = "ok" });
             Ranking = order;
             Scores = new List<float>();
-            for (int i = 0; i < order.Count; i++) Scores.Add(1f - (float)i / order.Count);   // LLM은 순서만 → 표시용 점수
+            for (int i = 0; i < order.Count; i++) Scores.Add(1f - (float)i / order.Count);   // the LLM only gives an order → scores for display
             Done("LLM");
         }
 
@@ -332,7 +332,7 @@ namespace DeltaAux.AI
             StartNil();
         }
 
-        // ─── 2. NIL (적 기체만) → 3. LOCAL ───
+        // ─── 2. NIL (enemy craft only) → 3. LOCAL ───
         void StartNil()
         {
             stage = "nil";
@@ -404,7 +404,7 @@ namespace DeltaAux.AI
         }
 
         /// <summary>
-        /// 결과대로 미사일 락온. LLM: LLM이 고른 적 기체만 (0개 = 아끼라는 판단) / NIL · LOCAL: 순위대로 적 기체.
+        /// Missile locks from the result. LLM: only the enemy craft the LLM picked (0 = decided to save them) / NIL · LOCAL: enemy craft in ranking order.
         /// </summary>
         public int ApplyMissileLocks()
         {
@@ -417,7 +417,7 @@ namespace DeltaAux.AI
             return n;
         }
 
-        /// <summary>순위 표시 중에 4번으로 바꾸면 그 결과대로 자동 락온 (이미 락온이 있으면 그대로).</summary>
+        /// <summary>Switching with button 4 during ranking display locks automatically from that result (existing locks are kept).</summary>
         void OnWeaponChanged(Weapon w)
         {
             if (w == Weapon.Missile && targeting != null && targeting.MissileLocks.Count == 0 && IsShowing) ApplyMissileLocks();
@@ -431,7 +431,7 @@ namespace DeltaAux.AI
 
         int ReadySlots => weapons != null ? weapons.ReadySlots : 0;
 
-        // ─── 상황 문장 (영어 — 모델 입력) ───
+        // ─── Situation text (English — model input) ───
         public string DescribeSelf()
         {
             string alt = "unknown";
@@ -504,7 +504,7 @@ namespace DeltaAux.AI
 
         float ScoreLocal(Targetable t) => t.IsMissile ? MissileScore(t) : LocalScore(t);
 
-        /// <summary>후보의 위협 종류 (컴포넌트로 구분 — 지상 방공은 모두 ContactKind.Launcher).</summary>
+        /// <summary>Threat type of a candidate (by component — all ground air defense is ContactKind.Launcher).</summary>
         public static ThreatType Classify(Targetable t)
         {
             if (t == null) return ThreatType.Drone;
@@ -517,10 +517,10 @@ namespace DeltaAux.AI
         }
 
         /// <summary>
-        /// 지상 방공 점수 — 사거리 안일수록 · 활동(사격 · 락온 · 발사) 중일수록 높음.
-        ///   SPAAG: 사거리(모드별) 안 +0.2, 나를 사격 중 +0.25 (레이더 락만이면 +0.1). 사거리 밖은 위협 낮음.
-        ///   MANPADS: 3 km · 고도 제한 안 +0.2, 적외선 락 진행 중 +0.15, 내게 날아오는 그 사수의 미사일당 +0.1.
-        ///   SAM: 락온 +0.15, 비행 중 미사일당 +0.1.
+        /// Ground air defense score — higher when in range · active (firing · locking · launching).
+        ///   SPAAG: in range (per mode) +0.2, firing at me +0.25 (radar lock only +0.1). Low threat out of range.
+        ///   MANPADS: within 3 km · altitude ceiling +0.2, infrared lock in progress +0.15, +0.1 per missile from that gunner flying at me.
+        ///   SAM: locked +0.15, +0.1 per missile in flight.
         /// </summary>
         public float AirDefenseScore(Targetable e, float d)
         {
@@ -566,7 +566,7 @@ namespace DeltaAux.AI
             return n;
         }
 
-        /// <summary>게임 규칙 점수 — 런처 > 드론, 사거리 안 · 미사일 발사 중 · 가까울수록 높음.</summary>
+        /// <summary>Game rule score — launcher > drone, higher when in range · launching missiles · closer.</summary>
         public float LocalScore(Targetable e)
         {
             float d = Dist(e);
@@ -585,7 +585,7 @@ namespace DeltaAux.AI
             return Mathf.Clamp01(s);
         }
 
-        /// <summary>적 미사일 점수 — 충돌까지 빠를수록 높음 (2 s 안 ≈ 0.95, 6 s 이상 0.5).</summary>
+        /// <summary>Enemy missile score — higher the sooner the impact (≈ 0.95 within 2 s, 0.5 at 6 s or more).</summary>
         public float MissileScore(Targetable m) => 0.5f + 0.45f * (1f - Mathf.Clamp01((TimeToImpact(m) - 2f) / 4f));
 
         float Closing(Targetable m) => Vector3.Dot(m.Velocity - ship.Body.linearVelocity, (transform.position - m.Position).normalized);
@@ -600,7 +600,7 @@ namespace DeltaAux.AI
         string Clock(Targetable e)
         {
             Vector3 lp = transform.InverseTransformPoint(e.Position);
-            float ang = Mathf.Atan2(lp.x, lp.z);   // 0 = 정면, + = 오른쪽
+            float ang = Mathf.Atan2(lp.x, lp.z);   // 0 = head-on, + = right
             int h = ((Mathf.RoundToInt(ang / (Mathf.PI * 2f) * 12f) % 12) + 12) % 12;
             return $"{(h == 0 ? 12 : h)} o'clock";
         }

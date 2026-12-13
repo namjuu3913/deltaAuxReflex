@@ -1,7 +1,7 @@
-"""config.yaml 로드 / 저장 / 실행 중 변경.
+"""config.yaml load / save / live changes.
 
-값은 dict 그대로 들고 있고, 각 모듈이 매 갱신마다 필요한 값을 읽는다 → GUI에서 바꾸면 다음 갱신부터 반영.
-구조를 바꾸는 값(필터 대역, 채널 on/off, 소스 종류)은 version이 올라가고 파이프라인이 해당 부분을 다시 만든다.
+Values are kept as a plain dict and each module reads what it needs on every update → GUI changes apply from the next update.
+Structural values (filter bands, channel on/off, source type) bump `version` and the pipeline rebuilds that part.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Any
 
 import yaml
 
-# 바뀌면 DSP / 소스를 다시 만들어야 하는 경로 (접두어)
+# path prefixes that require rebuilding DSP / source when changed
 STRUCTURAL = ("source.type", "source.ip", "source.tcp_port", "source.replay_file", "source.fs",
               "dsp.bandpass_hz", "dsp.notch", "channels")
 
@@ -28,10 +28,10 @@ class Config:
         env_ip = os.environ.get("BCI_DEVICE_IP", "").strip()
         if env_ip:
             self.data.setdefault("source", {})["ip"] = env_ip
-        self.version = 0            # 구조 변경 횟수
+        self.version = 0            # number of structural changes
         self.validate()
 
-    # ─── 읽기 ───
+    # ─── Read ───
     def get(self, path: str, default: Any = None) -> Any:
         with self._lock:
             node: Any = self.data
@@ -49,11 +49,11 @@ class Config:
             return copy.deepcopy(self.data)
 
     def resolve(self, rel: str) -> Path:
-        """config 폴더 기준 상대 경로 → 절대 경로."""
+        """Path relative to the config folder → absolute path."""
         p = Path(rel)
         return p if p.is_absolute() else (self.base_dir / p).resolve()
 
-    # ─── 채널 ───
+    # ─── Channels ───
     def channels(self) -> list[dict]:
         return list(self.get("channels", []))
 
@@ -63,9 +63,9 @@ class Config:
     def channel_by_role(self, role: str) -> list[dict]:
         return [c for c in self.enabled_channels() if c.get("role") == role]
 
-    # ─── 쓰기 ───
+    # ─── Write ───
     def set(self, path: str, value: Any) -> bool:
-        """값 변경. 반환: 구조 변경 여부."""
+        """Change a value. Returns whether it was a structural change."""
         with self._lock:
             keys = path.split(".")
             node: Any = self.data
@@ -99,8 +99,8 @@ class Config:
         chans = self.get("channels", [])
         idx = [c["index"] for c in chans]
         if len(set(idx)) != len(idx) or not all(1 <= i <= 8 for i in idx):
-            raise ValueError(f"channels.index는 1..8, 중복 없음이어야 함: {idx}")
+            raise ValueError(f"channels.index must be 1..8 with no duplicates: {idx}")
         for c in chans:
             for k in ("index", "name", "role", "enabled"):
                 if k not in c:
-                    raise ValueError(f"channels 항목에 {k} 없음: {c}")
+                    raise ValueError(f"channels entry is missing {k}: {c}")

@@ -1,7 +1,7 @@
-// 랩 콘솔 3D 홀로그램 (HoloTacticalMap) — 반투명 발광(가산 혼합 · Unlit).
-//   색 = 정점 색 × _Color, 알파는 밝기로 (Blend One One → 겹칠수록 밝아지는 홀로그램)
-//   ZWrite Off · Cull Off: 격자 뒷면도 은은하게 보임. VR single-pass instanced 지원.
-//   선(MeshTopology.Lines) · 삼각형 모두 같은 재질로 그림.
+// Lap console 3D hologram (HoloTacticalMap) — translucent glow (additive blend · Unlit).
+//   color = vertex color × _Color, alpha from brightness (Blend One One → hologram gets brighter where it overlaps)
+//   ZWrite Off · Cull Off: the back of the grid shows faintly too. Supports VR single-pass instanced.
+//   Lines (MeshTopology.Lines) and triangles both draw with the same material.
 Shader "DeltaAux/HoloAdditive"
 {
     Properties

@@ -1,9 +1,9 @@
-"""OpenBCI Cyton 33바이트 패킷 직접 파싱 (BrainFlow 없이) + UDP 수신.
+"""Direct parsing of OpenBCI Cyton 33-byte packets (without BrainFlow) + UDP receiver.
 
-지금 펌웨어는 TCP(WiFi Shield 방식)라 기본은 cyton_wifi(BrainFlow)를 쓴다.
-펌웨어를 UDP로 바꾸면 source.type: raw_udp 로 이 수신기를 쓴다 (포트 source.udp_port).
+The current firmware uses TCP (WiFi Shield style), so cyton_wifi (BrainFlow) is the default.
+If the firmware is switched to UDP, use this receiver with source.type: raw_udp (port source.udp_port).
 
-패킷: [0]=0xA0, [1]=샘플 번호, [2..25]=8채널 × 24비트 부호 있는 정수(빅엔디안), [26..31]=aux, [32]=0xC0~0xC6
+Packet: [0]=0xA0, [1]=sample number, [2..25]=8 channels × 24-bit signed int (big-endian), [26..31]=aux, [32]=0xC0~0xC6
 µV = count × 4.5 V / (2^23 − 1) / gain × 1e6
 """
 from __future__ import annotations
@@ -22,13 +22,13 @@ START = 0xA0
 
 
 def parse_packets(buf: bytes, gain: float) -> tuple[np.ndarray, bytes]:
-    """바이트열에서 완전한 패킷을 모두 꺼냄. 반환: (n, 8) µV, 남은 바이트."""
+    """Extract all complete packets from the byte stream. Returns: (n, 8) µV, leftover bytes."""
     scale = 4.5 / 8388607.0 / gain * 1e6
     rows = []
     i = 0
     while i + PACKET_SIZE <= len(buf):
         if buf[i] != START or (buf[i + 32] & 0xF0) != 0xC0:
-            i += 1          # 동기 다시 맞추기
+            i += 1          # resync
             continue
         p = buf[i:i + PACKET_SIZE]
         ch = []

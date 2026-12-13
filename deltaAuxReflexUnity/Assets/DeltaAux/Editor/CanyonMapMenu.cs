@@ -8,12 +8,12 @@ using UnityEngine;
 namespace DeltaAux.EditorTools
 {
     /// <summary>
-    /// 맵 교체: CanyonEnvironment 에셋의 지형 4장(2×2, 약 8 × 8 km)을 지금 씬(FlightTest)에 넣음.
-    ///   · 데모 씬을 열지 않고 TerrainData 에셋으로 직접 만듦 (데모의 나무 컬링 스크립트가 지형 데이터를 런타임 복사본으로 바꾸는 걸 피함)
-    ///   · 지도 가운데를 PlayerShip 아래에, 가운데 지면이 기체보다 Clearance만큼 아래
-    ///   · 이전 "Map Terrain"(하이트맵 지형)은 지우지 않고 비활성 — 되돌리기 메뉴로 다시 켬
-    ///   · "Placed Enemies" 아래 적은 새 지면 위로 (이전 지면 대비 높이 유지, SAM 포대는 지면에 바로)
-    /// 비행용으로 나무 · 풀 거리와 지형 LOD를 조정 (데모 값은 지상 1인칭 기준).
+    /// Map swap: puts the 4 terrain tiles of the CanyonEnvironment asset (2×2, about 8 × 8 km) into the current scene (FlightTest).
+    ///   · built directly from the TerrainData assets without opening the demo scene (avoids the demo's tree culling script swapping terrain data for a runtime copy)
+    ///   · the map center goes under PlayerShip, with the center ground Clearance below the ship
+    ///   · the previous "Map Terrain" (heightmap terrain) is not deleted but disabled — re-enabled via the revert menu
+    ///   · enemies under "Placed Enemies" are moved onto the new ground (keeping their height over the old ground, SAM sites right on the ground)
+    /// Tree · grass distances and terrain LOD are adjusted for flight (the demo values are for ground-level first person).
     /// </summary>
     public static class CanyonMapMenu
     {
@@ -26,7 +26,7 @@ namespace DeltaAux.EditorTools
         [MenuItem("DeltaAux/Map/Use Canyon Map")]
         static void UseCanyon()
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Canyon Map", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Canyon Map", "Stop play mode before running this.", "OK"); return; }
 
             var tiles = new TerrainData[2, 2];
             for (int x = 0; x < 2; x++)
@@ -35,13 +35,13 @@ namespace DeltaAux.EditorTools
                     tiles[x, z] = AssetDatabase.LoadAssetAtPath<TerrainData>($"{TerrainDir}/WC_Terrain_{x}_{z}.asset");
                     if (tiles[x, z] == null)
                     {
-                        EditorUtility.DisplayDialog("Canyon Map", $"{TerrainDir}/WC_Terrain_{x}_{z}.asset이 없습니다. CanyonEnvironment 에셋을 임포트하세요.", "확인");
+                        EditorUtility.DisplayDialog("Canyon Map", $"{TerrainDir}/WC_Terrain_{x}_{z}.asset not found. Import the CanyonEnvironment asset.", "OK");
                         return;
                     }
                 }
             var mat = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
 
-            // 적의 이전 지면 대비 높이 (옛 지형이 켜져 있을 때 측정)
+            // enemies' height over the previous ground (measured while the old terrain is enabled)
             var enemies = new List<(Transform t, float agl)>();
             var placed = GameObject.Find("Placed Enemies");
             if (placed != null)
@@ -84,19 +84,19 @@ namespace DeltaAux.EditorTools
                         x > 0 ? terrains[x - 1, z] : null, z < 1 ? terrains[x, z + 1] : null,
                         x < 1 ? terrains[x + 1, z] : null, z > 0 ? terrains[x, z - 1] : null);
 
-            // 렌더 부하: 나무 · 풀 · LOD는 TerrainPerformance (기본 Medium, 플레이 중 Inspector에서 바꿔 봄)
+            // render load: trees · grass · LOD via TerrainPerformance (default Medium, try changing it in the Inspector during play)
             root.AddComponent<TerrainPerformance>().Apply();
 
-            // 지도 가운데를 기체 아래에 (가운데 = 네 장이 만나는 모서리)
+            // map center under the ship (center = the corner where the four tiles meet)
             var ship = GameObject.Find("PlayerShip");
             Vector3 p = ship != null ? ship.transform.position : Vector3.zero;
             float center = tiles[1, 1].GetInterpolatedHeight(0f, 0f);
             root.transform.position = new Vector3(p.x - size.x, p.y - Clearance - center, p.z - size.z);
             FixFarMap(root);
-            WaterMenu.AddCanyonWater(root);   // 데모와 같은 수위의 물
-            PutMapOnWorldLayer(false);        // 충돌 회피 · 탄 · 시야가 지형을 보게
+            WaterMenu.AddCanyonWater(root);   // water at the same level as the demo
+            PutMapOnWorldLayer(false);        // so collision avoidance · rounds · line of sight see the terrain
 
-            // 적을 새 지면 위로
+            // enemies onto the new ground
             int outside = 0;
             foreach (var (t, agl) in enemies)
             {
@@ -106,39 +106,39 @@ namespace DeltaAux.EditorTools
                 var pos = t.position;
                 pos.y = h.Value + agl;
                 t.position = pos;
-                if (t.GetComponentInChildren<Combat.SamSite>(true) != null)   // 지상 포대는 수평으로
+                if (t.GetComponentInChildren<Combat.SamSite>(true) != null)   // ground sites stay level
                     t.rotation = Quaternion.Euler(0f, t.eulerAngles.y, 0f);
             }
 
             Selection.activeGameObject = root;
             EditorSceneManager.MarkSceneDirty(root.scene);
-            Debug.Log($"[DeltaAux] Canyon Map {size.x * 2:0} × {size.z * 2:0} m — 기체 아래 {Clearance:0} m. 적 {enemies.Count - outside}개 지면 맞춤" +
-                      (outside > 0 ? $", {outside}개는 지도 밖 (그대로 둠)" : "") + ". 씬을 저장하세요 (Ctrl+S).");
+            Debug.Log($"[DeltaAux] Canyon Map {size.x * 2:0} × {size.z * 2:0} m — {Clearance:0} m below the ship. {enemies.Count - outside} enemies fitted to the ground" +
+                      (outside > 0 ? $", {outside} outside the map (left as-is)" : "") + ". Save the scene (Ctrl+S).");
         }
 
         [MenuItem("DeltaAux/Map/Canyon Performance/Low")] static void PerfLow() => SetPerf(TerrainPerformance.Preset.Low);
         [MenuItem("DeltaAux/Map/Canyon Performance/Medium")] static void PerfMed() => SetPerf(TerrainPerformance.Preset.Medium);
         [MenuItem("DeltaAux/Map/Canyon Performance/High")] static void PerfHigh() => SetPerf(TerrainPerformance.Preset.High);
 
-        /// <summary>지도를 다시 만들지 않고 부하 프리셋만 (플레이 중에도 됨 — 단 플레이 중 변경은 저장 안 됨).</summary>
+        /// <summary>Only the load preset, without rebuilding the map (works during play too — but changes made during play aren't saved).</summary>
         static void SetPerf(TerrainPerformance.Preset p)
         {
             var root = FindInactive(Root);
-            if (root == null) { EditorUtility.DisplayDialog("Canyon Map", "씬에 Canyon Map이 없습니다. DeltaAux > Map > Use Canyon Map을 먼저 실행하세요.", "확인"); return; }
+            if (root == null) { EditorUtility.DisplayDialog("Canyon Map", "No Canyon Map in the scene. Run DeltaAux > Map > Use Canyon Map first.", "OK"); return; }
             var perf = root.GetComponent<TerrainPerformance>();
             if (perf == null) perf = Undo.AddComponent<TerrainPerformance>(root);
             Undo.RecordObject(perf, "Canyon Performance");
             perf.SetPreset(p);
             foreach (var t in root.GetComponentsInChildren<Terrain>(true)) EditorUtility.SetDirty(t);
             if (!EditorApplication.isPlaying) EditorSceneManager.MarkSceneDirty(root.scene);
-            Debug.Log($"[DeltaAux] Canyon Map 성능 프리셋: {p}");
+            Debug.Log($"[DeltaAux] Canyon Map performance preset: {p}");
         }
 
         // ─────────────────────────────────────────────
-        //  두 맵 합치기: 캐니언을 하이트맵 지도 한쪽 변에 붙임
+        //  Join two maps: attach the canyon to one edge of the heightmap map
         // ─────────────────────────────────────────────
 
-        const float SeamBand = 1500f;   // 하이트맵 지도를 캐니언 경계 높이로 서서히 맞추는 폭 (m)
+        const float SeamBand = 1500f;   // width over which the heightmap map is gradually fitted to the canyon border height (m)
 
         [MenuItem("DeltaAux/Map/Join Canyon + Heightmap Map/Canyon East (+X)")] static void JoinE() => Join(new Vector2Int(1, 0));
         [MenuItem("DeltaAux/Map/Join Canyon + Heightmap Map/Canyon West (-X)")] static void JoinW() => Join(new Vector2Int(-1, 0));
@@ -146,27 +146,27 @@ namespace DeltaAux.EditorTools
         [MenuItem("DeltaAux/Map/Join Canyon + Heightmap Map/Canyon South (-Z)")] static void JoinS() => Join(new Vector2Int(0, -1));
 
         /// <summary>
-        /// 캐니언(8 km)을 하이트맵 지도(Map Terrain) 한 변 바깥에 붙여 둘 다 켬.
-        ///   · 높이: 맞닿는 변의 평균 높이가 같도록 캐니언을 올리거나 내림
-        ///   · 이음매: 하이트맵 지도 쪽 SeamBand 폭을 캐니언 경계 높이로 부드럽게 맞춤
-        ///     (하이트맵 원본 TerrainData는 그대로 — 복사본 *_joined.asset을 고쳐서 씀, 다시 실행하면 원본에서 새로)
-        ///   · 적(Placed Enemies)은 새 지면 위로
+        /// Attaches the canyon (8 km) outside one edge of the heightmap map (Map Terrain) and enables both.
+        ///   · height: raises or lowers the canyon so the average heights along the shared edge match
+        ///   · seam: smoothly fits a SeamBand-wide strip on the heightmap side to the canyon border height
+        ///     (the original heightmap TerrainData is untouched — a copy *_joined.asset is modified; rerunning starts fresh from the original)
+        ///   · enemies (Placed Enemies) are moved onto the new ground
         /// </summary>
         static void Join(Vector2Int dir)
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Join Maps", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Join Maps", "Stop play mode before running this.", "OK"); return; }
             var canyon = FindInactive(Root);
             var old = FindInactive(OldTerrain);
             if (canyon == null || old == null)
             {
-                EditorUtility.DisplayDialog("Join Maps", "씬에 'Canyon Map'과 'Map Terrain'이 둘 다 있어야 합니다.", "확인");
+                EditorUtility.DisplayDialog("Join Maps", "The scene needs both 'Canyon Map' and 'Map Terrain'.", "OK");
                 return;
             }
             var oldT = old.GetComponent<Terrain>();
             var cts = canyon.GetComponentsInChildren<Terrain>(true);
             if (oldT == null || oldT.terrainData == null || cts.Length == 0) return;
 
-            // 적: 지금 지면 대비 높이 기억
+            // enemies: remember height over the current ground
             var enemies = RememberEnemies();
 
             Undo.RecordObject(old, "Join Maps");
@@ -174,7 +174,7 @@ namespace DeltaAux.EditorTools
             Undo.RecordObject(canyon, "Join Maps");
             canyon.SetActive(true);
 
-            // 하이트맵 지도: 원본에서 새 복사본
+            // heightmap map: fresh copy from the original
             var data = FreshJoinedCopy(old, oldT, out string joined);
             if (data == null) return;
 
@@ -182,7 +182,7 @@ namespace DeltaAux.EditorTools
             Vector3 tile = cts[0].terrainData.size;
             Vector2 C = new Vector2(tile.x * 2f, tile.z * 2f);
 
-            // 캐니언 위치 (수평): 지도 변 바깥, 변 가운데에 맞춤
+            // canyon position (horizontal): outside the map edge, centered on the edge
             Undo.RecordObject(canyon.transform, "Join Maps");
             Vector3 rp = canyon.transform.position;
             if (dir.x != 0)
@@ -198,16 +198,16 @@ namespace DeltaAux.EditorTools
             rp.y = 0f;
             canyon.transform.position = rp;
 
-            // 맞닿는 변 (월드): 변 위 좌표 = edge, 변 방향 축 범위 = 캐니언 폭과 지도 폭의 겹침
+            // shared edge (world): coordinate on the edge = edge, range along the edge axis = overlap of canyon width and map width
             bool alongZ = dir.x != 0;
             float edge = dir.x > 0 ? o.x + S.x : dir.x < 0 ? o.x : dir.y > 0 ? o.z + S.z : o.z;
             float a0 = alongZ ? Mathf.Max(o.z, rp.z) : Mathf.Max(o.x, rp.x);
             float a1 = alongZ ? Mathf.Min(o.z + S.z, rp.z + C.y) : Mathf.Min(o.x + S.x, rp.x + C.x);
             Vector3 P(float along, float e) => alongZ ? new Vector3(e, 0f, along) : new Vector3(along, 0f, e);
-            float inset = 0.5f;   // 변에서 살짝 안쪽을 샘플 (경계 밖 판정 방지)
+            float inset = 0.5f;   // sample slightly inside the edge (avoids out-of-bounds checks)
             float canyonSide = edge + (dir.x + dir.y) * inset, oldSide = edge - (dir.x + dir.y) * inset;
 
-            // 높이 맞춤: 변을 따라 평균 높이 차
+            // height fitting: average height difference along the edge
             double sumOld = 0, sumCan = 0;
             int n = 0;
             for (int i = 0; i <= 200; i++)
@@ -229,22 +229,22 @@ namespace DeltaAux.EditorTools
             EditorSceneManager.MarkSceneDirty(old.scene);
             Selection.activeGameObject = canyon;
             float W = alongZ ? S.x + C.x : Mathf.Max(S.x, C.x), D = alongZ ? Mathf.Max(S.z, C.y) : S.z + C.y;
-            Debug.Log($"[DeltaAux] 두 맵 합침 — 전체 약 {W / 1000f:0.0} × {D / 1000f:0.0} km, 캐니언 높이 {rp.y:0} m로 맞춤" +
-                      seamInfo + ". 씬을 저장하세요 (Ctrl+S). 시작 위치는 DeltaAux > Move Player Spawn Here.");
+            Debug.Log($"[DeltaAux] Maps joined — about {W / 1000f:0.0} × {D / 1000f:0.0} km total, canyon height set to {rp.y:0} m" +
+                      seamInfo + ". Save the scene (Ctrl+S). Set the start position with DeltaAux > Move Player Spawn Here.");
         }
 
         [MenuItem("DeltaAux/Map/Put Map On World Layer")]
         static void PutMapOnWorldLayerMenu() => PutMapOnWorldLayer(true);
 
         /// <summary>
-        /// 지형 · 수면을 World 레이어로 (충돌 회피 · 발칸 탄 · 조준 시야가 World만 봄). 플레이 시작 때도 자동으로 맞추지만
-        /// 씬에 저장해 두면 에디터에서도 같은 상태.
+        /// Puts terrain · water on the World layer (collision avoidance · Vulcan rounds · aiming line of sight only see World). Also fixed automatically at play start, but
+        /// saving it in the scene gives the same state in the editor.
         /// </summary>
         internal static void PutMapOnWorldLayer(bool log)
         {
             if (LayerMask.NameToLayer(WorldLayer.Name) < 0)
             {
-                Debug.LogWarning("[DeltaAux] World 레이어 없음 — DeltaAux > Build Flight Test Scene으로 레이어를 만드세요.");
+                Debug.LogWarning("[DeltaAux] No World layer — create the layers with DeltaAux > Build Flight Test Scene.");
                 return;
             }
             var list = WorldLayer.MapObjectsToFix();
@@ -255,23 +255,23 @@ namespace DeltaAux.EditorTools
                 foreach (var go in list) EditorUtility.SetDirty(go);
                 EditorSceneManager.MarkSceneDirty(list[0].scene);
             }
-            if (log) Debug.Log($"[DeltaAux] 지형 · 수면 {list.Count}개를 World 레이어로" + (list.Count > 0 ? ". 씬을 저장하세요 (Ctrl+S)." : " (이미 모두 World)."));
+            if (log) Debug.Log($"[DeltaAux] Moved {list.Count} terrain · water objects to the World layer" + (list.Count > 0 ? ". Save the scene (Ctrl+S)." : " (all already World)."));
         }
 
         /// <summary>
-        /// 지금 배치 그대로 이음매만 다시 맞춤 — 캐니언이나 하이트맵 지도를 손으로 올리거나 내려서 틈 · 턱이 생겼을 때.
-        /// 맵은 움직이지 않고, 하이트맵 지도 쪽 SeamBand 폭을 캐니언 경계 높이로 다시 이어 붙임 (텍스처 블렌딩도 다시).
-        /// 붙은 방향은 두 맵 위치로 자동 판별.
+        /// Refits only the seam with the current layout — for when the canyon or heightmap map was raised or lowered by hand and a gap · step appeared.
+        /// The maps don't move; the SeamBand-wide strip on the heightmap side is re-joined to the canyon border height (texture blending redone too).
+        /// The attached side is detected automatically from the two map positions.
         /// </summary>
         [MenuItem("DeltaAux/Map/Join Canyon + Heightmap Map/Refit Seam (keep current positions)", false, 100)]
         static void RefitSeam()
         {
-            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Refit Seam", "플레이를 멈춘 뒤 실행하세요.", "확인"); return; }
+            if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("Refit Seam", "Stop play mode before running this.", "OK"); return; }
             var canyon = FindInactive(Root);
             var old = FindInactive(OldTerrain);
             if (canyon == null || old == null)
             {
-                EditorUtility.DisplayDialog("Refit Seam", "씬에 'Canyon Map'과 'Map Terrain'이 둘 다 있어야 합니다.", "확인");
+                EditorUtility.DisplayDialog("Refit Seam", "The scene needs both 'Canyon Map' and 'Map Terrain'.", "OK");
                 return;
             }
             var oldT = old.GetComponent<Terrain>();
@@ -282,7 +282,7 @@ namespace DeltaAux.EditorTools
             var data = FreshJoinedCopy(old, oldT, out string joined);
             if (data == null) return;
 
-            // 붙은 방향: 캐니언이 하이트맵 지도의 어느 변 바깥에 있나
+            // attached side: which edge of the heightmap map the canyon is outside of
             Vector3 o = oldT.GetPosition(), S = data.size;
             var cb = TerrainBounds(cts);
             float ox = (cb.center.x - (o.x + S.x * 0.5f)) / ((S.x + cb.size.x) * 0.5f);
@@ -293,9 +293,9 @@ namespace DeltaAux.EditorTools
             ResnapEnemies(enemies);
             PutMapOnWorldLayer(false);
             EditorSceneManager.MarkSceneDirty(old.scene);
-            string side = dir.x > 0 ? "동(+X)" : dir.x < 0 ? "서(-X)" : dir.y > 0 ? "북(+Z)" : "남(-Z)";
-            Debug.Log($"[DeltaAux] 이음매 다시 맞춤 — 캐니언 {side}쪽, 캐니언 높이 {canyon.transform.position.y:0} m 그대로" +
-                      seamInfo + ". 씬을 저장하세요 (Ctrl+S).");
+            string side = dir.x > 0 ? "east (+X)" : dir.x < 0 ? "west (-X)" : dir.y > 0 ? "north (+Z)" : "south (-Z)";
+            Debug.Log($"[DeltaAux] Seam refitted — canyon on the {side} side, canyon height {canyon.transform.position.y:0} m unchanged" +
+                      seamInfo + ". Save the scene (Ctrl+S).");
         }
 
         static List<(Transform t, float agl)> RememberEnemies()
@@ -334,8 +334,8 @@ namespace DeltaAux.EditorTools
         }
 
         /// <summary>
-        /// 하이트맵 지도 TerrainData를 원본에서 새로 복사(*_joined.asset)해서 씀.
-        /// 이전 맞춤에서 높이 범위를 넓히느라 지도를 아래로 옮겼다면, 맞춤 밖 지면이 같은 월드 높이에 오도록 위치를 되돌림.
+        /// Uses a fresh copy (*_joined.asset) of the heightmap map TerrainData from the original.
+        /// If a previous fit moved the map down to widen the height range, restores the position so ground outside the fit sits at the same world height.
         /// </summary>
         static TerrainData FreshJoinedCopy(GameObject old, Terrain oldT, out string joined)
         {
@@ -344,12 +344,12 @@ namespace DeltaAux.EditorTools
             string orig = cur.EndsWith("_joined.asset") ? cur.Replace("_joined.asset", ".asset") : cur;
             joined = orig.Replace(".asset", "_joined.asset");
             var origData = AssetDatabase.LoadAssetAtPath<TerrainData>(orig);
-            if (origData == null) { Debug.LogError($"[DeltaAux] 원본 지형 {orig} 없음"); return null; }
+            if (origData == null) { Debug.LogError($"[DeltaAux] Original terrain {orig} not found"); return null; }
 
             float newY = oldT.GetPosition().y;
             if (cur != orig && curData != null)
             {
-                // 격자 점마다 (지금 월드 높이 − 원본 높이) → 중앙값 = 원본을 놓을 높이 (이음매 띠 점은 소수라 무시됨)
+                // per grid point (current world height − original height) → median = height to place the original at (seam band points are few, so ignored)
                 var diffs = new List<float>();
                 Vector3 p0 = oldT.GetPosition();
                 for (int i = 0; i <= 32; i++)
@@ -379,8 +379,8 @@ namespace DeltaAux.EditorTools
         }
 
         /// <summary>
-        /// 이음매 맞춤 (맵 위치는 그대로): 하이트맵 지도의 SeamBand 폭을 캐니언 경계 높이로 서서히 + 텍스처 블렌딩.
-        /// 캐니언 경계가 하이트맵 높이 범위 밖이면 범위를 넓혀서 (지도 높이는 그대로) 턱 없이 이어 붙임.
+        /// Seam fitting (map positions unchanged): gradually fits the heightmap map's SeamBand width to the canyon border height + texture blending.
+        /// If the canyon border is outside the heightmap height range, the range is widened (map heights unchanged) to join without a step.
         /// </summary>
         static string FitSeam(GameObject old, Terrain oldT, TerrainData data, GameObject canyon, Terrain[] cts, Vector2Int dir, string joined)
         {
@@ -392,12 +392,12 @@ namespace DeltaAux.EditorTools
             float cEdge = dir.x > 0 ? cb.min.x : dir.x < 0 ? cb.max.x : dir.y > 0 ? cb.min.z : cb.max.z;
             float a0 = alongZ ? Mathf.Max(o.z, cb.min.z) : Mathf.Max(o.x, cb.min.x);
             float a1 = alongZ ? Mathf.Min(o.z + S.z, cb.max.z) : Mathf.Min(o.x + S.x, cb.max.x);
-            if (a1 - a0 < 10f) return " — 맞닿는 변이 없어 이음매를 맞추지 않음";
+            if (a1 - a0 < 10f) return " — no shared edge, seam not fitted";
             float inset = 0.5f;
-            float canyonSide = cEdge + sgn * inset;   // 캐니언 쪽 경계 바로 안 (손으로 옮겨 틈 · 겹침이 있어도 캐니언 실제 경계)
+            float canyonSide = cEdge + sgn * inset;   // just inside the canyon border (the canyon's real border even if hand-moved with a gap · overlap)
             Vector3 P(float along, float e) => alongZ ? new Vector3(e, 0f, along) : new Vector3(along, 0f, e);
 
-            // 캐니언 경계 높이 범위 → 하이트맵 높이 범위 밖이면 넓힘
+            // canyon border height range → widen if outside the heightmap height range
             float tMin = float.MaxValue, tMax = float.MinValue;
             for (int i = 0; i <= 400; i++)
             {
@@ -406,7 +406,7 @@ namespace DeltaAux.EditorTools
                 tMin = Mathf.Min(tMin, hc.Value);
                 tMax = Mathf.Max(tMax, hc.Value);
             }
-            if (tMin > tMax) return " — 캐니언 경계 높이를 못 읽어 이음매를 맞추지 않음";
+            if (tMin > tMax) return " — couldn't read the canyon border height, seam not fitted";
 
             int r = data.heightmapResolution;
             var h = data.GetHeights(0, 0, r, r);
@@ -425,7 +425,7 @@ namespace DeltaAux.EditorTools
                 }
                 o = oldT.GetPosition();
                 S = data.size;
-                rangeInfo = $", 하이트맵 높이 범위 {S.y:0} m로 넓힘";
+                rangeInfo = $", heightmap height range widened to {S.y:0} m";
             }
 
             for (int zi = 0; zi < r; zi++)
@@ -435,7 +435,7 @@ namespace DeltaAux.EditorTools
                     float along = alongZ ? wz : wx, across = alongZ ? wx : wz;
                     float d = Mathf.Abs(edge - across);
                     if (d >= SeamBand) continue;
-                    // 변 방향으로 캐니언 폭 밖이면 그만큼 약하게 (끝에서 서서히)
+                    // weaker beyond the canyon width along the edge (fades out at the ends)
                     float outside = along < a0 ? a0 - along : along > a1 ? along - a1 : 0f;
                     if (outside >= SeamBand) continue;
                     float? target = GroundHeight(cts, P(Mathf.Clamp(along, a0 + inset, a1 - inset), canyonSide));
@@ -449,14 +449,14 @@ namespace DeltaAux.EditorTools
             EditorUtility.SetDirty(data);
             AssetDatabase.SaveAssets();
             float gap = Mathf.Abs(cEdge - edge);
-            return rangeInfo + texInfo + (gap > 1f ? $" (두 맵 사이 수평 간격 {gap:0} m — 수평 틈은 이걸로 안 메워짐, 맵을 변에 붙이세요)" : "");
+            return rangeInfo + texInfo + (gap > 1f ? $" (horizontal gap of {gap:0} m between the maps — this won't fill a horizontal gap, move the map against the edge)" : "");
         }
 
         const string CanyonMatPath = "Assets/DeltaAux/Terrain/CanyonTerrain.mat";
 
         /// <summary>
-        /// 캐니언 셰이더는 1 km 밖을 지도 전체 색 지도(_FarTex 등)로 칠함 — 그 기준(_FarMapMin/Size)이 데모 위치라
-        /// 캐니언을 옮기면 색이 어긋남. 재질 복사본(Assets/DeltaAux/Terrain/CanyonTerrain.mat)에 지금 위치를 넣어 씀.
+        /// The canyon shader paints beyond 1 km with the whole-map color map (_FarTex etc.) — its reference (_FarMapMin/Size) is the demo position, so
+        /// moving the canyon misaligns the colors. The current position is written into a material copy (Assets/DeltaAux/Terrain/CanyonTerrain.mat).
         /// </summary>
         internal static void FixFarMap(GameObject canyon)
         {
@@ -493,10 +493,10 @@ namespace DeltaAux.EditorTools
         }
 
         /// <summary>
-        /// 이음매 색 블렌딩 (하이트맵 지도 쪽):
-        ///   · 위성 색 레이어 밝기 · 색조를 캐니언 평균 색에 맞춤 (레이어 복사본의 diffuse remap)
-        ///   · 경계에서 가장 많이 쓰인 캐니언 레이어 3장을 추가 (총 4장 = 1패스, GPU 부담 그대로)
-        ///   · SeamBand 폭에서 위성 레이어 → 캐니언 경계의 레이어 비율로 서서히
+        /// Seam color blending (heightmap map side):
+        ///   · matches the satellite color layer's brightness · hue to the canyon average color (diffuse remap of a layer copy)
+        ///   · adds the 3 canyon layers most used along the border (4 total = 1 pass, same GPU cost)
+        ///   · over the SeamBand width, fades from the satellite layer to the canyon border layer mix
         /// </summary>
         static string BlendSeamTextures(Terrain oldT, TerrainData data, Terrain[] cts, bool alongZ, float edge,
                                         float a0, float a1, float canyonSide, float inset, string joinedPath)
@@ -505,7 +505,7 @@ namespace DeltaAux.EditorTools
             if (canLayers == null || canLayers.Length == 0 || data.terrainLayers.Length == 0) return "";
             Vector3 P(float along, float e) => alongZ ? new Vector3(e, 0f, along) : new Vector3(along, 0f, e);
 
-            // 1) 캐니언 경계를 따라 레이어 비율 (512점)
+            // 1) layer mix along the canyon border (512 points)
             const int N = 512;
             var edgeSplat = new float[N, canLayers.Length];
             var total = new float[canLayers.Length];
@@ -533,8 +533,8 @@ namespace DeltaAux.EditorTools
             var top = Enumerable.Range(0, canLayers.Length).OrderByDescending(l => total[l]).Take(3).Where(l => total[l] > 0f).ToArray();
             if (top.Length == 0) return "";
 
-            // 2) 위성 레이어 복사본: 캐니언 평균 색에 맞춤 (원본 레이어는 그대로)
-            var sat = data.terrainLayers[0];   // Join이 원본에서 새로 복사하므로 항상 원본 위성 레이어
+            // 2) satellite layer copy: matched to the canyon average color (original layer untouched)
+            var sat = data.terrainLayers[0];   // Join copies fresh from the original, so this is always the original satellite layer
             string layerPath = joinedPath.Replace(".asset", "_SatLayer.terrainlayer");
             var satCopy = Object.Instantiate(sat);
             satCopy.name = "SatLayer_joined";
@@ -555,17 +555,17 @@ namespace DeltaAux.EditorTools
             string colorInfo = "";
             if (satAvg.maxColorComponent > 0.01f && canAvg.maxColorComponent > 0.01f)
             {
-                // 밝기는 다 맞추고 색조는 반만 (위성 사진 느낌은 남김)
+                // match brightness fully and hue only halfway (keeps some of the satellite photo look)
                 float lumRatio = Lum(canAvg) / Mathf.Max(Lum(satAvg), 1e-3f);
                 Vector3 ch = new Vector3(canAvg.r / Mathf.Max(satAvg.r, 1e-3f), canAvg.g / Mathf.Max(satAvg.g, 1e-3f), canAvg.b / Mathf.Max(satAvg.b, 1e-3f));
                 Vector3 remap = Vector3.Lerp(Vector3.one * lumRatio, ch, 0.5f);
                 remap = new Vector3(Mathf.Clamp(remap.x, 0.4f, 3f), Mathf.Clamp(remap.y, 0.4f, 3f), Mathf.Clamp(remap.z, 0.4f, 3f));
                 satCopy.diffuseRemapMax = new Vector4(remap.x, remap.y, remap.z, 1f);
-                colorInfo = $", 위성 색 보정 ×({remap.x:0.00}, {remap.y:0.00}, {remap.z:0.00})";
+                colorInfo = $", satellite color correction ×({remap.x:0.00}, {remap.y:0.00}, {remap.z:0.00})";
             }
             EditorUtility.SetDirty(satCopy);
 
-            // 3) 레이어: 위성 + 캐니언 3장 (총 4장 = 1패스), 알파맵 해상도 1024 이상 (이음매 부드럽게)
+            // 3) layers: satellite + 3 canyon (4 total = 1 pass), alphamap resolution 1024 or more (smoother seam)
             var layers = new List<TerrainLayer> { satCopy };
             foreach (int l in top) layers.Add(canLayers[l]);
             data.alphamapResolution = Mathf.Max(data.alphamapResolution, 1024);
@@ -590,12 +590,12 @@ namespace DeltaAux.EditorTools
                         map[zi, xi, k + 1] = wgt * (sum > 1e-4f ? edgeSplat[i, top[k]] / sum : 1f / top.Length);
                 }
             data.SetAlphamaps(0, 0, map);
-            return $", 이음매 텍스처 블렌딩 (캐니언 레이어 {string.Join("·", top.Select(l => canLayers[l].name))}){colorInfo}";
+            return $", seam texture blending (canyon layers {string.Join("·", top.Select(l => canLayers[l].name))}){colorInfo}";
         }
 
         static float Lum(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
 
-        /// <summary>텍스처 평균 색 (읽기 불가 텍스처도 — GPU로 64×64로 줄여 읽음).</summary>
+        /// <summary>Average texture color (even unreadable textures — downscaled to 64×64 on the GPU and read).</summary>
         static Color AverageColor(Texture tex)
         {
             if (tex == null) return Color.gray;
@@ -625,7 +625,7 @@ namespace DeltaAux.EditorTools
         {
             if (EditorApplication.isPlaying) return;
             var oldMap = FindInactive(OldTerrain);
-            if (oldMap == null) { EditorUtility.DisplayDialog("Map", $"씬에 '{OldTerrain}'이 없습니다.", "확인"); return; }
+            if (oldMap == null) { EditorUtility.DisplayDialog("Map", $"No '{OldTerrain}' in the scene.", "OK"); return; }
             Undo.RecordObject(oldMap, "Use Heightmap Map");
             oldMap.SetActive(true);
             var canyon = GameObject.Find(Root);

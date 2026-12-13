@@ -7,14 +7,14 @@ using UnityEngine.Rendering;
 namespace DeltaAux.Hud
 {
     /// <summary>
-    /// 콕핏 가상 듀얼 조이스틱(HOSAS) — 실제 입력을 그대로 보여 줌 (VR에서 손 · 스틱 위치 감각).
-    ///   오른손 그립: Pitch(앞뒤 기울기) · Roll(좌우 기울기) · Yaw(트위스트)
-    ///   왼손 그립:   Surge(앞뒤) · Strafe(좌우) · Heave(트위스트) — Cruise에서도 물리 스틱을 따라감 (freezeLeftInCruise로 고정 가능)
-    ///   부가: 왼손 베이스 쓰로틀 슬라이더(cruiseThrottle 0..1), 햇 스위치 기울기, 트리거 당김
+    /// Cockpit virtual dual joysticks (HOSAS) — shows the real input as-is (a sense of hand · stick position in VR).
+    ///   right grip: Pitch (fore/aft tilt) · Roll (left/right tilt) · Yaw (twist)
+    ///   left grip:  Surge (fore/aft) · Strafe (left/right) · Heave (twist) — follows the physical stick even in Cruise (can be locked with freezeLeftInCruise)
+    ///   extras: left base throttle slider (cruiseThrottle 0..1), hat switch tilt, trigger pull
     ///
-    /// 메시: 씬의 콕핏 좌석에 GripBase{L/R} · Grip{L/R} · GripHat{L/R}(Build Flight Test Scene의 조종간)이 있으면
-    /// 그것을 그대로 쓰고 베이스 위에 회전 피벗을 끼워 넣음 (실행 중에만 — 씬은 안 바뀜). 없으면 프리미티브로 만듦.
-    /// 입력은 PilotInput.Current (조종사 원본 — FBW 마스킹 전), 햇 · 트리거는 HOTAS 장치 값 (+ 키보드 방향키 = 왼손 햇).
+    /// Meshes: if the scene's cockpit seat has GripBase{L/R} · Grip{L/R} · GripHat{L/R} (the sticks from Build Flight Test Scene),
+    /// they are used as-is with a rotation pivot inserted above the base (at runtime only — the scene is unchanged). Otherwise primitives are built.
+    /// Input is PilotInput.Current (raw pilot input — before FBW masking); hat · trigger use HOTAS device values (+ keyboard arrow keys = left hat).
     /// </summary>
     [DefaultExecutionOrder(95)]
     public sealed class VirtualJoystickAnimator : MonoBehaviour
@@ -22,31 +22,31 @@ namespace DeltaAux.Hud
         [Serializable]
         public sealed class StickParts
         {
-            [Tooltip("고정 베이스 (FBW 선택 메뉴 위치 기준)")] public Transform anchor;
-            [Tooltip("그립 회전 피벗 (베이스 윗면)")] public Transform pivot;
+            [Tooltip("Fixed base (reference for the FBW selector menu position)")] public Transform anchor;
+            [Tooltip("Grip rotation pivot (top of the base)")] public Transform pivot;
             public Transform hat, trigger, slider;
         }
 
         public PilotInput input;
         public FbwModeController modes;
-        [Tooltip("조종간을 찾고 만들 콕핏 리그 (비우면 자식 CockpitRig)")]
+        [Tooltip("Cockpit rig in which to find / build the sticks (empty = child CockpitRig)")]
         public Transform cockpitRoot;
         public StickParts left = new StickParts();
         public StickParts right = new StickParts();
 
         [Header("Motion")]
-        [Tooltip("최대 기울기 (°)")] public float maxTiltDeg = 22f;
-        [Tooltip("최대 트위스트 (°)")] public float maxTwistDeg = 18f;
-        [Tooltip("보간 속도 (1/s) — 클수록 즉각")] public float smoothSpeed = 14f;
+        [Tooltip("Max tilt (°)")] public float maxTiltDeg = 22f;
+        [Tooltip("Max twist (°)")] public float maxTwistDeg = 18f;
+        [Tooltip("Smoothing speed (1/s) — higher is more immediate")] public float smoothSpeed = 14f;
         public float hatTiltDeg = 15f;
         public float triggerPullDeg = 20f;
-        [Tooltip("슬라이더 이동 범위 (± m)")] public float sliderTravel = 0.035f;
-        [Tooltip("Cruise에서 왼손 그립을 가운데에 고정 (Cruise는 왼손 평행이동을 안 씀)")]
+        [Tooltip("Slider travel (± m)")] public float sliderTravel = 0.035f;
+        [Tooltip("Lock the left grip centered in Cruise (Cruise does not use left-hand translation)")]
         public bool freezeLeftInCruise;
 
-        [Header("Procedural (씬에 조종간이 없을 때)")]
+        [Header("Procedural (when the scene has no sticks)")]
         public bool buildIfMissing = true;
-        [Tooltip("리그 기준 베이스 위치 (왼손 · 오른손 x는 좌우 대칭)")]
+        [Tooltip("Base position relative to the rig (left · right x mirrored)")]
         public Vector3 basePosition = new Vector3(0.40f, -0.47f, 0.32f);
 
         Vector3 curL, curR, curHatL, curHatR;
@@ -82,7 +82,7 @@ namespace DeltaAux.Hud
             var c = input != null ? input.Current : default;
             float k = 1f - Mathf.Exp(-smoothSpeed * Time.deltaTime);
 
-            // 오른손: 앞으로 밀면(피치 -) 위가 앞으로(+X 회전), 오른쪽(롤 +)이면 위가 오른쪽(-Z 회전), 우선회 = +Y
+            // right hand: pushing forward (pitch -) tilts the top forward (+X rotation), right (roll +) tilts the top right (-Z rotation), right turn = +Y
             var tr = new Vector3(-c.pitch * maxTiltDeg, c.yaw * maxTwistDeg, -c.roll * maxTiltDeg);
             var tl = new Vector3(c.surge * maxTiltDeg, c.heave * maxTwistDeg, -c.sway * maxTiltDeg);
             if (freezeLeftInCruise && modes != null && modes.Mode == FlightMode.Cruise) tl = Vector3.zero;
@@ -91,7 +91,7 @@ namespace DeltaAux.Hud
             if (right.pivot != null) right.pivot.localRotation = Quaternion.Euler(curR);
             if (left.pivot != null) left.pivot.localRotation = Quaternion.Euler(curL);
 
-            // 햇
+            // hat
             var hotas = input != null ? input.Hotas : null;
             Vector2 hl = hotas?.Left != null ? hotas.Left.Hat : Vector2.zero;
             Vector2 hr = hotas?.Right != null ? hotas.Right.Hat : Vector2.zero;
@@ -101,7 +101,7 @@ namespace DeltaAux.Hud
             if (left.hat != null) left.hat.localRotation = hatRestL * Quaternion.Euler(curHatL);
             if (right.hat != null) right.hat.localRotation = hatRestR * Quaternion.Euler(curHatR);
 
-            // 트리거 (오른손 = 사격, 왼손 = 부스트 기본 배치)
+            // trigger (right hand = fire, left hand = boost by default)
             float pl = Mathf.Max(hotas?.Left != null ? hotas.Left.TriggerValue : 0f, c.boost ? 1f : 0f);
             float pr = Mathf.Max(hotas?.Right != null ? hotas.Right.TriggerValue : 0f, c.shoot ? 1f : 0f);
             curTrigL = Mathf.Lerp(curTrigL, pl, k);
@@ -109,7 +109,7 @@ namespace DeltaAux.Hud
             if (left.trigger != null) left.trigger.localRotation = trigRestL * Quaternion.Euler(-curTrigL * triggerPullDeg, 0f, 0f);
             if (right.trigger != null) right.trigger.localRotation = trigRestR * Quaternion.Euler(-curTrigR * triggerPullDeg, 0f, 0f);
 
-            // 쓰로틀 슬라이더 (0 = 뒤, 1 = 앞)
+            // throttle slider (0 = back, 1 = forward)
             float thr = modes != null ? modes.CruiseThrottle : c.hasSpeedLimitAxis ? c.speedLimitAxis : 0f;
             curSlider = Mathf.Lerp(curSlider, thr, k);
             if (left.slider != null) left.slider.localPosition = sliderRest + Vector3.forward * Mathf.Lerp(-sliderTravel, sliderTravel, curSlider);
@@ -122,11 +122,11 @@ namespace DeltaAux.Hud
             (KeyBindings.Held(KeyBindings.RadialHatUp) ? 1f : 0f) - (KeyBindings.Held(KeyBindings.RadialHatDown) ? 1f : 0f));
 
         // ─────────────────────────────────────────────
-        //  조종간 찾기 · 만들기
+        //  Find · build sticks
         // ─────────────────────────────────────────────
         void Setup(StickParts p, string side, float sx)
         {
-            if (p.pivot != null) return;   // 인스펙터에서 직접 연결함
+            if (p.pivot != null) return;   // linked directly in the Inspector
             var baseT = p.anchor != null ? p.anchor : FindDeep(cockpitRoot, "GripBase" + side);
             var grip = FindDeep(cockpitRoot, "Grip" + side);
             var head = FindDeep(cockpitRoot, "GripHat" + side);
@@ -137,7 +137,7 @@ namespace DeltaAux.Hud
             if (baseT == null)
             {
                 if (!buildIfMissing) return;
-                // 프리미티브 조종간: 베이스 + 그립 + 머리
+                // primitive stick: base + grip + head
                 gripMat = Mat("VirtualStickGrip", new Color(0.09f, 0.09f, 0.1f));
                 baseMat = Mat("VirtualStickBase", new Color(0.16f, 0.17f, 0.19f));
                 var bp = new Vector3(basePosition.x * sx, basePosition.y, basePosition.z);
@@ -149,7 +149,7 @@ namespace DeltaAux.Hud
             }
             p.anchor = baseT;
 
-            // 회전 피벗 = 베이스 윗면 가운데 (베이스와 같은 부모 — 베이스 크기 영향 없음)
+            // rotation pivot = center of the base top (same parent as the base — unaffected by base scale)
             var pivot = new GameObject("StickPivot" + side).transform;
             pivot.SetParent(baseT.parent, false);
             pivot.localPosition = baseT.localPosition + baseT.localRotation * new Vector3(0f, baseT.localScale.y * 0.5f, 0f);
@@ -160,14 +160,14 @@ namespace DeltaAux.Hud
             p.pivot = pivot;
 
             var accent = Mat("VirtualStickAccent", new Color(0.32f, 0.36f, 0.4f));
-            // 햇 스위치: 머리 윗면의 작은 버섯
+            // hat switch: a small mushroom on top of the head
             if (p.hat == null && head != null)
             {
                 p.hat = Part("HatSwitch" + side, PrimitiveType.Cube, pivot, Vector3.zero, Vector3.one * 0.014f, accent, layer);
                 p.hat.position = head.position + head.up * (head.lossyScale.y * 0.5f + 0.006f) + head.forward * 0.012f;
                 p.hat.rotation = head.rotation;
             }
-            // 트리거: 그립 앞쪽
+            // trigger: front of the grip
             if (p.trigger == null && grip != null)
             {
                 var tp = new GameObject("TriggerPivot" + side).transform;
@@ -179,7 +179,7 @@ namespace DeltaAux.Hud
                 t.localRotation = Quaternion.identity;
                 p.trigger = tp;
             }
-            // 베이스 쓰로틀 슬라이더 (왼손만): 바깥쪽 윗면 레일 + 손잡이
+            // base throttle slider (left hand only): rail on the outer top + knob
             if (side == "L" && p.slider == null)
             {
                 Vector3 top = baseT.localPosition + new Vector3(0.042f * sx, baseT.localScale.y * 0.5f + 0.004f, 0f);

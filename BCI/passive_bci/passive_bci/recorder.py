@@ -1,7 +1,7 @@
-"""기록 — session_logs/bci_<시각>_raw.csv (원신호), _state.csv (상태), _meta.json (설정 사본).
+"""Recording — session_logs/bci_<time>_raw.csv (raw signal), _state.csv (state), _meta.json (settings copy).
 
-시간은 유닉스 초 → 게임 세션 로그의 "clock" 이벤트(같은 유닉스 시각)로 맞춘다.
-_raw.csv는 replay 소스로 그대로 다시 재생할 수 있다.
+Time is Unix seconds → aligned with the game session log's "clock" event (same Unix time).
+_raw.csv can be replayed directly with the replay source.
 """
 from __future__ import annotations
 

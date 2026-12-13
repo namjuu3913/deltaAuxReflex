@@ -1,11 +1,11 @@
-"""상태 추정 — panic / relax(방심) / load(인지 부하) 0..1, 게임 호환 라벨, AI 오버라이드 근거.
+"""State estimation — panic / relax (inattention) / load (cognitive load) 0..1, game-compatible label, AI override basis.
 
-  점수 = sigmoid(gain × (Σ wᵢ·zᵢ / Σ|wᵢ| − offset))   z = 기준 대비 z 점수 (있는 특징만)
-  기준 상태(z≈0)에서 offset 1, gain 1.5 → 약 0.18. z가 평균 +1 → 0.5, +2 → 0.82
-  게이트(깜빡임 등)에 막힌 동안은 점수를 동결 (EMA도 멈춤).
+  score = sigmoid(gain × (Σ wᵢ·zᵢ / Σ|wᵢ| − offset))   z = z score vs. baseline (available features only)
+  At baseline (z≈0) with offset 1, gain 1.5 → about 0.18. Mean z +1 → 0.5, +2 → 0.82
+  Scores are frozen while a gate (blink etc.) blocks (the EMA stops too).
 
-오버라이드 근거 (override): panic이 panic_threshold 이상으로 min_hold_s 넘게 계속되고,
-  캘리브레이션 완료 · 신호 품질 정상일 때만 eligible. reason은 영어 한 줄 → 게임 로그 · NIL/LLM 문장에 그대로 인용.
+Override basis: eligible only when panic stays at or above panic_threshold for longer than min_hold_s,
+  calibration is done and signal quality is fine. reason is one line of English → quoted as-is in game logs and NIL/LLM text.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import math
 from ..config import Config
 from ..types import GateStatus, OverrideBasis, StateEstimate
 
-SIGNED = {"low_beta_neg": ("low_beta", -1.0)}   # 가중치 이름 → (특징, 부호)
+SIGNED = {"low_beta_neg": ("low_beta", -1.0)}   # weight name → (feature, sign)
 STATE_ROLES = ("frontal_left", "frontal_right", "frontal_mid")
 
 
@@ -29,10 +29,10 @@ class StateEstimator:
         self.scores: dict[str, float] | None = None
         self.label = "CALM"
         self.held_s = 0.0
-        self._confirmed_t = -1e9     # 오버라이드 근거가 마지막으로 확인된 시각 (래치)
+        self._confirmed_t = -1e9     # last time an override basis was confirmed (latch)
         self._confirmed_reason = ""
         self.panic_fast: float | None = None
-        self._cand = "CALM"          # 바뀌려는 라벨 (label_min_hold_s 동안 유지돼야 확정)
+        self._cand = "CALM"          # pending label (must hold for label_min_hold_s to be committed)
         self._cand_s = 0.0
         self._last_t: float | None = None
 
@@ -66,7 +66,7 @@ class StateEstimator:
         self.seq += 1
         if not gate.blocked or self.scores is None:
             new = {k: self._score(k, z) for k in ("panic", "relax", "load")}
-            if new["panic"] is not None:   # 약한 개입용 빠른 평활 (유지 조건 없음 → 약 1초 지연)
+            if new["panic"] is not None:   # fast smoothing for soft intervention (no hold condition → about 1 s delay)
                 af = float(self.cfg.get("state.soft.ema_alpha", 0.5))
                 self.panic_fast = new["panic"] if self.panic_fast is None else self.panic_fast + af * (new["panic"] - self.panic_fast)
             a = float(self.cfg.get("state.ema_alpha", 0.2))
@@ -77,8 +77,8 @@ class StateEstimator:
                     if v is not None:
                         self.scores[k] += a * (v - self.scores[k])
             want = self._label(self.scores["panic"], self.scores["load"])
-            # 라벨 전환은 min_hold_s 동안 계속 그 쪽일 때만 (평소 출렁임으로 PANIC이 깜빡이지 않게 —
-            # 게임에서 PANIC = 추력 ×2.5). CALM으로 돌아가는 쪽도 같은 규칙.
+            # switch labels only after staying on that side for min_hold_s (so normal swings do not flicker PANIC —
+            # in game PANIC = thrust ×2.5). The same rule applies when returning to CALM.
             if want == self.label:
                 self._cand, self._cand_s = want, 0.0
             elif want == self._cand:
@@ -112,10 +112,10 @@ class StateEstimator:
         if o.get("require_quality", True) and bad:
             problems.append("signal " + ", ".join(bad))
         clear = float(o.get("emg_clear_s", 3.0))
-        if muscle_s < clear:   # 찡그림 · 이마 힘 → 베타가 근육 때문에 올랐을 수 있음
+        if muscle_s < clear:   # frowning / forehead tension → beta may be raised by muscle
             problems.append(f"muscle artifact (EMG) {muscle_s:.1f} s ago, needs {clear:.0f} s clear")
         if gate.blocked:
-            pass                                    # 동결: 타이머 유지 (깜빡임 한 번에 근거가 사라지지 않게)
+            pass                                    # frozen: keep the timer (a single blink does not erase the basis)
         elif panic >= thr and not problems:
             self.held_s += dt
         else:
@@ -131,8 +131,8 @@ class StateEstimator:
             reason = f"pilot EEG panic {panic:.2f} below {thr:.2f}"
         if gate.blocked:
             reason += f" [held: {', '.join(gate.reasons)}]"
-        # 래치: 한 번 확인된 근거는 latch_s 동안 유지 (상태 판정이 몇 초 늦어도 필요한 순간에 근거가 살아 있게).
-        # 캘리브레이션이 없어지면 래치도 해제.
+        # latch: a confirmed basis is held for latch_s (so it is still alive when needed even if the state judgment lags a few seconds).
+        # losing calibration also releases the latch.
         latch_s = float(o.get("latch_s", 5.0))
         latched = False
         left = 0.0

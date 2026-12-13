@@ -4,12 +4,12 @@ using UnityEngine;
 
 namespace DeltaAux.Tests.EditMode
 {
-    /// <summary>지상 방공 순수 계산: SPAAG 1차 리드 · MANPADS 플레어 확률(각도 · 스로틀) · 위협 분류.</summary>
+    /// <summary>Pure ground air defense math: SPAAG first-order lead · MANPADS flare probability (aspect · throttle) · threat classification.</summary>
     public sealed class AirDefenseMathTests
     {
         const float G = 9.81f;
 
-        /// <summary>항력 있는 직선 탄도: t초 동안 간 거리 s(t) = ln(1 + k·v₀·t) / k.</summary>
+        /// <summary>Straight trajectory with drag: distance covered in t seconds s(t) = ln(1 + k·v₀·t) / k.</summary>
         static float Travel(float v0, float k, float t) => k > 1e-7f ? Mathf.Log(1f + k * v0 * t) / k : v0 * t;
 
         [Test]
@@ -20,16 +20,16 @@ namespace DeltaAux.Tests.EditMode
             const float v0 = 1000f, k = 0.00035f;
             var lead = SpaagSite.FirstOrderLead(muzzle, tPos, tVel, v0, k, G);
             Assert.IsTrue(lead.valid);
-            // 1차 예측: 만나는 점 = 지금 위치 + 속도 × 비행 시간 (가속도 0)
+            // first-order prediction: intercept point = current position + velocity × time of flight (zero acceleration)
             Assert.Less(Vector3.Distance(lead.interceptPoint, tPos + tVel * lead.timeOfFlight), 0.01f);
-            // 탄이 그 시간에 실제로 그 거리를 감 (항력 포함)
+            // the round actually covers that distance in that time (with drag)
             float dist = Vector3.Distance(muzzle, lead.interceptPoint);
-            Assert.AreEqual(dist, Travel(v0, k, lead.timeOfFlight), 1.5f, "비행 시간 · 거리 일치");
-            // 낙차 보정: 겨눔점은 만나는 점보다 ½gt² 위
+            Assert.AreEqual(dist, Travel(v0, k, lead.timeOfFlight), 1.5f, "time of flight · distance agree");
+            // drop compensation: the aim point is ½gt² above the intercept point
             Assert.AreEqual(0.5f * G * lead.timeOfFlight * lead.timeOfFlight, lead.aimPoint.y - lead.interceptPoint.y, 0.05f);
-            // 리드: 표적이 가는 쪽으로 겨눔
+            // lead: aim where the target is going
             Assert.Greater(Vector3.Dot(lead.aimPoint - tPos, tVel.normalized), 0f);
-            Assert.Greater(Vector3.Angle(lead.aimDirection, tPos - muzzle), 1f, "정조준이 아니라 앞을 겨눔");
+            Assert.Greater(Vector3.Angle(lead.aimDirection, tPos - muzzle), 1f, "aims ahead, not directly at the target");
         }
 
         [Test]
@@ -45,7 +45,7 @@ namespace DeltaAux.Tests.EditMode
         [Test]
         public void SpaagLead_OutOfReach_Invalid()
         {
-            // 탄보다 빨리 멀어지는 표적 → 해 없음
+            // a target receding faster than the round → no solution
             var lead = SpaagSite.FirstOrderLead(Vector3.zero, new Vector3(0f, 0f, 1000f), new Vector3(0f, 0f, 1500f), 1000f, 0f, G);
             Assert.IsFalse(lead.valid);
         }
@@ -62,11 +62,11 @@ namespace DeltaAux.Tests.EditMode
                 float sideFull = d.FlareChance(ratio, 1f, 90f);
                 float sideIdle = d.FlareChance(ratio, 0f, 90f);
                 float legacy = d.flareSeduceChance * (1f - d.flareResistance) * Mathf.Clamp01(ratio * 1.25f);
-                Assert.Less(rearFull, legacy, "꼬리 · 최대 추력: 기본보다 잘 안 속음");
-                Assert.Greater(sideIdle, legacy, "측면 · 저추력: 기본보다 잘 속음");
-                Assert.Less(rearFull, rearIdle, "스로틀 ↓ → 확률 ↑");
+                Assert.Less(rearFull, legacy, "tail · max thrust: harder to decoy than the default");
+                Assert.Greater(sideIdle, legacy, "side · low thrust: easier to decoy than the default");
+                Assert.Less(rearFull, rearIdle, "throttle ↓ → probability ↑");
                 Assert.Less(sideFull, sideIdle);
-                Assert.Less(rearFull, sideFull, "측면 → 확률 ↑");
+                Assert.Less(rearFull, sideFull, "side aspect → probability ↑");
                 Assert.Less(rearIdle, sideIdle);
                 Assert.That(sideIdle, Is.InRange(0f, 1f));
             }
@@ -76,7 +76,7 @@ namespace DeltaAux.Tests.EditMode
         [Test]
         public void IrSrm_FlareChance_UnchangedByAspectAndThrottle()
         {
-            var d = MissileData.CreateIr();   // 각도 · 스로틀 가중치 0 → 예전 식 그대로
+            var d = MissileData.CreateIr();   // aspect · throttle weights 0 → same as the old formula
             try
             {
                 float legacy = d.flareSeduceChance * (1f - d.flareResistance) * Mathf.Clamp01(0.5f * 1.25f);
@@ -96,10 +96,10 @@ namespace DeltaAux.Tests.EditMode
             {
                 Assert.AreEqual(SeekerType.InfraRed, m.seeker);
                 Assert.AreEqual(ThreatCategory.MANPADS_IR, m.threatCategory);
-                Assert.Less(m.boostTime + m.sustainTime, ir.boostTime + ir.sustainTime, "짧은 연소");
-                Assert.Greater(m.boostAccel, ir.boostAccel, "초기 가속 큼");
-                Assert.GreaterOrEqual(m.maxG, 30f, "높은 G");
-                Assert.Greater(m.exhaust.boostSmokePerMeter, ir.exhaust.boostSmokePerMeter, "짙은 연기");
+                Assert.Less(m.boostTime + m.sustainTime, ir.boostTime + ir.sustainTime, "short burn");
+                Assert.Greater(m.boostAccel, ir.boostAccel, "higher initial acceleration");
+                Assert.GreaterOrEqual(m.maxG, 30f, "high G");
+                Assert.Greater(m.exhaust.boostSmokePerMeter, ir.exhaust.boostSmokePerMeter, "thick smoke");
                 Assert.Greater(m.exhaust.boostSmokeColor.a, 0.7f);
             }
             finally
@@ -118,7 +118,7 @@ namespace DeltaAux.Tests.EditMode
             Assert.IsTrue(new ThreatInfo { Category = ThreatCategory.AAA_Radar }.IsGunfire);
             Assert.IsTrue(new ThreatInfo { Category = ThreatCategory.AAA_Optical }.IsGunfire);
             Assert.IsFalse(new ThreatInfo { Category = ThreatCategory.SAM_Heavy }.IsGunfire);
-            // 직렬화된 기존 값이 밀리지 않음 (새 값은 끝에)
+            // existing serialized values do not shift (new values go at the end)
             Assert.AreEqual(4, (int)ThreatCategory.CIWS_Fire);
             Assert.Greater((int)ThreatCategory.MANPADS_IR, (int)ThreatCategory.CIWS_Fire);
         }

@@ -1,4 +1,4 @@
-// fbw_core.cpp — 엔진 독립 플라이바이와이어 회전 제어기 (설명은 fbw_core.h)
+// fbw_core.cpp — engine-independent fly-by-wire rotation controller (see fbw_core.h for details)
 #include "fbw_core.h"
 
 #include <cmath>
@@ -8,7 +8,7 @@ namespace {
 
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 inline float deadzone(float v, float dz) {
-    // 데드존 밖에서 0부터 다시 시작하도록 재스케일 (데드존 경계에서 명령이 튀지 않음)
+    // rescale so the command restarts from 0 outside the deadzone (no jump at the deadzone edge)
     const float a = std::fabs(v);
     if (a <= dz) return 0.f;
     const float s = (a - dz) / (1.f - dz);
@@ -31,11 +31,11 @@ inline Quat normalized(const Quat& q) {
     return {q.x / n, q.y / n, q.z / n, q.w / n};
 }
 
-// 현재 자세에서 목표 자세로 가는 회전 (기체 좌표계 회전 벡터, rad)
-//   q_err = q_cur⁻¹ · q_target  → 현재 기체 좌표계에서 본 나머지 회전
+// rotation from the current attitude to the target attitude (body-frame rotation vector, rad)
+//   q_err = q_cur⁻¹ · q_target  → the remaining rotation seen in the current body frame
 Vec3 rotation_to(const Quat& cur, const Quat& target) {
     Quat e = normalized(mul(conj(cur), target));
-    if (e.w < 0.f) e = {-e.x, -e.y, -e.z, -e.w};   // 짧은 쪽으로
+    if (e.w < 0.f) e = {-e.x, -e.y, -e.z, -e.w};   // take the short way
     const float s = std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
     if (s < 1e-7f) return {2.f * e.x, 2.f * e.y, 2.f * e.z};
     const float angle = 2.f * std::atan2(s, e.w);
@@ -61,31 +61,31 @@ Output Controller::step(const Input& in) {
     const float dt = in.dt > 1e-5f ? in.dt : 1e-5f;
     if (!initialized_) reset(in.attitude);
 
-    // 1) 조종사 명령 → 목표 회전 속도
+    // 1) pilot command → target rotation rate
     const Vec3 s{deadzone(clampf(in.stick.x, -1.f, 1.f), p.stick_deadzone),
                  deadzone(clampf(in.stick.y, -1.f, 1.f), p.stick_deadzone),
                  deadzone(clampf(in.stick.z, -1.f, 1.f), p.stick_deadzone)};
     const bool pilot_active = (s.x != 0.f) || (s.y != 0.f) || (s.z != 0.f);
     Vec3 demand{s.x * p.max_rate.x * p.authority, s.y * p.max_rate.y * p.authority, s.z * p.max_rate.z * p.authority};
 
-    // SAS 강도: 회전 정지/자세 유지 이득 배율
+    // SAS strength: gain multiplier for rotation stop / attitude hold
     const float sas = 0.25f + 0.75f * clampf(p.sas_damping_ratio, 0.f, 1.f);
 
-    // 2) 자세 유지 상태 전환
+    // 2) attitude hold state transitions
     if (pilot_active) {
         holding_ = false;
-        waiting_to_hold_ = true;          // 스틱을 놓으면 회전이 멈춘 뒤 기억
+        waiting_to_hold_ = true;          // on stick release, remember once rotation has stopped
     } else if (waiting_to_hold_) {
         if (vlen(in.omega_body) < p.hold_engage_rate) {
             hold_att_ = normalized(in.attitude);
             holding_ = true;
             waiting_to_hold_ = false;
         }
-        // 기억 전까지는 목표 회전 속도 0 (회전만 멈춤)
+        // until remembered, target rotation rate is 0 (just stop rotating)
     }
     if (holding_) {
         Vec3 e = rotation_to(in.attitude, hold_att_);
-        if (vlen(e) > p.recapture_angle) {   // 큰 외란/순간이동: 새 자세를 기억 (억지 복귀 안 함)
+        if (vlen(e) > p.recapture_angle) {   // large disturbance / teleport: remember the new attitude (no forced return)
             hold_att_ = normalized(in.attitude);
             e = {};
         }
@@ -96,7 +96,7 @@ Output Controller::step(const Input& in) {
                   clampf(e.z * akp, -p.hold_max_rate, p.hold_max_rate)};
     }
 
-    // 3) 명령 필터 (1차) + 목표 각가속도(피드포워드용)
+    // 3) command filter (1st order) + target angular acceleration (for feed-forward)
     const float a = p.cmd_tau > 1e-4f ? 1.f - std::exp(-dt / p.cmd_tau) : 1.f;
     cmd_filt_.x += a * (demand.x - cmd_filt_.x);
     cmd_filt_.y += a * (demand.y - cmd_filt_.y);
@@ -106,12 +106,12 @@ Output Controller::step(const Input& in) {
     prev_cmd_ = cmd_filt_;
     out.rate_cmd = cmd_filt_;
 
-    // 4) 회전 속도 루프 (축별 PI + 피드포워드) → 토크 = 관성 × 목표 각가속도
+    // 4) rate loop (per-axis PI + feed-forward) → torque = inertia × target angular acceleration
     const float cmd[3] = {cmd_filt_.x, cmd_filt_.y, cmd_filt_.z};
     const float meas[3] = {in.omega_body.x, in.omega_body.y, in.omega_body.z};
     const float ff[3] = {cmd_rate_dot.x, cmd_rate_dot.y, cmd_rate_dot.z};
     const float inertia[3] = {in.inertia.x, in.inertia.y, in.inertia.z};
-    // 조종사가 회전 중이면 기본 이득, 손을 뗐으면(정지/유지) SAS 강도 반영
+    // base gain while the pilot is rotating; with hands off (stop/hold) the SAS strength applies
     const float ks = pilot_active ? 1.f : sas;
     const float kp[3] = {p.rate_kp.x * ks, p.rate_kp.y * ks, p.rate_kp.z * ks};
     const float ki[3] = {p.rate_ki.x, p.rate_ki.y, p.rate_ki.z};
@@ -124,7 +124,7 @@ Output Controller::step(const Input& in) {
         *integ[i] = clampf(*integ[i] + err * dt, -p.integrator_limit, p.integrator_limit);
         float acc = kp[i] * err + ki[i] * *integ[i] + p.rate_ff * ff[i];
         if (acc > amax[i] || acc < -amax[i]) {
-            *integ[i] = prev_integ;   // 포화: 이번 프레임 적분 취소 (windup 방지)
+            *integ[i] = prev_integ;   // saturated: cancel this frame's integration (anti-windup)
             acc = clampf(acc, -amax[i], amax[i]);
             out.saturated = true;
         }
@@ -141,7 +141,7 @@ Output Controller::step6(const Input6& in) {
     const float ratio = clampf(p.sas_damping_ratio, 0.f, 1.f);
     const float m = in.mass > 0.f ? in.mass : 1.f;
 
-    // 조종사 추력: 명령 그대로 (기동 판단 개입 없음). 기체 좌표: 전진 = -Z
+    // pilot thrust: command as-is (no maneuver interference). Body frame: forward = -Z
     const float cmd[3] = {clampf(in.translate.x, -1.f, 1.f), clampf(in.translate.y, -1.f, 1.f),
                           clampf(in.translate.z, -1.f, 1.f)};
     const float pos[3] = {p.thrust_pos.x, p.thrust_pos.y, p.thrust_pos.z};
@@ -149,12 +149,12 @@ Output Controller::step6(const Input6& in) {
     float thrust[3];
     for (int i = 0; i < 3; ++i) thrust[i] = cmd[i] * (cmd[i] >= 0.f ? pos[i] : neg[i]);
 
-    // 측정 속도를 같은 축 순서로 (sway = x, heave = y, surge = -z)
+    // measured velocity in the same axis order (sway = x, heave = y, surge = -z)
     const float v[3] = {in.vel_body.x, in.vel_body.y, -in.vel_body.z};
     float f[3];
     for (int i = 0; i < 3; ++i) {
-        float k = p.lin_drag;                                    // 기본 항력
-        const bool sas_axis = (i != 2);                          // 측면/수직만 SAS (전진은 관성 유지)
+        float k = p.lin_drag;                                    // base drag
+        const bool sas_axis = (i != 2);                          // SAS on sway/heave only (forward keeps momentum)
         if (sas_axis && std::fabs(cmd[i]) < 1e-3f) k += p.sas_lin_gain * ratio;
         f[i] = thrust[i] - m * k * v[i];
     }

@@ -1,10 +1,10 @@
-"""Passive BCI 파이프라인 실행 (GUI 없이도 동작).
+"""Run the passive BCI pipeline (works without the GUI).
 
-  python run_pipeline.py                      # config.yaml 그대로 (기본: ESP32 cyton_wifi)
-  python run_pipeline.py --source mock        # 하드웨어 없이 가상 신호
-  python run_pipeline.py --calibrate          # 시작 2초 뒤 10초 기준 측정
+  python run_pipeline.py                      # use config.yaml as-is (default: ESP32 cyton_wifi)
+  python run_pipeline.py --source mock        # synthetic signal, no hardware
+  python run_pipeline.py --calibrate          # 10 s baseline measurement starting 2 s after launch
   python run_pipeline.py --source mock --mock-mode panic --duration 30
-GUI(run_gui.py)는 따로 켜서 붙인다 (localhost UDP). Ctrl+C로 종료.
+Start the GUI (run_gui.py) separately and it attaches (localhost UDP). Ctrl+C to quit.
 """
 from __future__ import annotations
 
@@ -24,10 +24,10 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Passive BCI pipeline")
     ap.add_argument("--config", default=str(HERE / "config.yaml"))
-    ap.add_argument("--source", choices=["cyton_wifi", "mock", "replay", "raw_udp"], help="config의 source.type 대신")
+    ap.add_argument("--source", choices=["cyton_wifi", "mock", "replay", "raw_udp"], help="overrides source.type in config")
     ap.add_argument("--mock-mode", choices=["calm", "relax", "focus", "panic", "frown"])
-    ap.add_argument("--replay", help="replay 할 *_raw.csv")
-    ap.add_argument("--calibrate", action="store_true", help="시작 직후 기준 측정")
+    ap.add_argument("--replay", help="*_raw.csv to replay")
+    ap.add_argument("--calibrate", action="store_true", help="measure the baseline right after start")
     ap.add_argument("--duration", type=float, default=0.0)
     ap.add_argument("--no-record", action="store_true")
     ap.add_argument("--no-telemetry", action="store_true")
@@ -41,7 +41,7 @@ def main() -> int:
     if args.replay:
         cfg.set("source.replay_file", str(Path(args.replay).resolve()))
         cfg.set("source.type", "replay")
-    cfg.version = 0     # 시작 전 변경은 재구성 대상 아님
+    cfg.version = 0     # changes before start do not trigger a rebuild
     print(f"[pipeline] source={cfg.get('source.type')}  channels="
           + ", ".join(f"{c['name']}({c['role']})" for c in cfg.enabled_channels())
           + "  → " + ", ".join(f"{t['name']}:{t['port']}" for t in cfg.get("output.targets", []) if t.get("enabled")))

@@ -3,21 +3,21 @@ using UnityEngine;
 namespace DeltaAux.Combat
 {
     /// <summary>
-    /// 전투 연출 (외부 에셋 없음): 탄 그리기용 메시·재질, 폭발 구체, 광선 (레일건 궤적).
-    /// 씬에 하나 두고 재질을 연결한다 (Build Flight Test Scene이 만들어 줌).
-    /// 없으면 처음 쓸 때 URP Unlit으로 스스로 만든다 (테스트 · 빈 씬용).
+    /// Combat visuals (no external assets): mesh · material for drawing rounds, explosion spheres, beams (railgun trails).
+    /// Put one in the scene and link the materials (Build Flight Test Scene creates it).
+    /// If missing, it creates itself with URP Unlit on first use (for tests · empty scenes).
     /// </summary>
     public sealed class CombatFx : MonoBehaviour
     {
-        [Tooltip("탄 (GPU 인스턴싱 켠 Unlit)")]
+        [Tooltip("Rounds (Unlit with GPU instancing)")]
         public Material bulletMaterial;
-        [Tooltip("폭발 구체 (투명 Unlit)")]
+        [Tooltip("Explosion spheres (transparent Unlit)")]
         public Material explosionMaterial;
-        [Tooltip("광선 — 레일건 궤적 (투명 Unlit)")]
+        [Tooltip("Beams — railgun trails (transparent Unlit)")]
         public Material beamMaterial;
-        [Tooltip("미사일 연기 · 채프 (URP Particles/Unlit 알파, 소프트 파티클 끔) — 비우면 코드로 만듦")]
+        [Tooltip("Missile smoke · chaff (URP Particles/Unlit alpha, soft particles off) — created in code if empty")]
         public Material smokeMaterial;
-        [Tooltip("노즐 화염 · 플레어 · 예광탄 (URP Particles/Unlit 가산) — 비우면 코드로 만듦")]
+        [Tooltip("Nozzle flame · flares · tracers (URP Particles/Unlit additive) — created in code if empty")]
         public Material glowMaterial;
 
         static CombatFx instance;
@@ -59,7 +59,7 @@ namespace DeltaAux.Combat
             if (beamMaterial == null) beamMaterial = MakeUnlit(new Color(0.55f, 0.9f, 1f, 1f), true);
         }
 
-        /// <summary>URP Unlit 재질 (투명이면 알파 블렌드). 에디터 빌더도 같은 함수를 쓴다.</summary>
+        /// <summary>URP Unlit material (alpha blend if transparent). The editor builder uses the same function.</summary>
         public static Material MakeUnlit(Color color, bool transparent)
         {
             var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
@@ -79,10 +79,10 @@ namespace DeltaAux.Combat
             return m;
         }
 
-        /// <summary>폭발 연출이 났음 (위치, 크기 endScale) — 폭발음용. sound:false로 부른 섬광(포구 화염 등)은 제외.</summary>
+        /// <summary>An explosion effect happened (position, size endScale) — for explosion sounds. Flashes called with sound:false (muzzle flash etc.) are excluded.</summary>
         public static event System.Action<Vector3, float> Exploded;
 
-        /// <summary>발광 구체가 커지며 사라짐 (Godot HomingMissile._spawn_explosion).</summary>
+        /// <summary>A glowing sphere that grows and fades (Godot HomingMissile._spawn_explosion).</summary>
         public static void Explosion(Vector3 pos, Color color, float endScale = 6f, float time = 0.35f, bool sound = true)
         {
             if (sound) Exploded?.Invoke(pos, endScale);
@@ -96,7 +96,7 @@ namespace DeltaAux.Combat
             go.AddComponent<FadeScaleFx>().Init(color, Vector3.one * 2f, Vector3.one * endScale * 2f, time);
         }
 
-        /// <summary>광선 (레일건 궤적): from → to 굵기 width, time 동안 가늘어지며 사라짐.</summary>
+        /// <summary>Beam (railgun trail): from → to with width, thinning and fading over time.</summary>
         public static void Beam(Vector3 from, Vector3 to, Color color, float width = 0.35f, float time = 0.35f)
         {
             float len = Vector3.Distance(from, to);

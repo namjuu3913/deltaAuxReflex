@@ -4,15 +4,15 @@ using UnityEngine.InputSystem;
 namespace DeltaAux.Input
 {
     /// <summary>
-    /// 키보드 + 마우스. Godot player.gd의 키 배치와 동작을 그대로 옮김.
-    ///   마우스 이동 → 가상 스틱 (누적 후 중앙 복귀) → pitch / yaw
-    ///   Q/E 롤 · A/D 좌우 · Space/Ctrl 상하 · W/S 전후 · Shift 부스트
-    ///   좌클릭 사격 · 우클릭 락온 · 휠 클릭/F 미사일 · 휠 속력 제한
-    ///   마우스 뒤 버튼/T AI 우선순위 · 앞 버튼/Alt 시선 조준
-    ///   1~3 무기 · R 재장전 · Tab 디버그 · F1~F3 Bio 목업
-    ///   Esc 커서 해제 · 클릭하면 다시 잡음
-    /// 키 경로는 물리 키 위치 기준이라 한/영·자판 배열과 무관하다.
-    /// 배치는 keybindings.json (KeyBindings)에서 바꾼다 — 위는 기본값.
+    /// Keyboard + mouse. Ports the key layout and behavior of Godot player.gd as-is.
+    ///   mouse movement → virtual stick (accumulates, returns to center) → pitch / yaw
+    ///   Q/E roll · A/D left/right · Space/Ctrl up/down · W/S forward/back · Shift boost
+    ///   left click fire · right click lock-on · wheel click/F missile · wheel speed limit
+    ///   mouse back button/T AI priority · forward button/Alt gaze aim
+    ///   1~3 weapons · R reload · Tab debug · F1~F3 Bio mock
+    ///   Esc releases the cursor · click to capture again
+    /// Key paths use physical key positions, so they are independent of IME language · keyboard layout.
+    /// Change the layout in keybindings.json (KeyBindings) — the above are defaults.
     /// </summary>
     public sealed class KeyboardMouseSource : IPilotInputSource
     {
@@ -25,19 +25,19 @@ namespace DeltaAux.Input
 
         Vector2 stick;
 
-        /// <summary>UI 패널이 열려 있으면 true — 클릭해도 커서를 다시 잡지 않는다.</summary>
+        /// <summary>True while a UI panel is open — clicks do not recapture the cursor.</summary>
         public bool InputLocked { get; set; }
 
         /// <summary>
-        /// 커서 모드 (미사일 무장 + Alt 등): 커서를 화면 중앙에 띄우고 마우스 조종 · 버튼 입력을 멈춤.
-        /// 끄면 커서를 다시 잡는다. 클릭은 사용하는 쪽이 Mouse.current로 직접 읽는다.
+        /// Cursor mode (missiles armed + Alt etc.): shows the cursor at screen center and pauses mouse steering · button input.
+        /// Turning it off recaptures the cursor. Clicks are read directly from Mouse.current by the user.
         /// </summary>
         public bool CursorMode { get; set; }
         bool cursorModeApplied;
 
         public bool CursorCaptured => Cursor.lockState == CursorLockMode.Locked;
 
-        /// <summary>현재 가상 스틱 위치 (HUD 표시용).</summary>
+        /// <summary>Current virtual stick position (for HUD display).</summary>
         public Vector2 VirtualStick => stick;
 
         public string Name => "Keyboard+Mouse";
@@ -83,11 +83,11 @@ namespace DeltaAux.Input
             modeBarebone = Button(KeyBindings.FbwModeBarebone);
             layerUp = Button(KeyBindings.FbwLayerUp);
             layerDown = Button(KeyBindings.FbwLayerDown);
-            anyClick = map.AddAction("AnyClick", InputActionType.Button);   // 커서 다시 잡기 (고정)
+            anyClick = map.AddAction("AnyClick", InputActionType.Button);   // recapture the cursor (fixed)
             foreach (var p in new[] { "<Mouse>/leftButton", "<Mouse>/rightButton", "<Mouse>/middleButton" }) anyClick.AddBinding(p);
         }
 
-        /// <summary>키 두 묶음(음 · 양) → -1..1 축. 묶음마다 여러 키 가능.</summary>
+        /// <summary>Two key groups (negative · positive) → -1..1 axis. Each group can have several keys.</summary>
         InputAction Axis(string name, string negativeAction, string positiveAction)
         {
             var a = map.AddAction(name, InputActionType.Value);
@@ -110,7 +110,7 @@ namespace DeltaAux.Input
 
         public void Read(ref PilotCommand cmd, float dt)
         {
-            // 커서 모드 진입/해제
+            // enter/exit cursor mode
             if (CursorMode && !cursorModeApplied)
             {
                 cursorModeApplied = true;
@@ -126,7 +126,7 @@ namespace DeltaAux.Input
                 Cursor.visible = false;
             }
 
-            // Esc: 커서 해제 / 클릭: 다시 잡기 (그 클릭은 사격으로 쓰지 않음). 커서 모드 중에는 둘 다 안 함.
+            // Esc: release the cursor / click: recapture (that click is not used as fire). Neither happens in cursor mode.
             bool justCaptured = false;
             if (!CursorMode && cancel.WasPressedThisFrame())
             {
@@ -141,7 +141,7 @@ namespace DeltaAux.Input
             }
             bool flying = CursorCaptured && !justCaptured && !CursorMode;
 
-            // 마우스 가상 스틱 (Unity 마우스 delta는 위쪽이 + 라 Godot처럼 뒤집을 필요 없음)
+            // mouse virtual stick (Unity mouse delta is + upward, so no need to flip like Godot)
             if (flying)
             {
                 Vector2 d = look.ReadValue<Vector2>();
@@ -155,14 +155,14 @@ namespace DeltaAux.Input
                 stick = Vector2.Lerp(stick, Vector2.zero, 1f - Mathf.Exp(-s.stickRecenterSpeed * dt));
             if (!flying) stick = Vector2.zero;
 
-            // 키보드 이동은 커서 상태와 무관 (Godot과 동일)
+            // keyboard translation is independent of cursor state (same as Godot)
             cmd.roll = roll.ReadValue<float>();
             cmd.sway = sway.ReadValue<float>();
             cmd.heave = heave.ReadValue<float>();
             cmd.surge = surge.ReadValue<float>();
             cmd.boost = boost.IsPressed();
 
-            // 마우스 버튼 계열은 조종 중(커서 잡힘)일 때만
+            // mouse buttons only while flying (cursor captured)
             if (flying)
             {
                 cmd.shoot = shoot.IsPressed();

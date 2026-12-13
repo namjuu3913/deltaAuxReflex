@@ -9,24 +9,24 @@
 namespace godot
 {
 
-// ESP32-S3 송신부 구조체와 100% 동일한 메모리 레이아웃 (64-byte Cache Line 정렬)
+// Memory layout 100% identical to the ESP32-S3 sender struct (aligned to a 64-byte cache line)
 #pragma pack(push, 1)
 struct alignas(64) EEGPacket
 {
     uint32_t magic;          // 0x45454731 ("EEG1")
     uint32_t seq_num;
     uint64_t timestamp_us;
-    float    channels[8];    // 32 bytes -> __m256 레지스터 1개에 완벽히 매핑
-    uint8_t  hw_state;       // Bit 0: 하드웨어 패닉 버튼 인터럽트
+    float    channels[8];    // 32 bytes -> maps exactly onto one __m256 register
+    uint8_t  hw_state;       // Bit 0: hardware panic button interrupt
     uint8_t  reserved[15];
 };
 #pragma pack(pop)
 
-// 8채널 동시 처리를 위한 SIMD Biquad IIR 필터 구조체 (Direct Form II Transposed)
+// SIMD biquad IIR filter for processing 8 channels at once (Direct Form II Transposed)
 struct alignas(32) SIMDBiquadFilter
 {
     __m256 b0, b1, b2, a1, a2;
-    __m256 z1, z2; // 8채널 각각의 이전 상태 레지스터
+    __m256 z1, z2; // previous-state registers for each of the 8 channels
 
     void init(float _b0, float _b1, float _b2, float _a1, float _a2)
     {
@@ -39,7 +39,7 @@ struct alignas(32) SIMDBiquadFilter
         z2 = _mm256_setzero_ps();
     }
 
-    // 8채널 float 배열을 단 3번의 FMA 클럭으로 동시 필터링
+    // filters an 8-channel float array at once in just 3 FMA operations
     inline __m256 process(__m256 x)
     {
         __m256 y = _mm256_fmadd_ps(b0, x, z1);
@@ -58,9 +58,9 @@ class BCIReceiver : public Node
 public:
     enum BioState
     {
-        STATE_CALM = 0,  // 평온: 알파파 우세 (LAYA 브리핑, UI 최소화)
-        STATE_FOCUS = 1, // 집중: 로우 베타파 (전투 모드, 탄도 연산 가속)
-        STATE_PANIC = 2  // 패닉: 하이 베타파 스파이크 (실드/스러스터 자동 전개, 하이 콘트라스트 UI)
+        STATE_CALM = 0,  // calm: alpha dominant (LAYA briefing, minimal UI)
+        STATE_FOCUS = 1, // focus: low beta (combat mode, faster ballistics computation)
+        STATE_PANIC = 2  // panic: high-beta spike (auto-deploy shield/thrusters, high-contrast UI)
     };
 
 private:
@@ -68,21 +68,21 @@ private:
     uint16_t listen_port = 5005;
     uint32_t last_seq = 0;
 
-    // 64바이트 정렬된 Zero-Copy 수신 버퍼
+    // 64-byte aligned zero-copy receive buffer
     alignas(64) EEGPacket rx_buffer;
 
-    // DSP 필터 체인: 60Hz 노이즈 제거 -> 베타 대역(13~30Hz) 추출
+    // DSP filter chain: remove 60 Hz noise -> extract the beta band (13–30 Hz)
     SIMDBiquadFilter notch_60hz;
     SIMDBiquadFilter bandpass_beta;
 
-    // VAD 감정 벡터 및 Bio-FSM 상태 변수
+    // VAD emotion vector and Bio-FSM state variables
     Vector3 vad_vector; // X: Valence, Y: Arousal, Z: Dominance
     int current_state = STATE_CALM;
     float smoothed_arousal = 0.0f;
 
-    // 채널별 베타 파워의 지수 이동평균 (uV^2). VAD 는 프레임마다 이 값으로 계산
+    // exponential moving average of per-channel beta power (uV^2). VAD is computed from this every frame
     alignas(32) float smoothed_power[8] = {};
-    // BOOT 버튼(하드웨어 패닉) 입력의 이동평균: 누르면 서서히 1, 떼면 서서히 0
+    // moving average of the BOOT button (hardware panic) input: rises slowly to 1 when pressed, falls slowly to 0 when released
     float button_level = 0.0f;
 
     void init_socket();
@@ -99,7 +99,7 @@ public:
     virtual void _ready() override;
     virtual void _physics_process(double delta) override;
 
-    // GDScript 및 다른 C++ 노드에서 호출할 Getter
+    // getters called from GDScript and other C++ nodes
     Vector3 get_vad_vector() const { return vad_vector; }
     int get_bio_state() const { return current_state; }
 };
