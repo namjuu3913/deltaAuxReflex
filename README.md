@@ -315,6 +315,13 @@ cd godotextension && scons platform=windows target=template_debug
 
 The Unity client does not need this. It is kept as the reference implementation that `Tools/fbw_parity` checks the C# port against.
 
+## Credits & Acknowledgments
+
+`deltaAuxReflex` builds upon the low-latency speech and homelab infrastructure developed alongside the **deltaAnima** team:
+
+- **Speech-to-Text (STT) Backend:** Built and tuned by **[@Longisrealll](https://github.com/Longisrealll)** (`faster-whisper` FastAPI inference server).
+- **Text-to-Speech (TTS) & Infrastructure:** Streaming `Qwen3-TTS` WebSocket backend and shared VMware ESXi 8.0 / vCenter homelab cluster co-architected with **Jay ([@jayng9663](https://github.com/jayng9663))** (Cisco SG300-28P switching and FortiGate network topology).
+
 ## Third-party notices
 
 - Warning voice assets were pre-generated locally using Qwen3-TTS (speaker: Vivian, Apache-2.0).

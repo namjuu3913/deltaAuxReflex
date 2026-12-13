@@ -3,6 +3,8 @@
 > The hardware and server settings behind the deltaAuxReflex demo video.
 > You do **not** need any of this to run the project. One PC plus any OpenAI-compatible endpoint is enough.
 > Addresses, hostnames and account names are masked (`<INTERNAL_ENDPOINT>`, `127.0.0.1`). Latency figures marked TBD are still being benchmarked. Screenshots of each node are in [section 7](#7-screenshots).
+>
+> Co-architected with **Jay ([@jayng9663](https://github.com/jayng9663))** across our shared multi-node VMware ESXi 8.0 / vCenter homelab cluster, with STT backend contributions by **[@Longisrealll](https://github.com/Longisrealll)**.
 
 **Last updated:** 2026-12-13
 
