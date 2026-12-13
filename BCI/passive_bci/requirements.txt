@@ -1,0 +1,6 @@
+numpy
+scipy
+pyyaml
+brainflow==5.24.0
+pyqtgraph
+PySide6

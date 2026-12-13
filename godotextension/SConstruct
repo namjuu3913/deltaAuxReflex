@@ -1,0 +1,26 @@
+#!/usr/bin/env python
+# 빌드:  py -3.13 -m SCons                       (debug, 에디터용)
+#        py -3.13 -m SCons target=template_release (배포용)
+# 결과물: ../delta-aux-reflex/bin/libbci.<platform>.<target>.<arch>.dll
+
+env = SConscript("godot-cpp/SConstruct", {"api_version": "4.7"})
+
+env.Append(CPPPATH=["include/", "src/", "fbw_core/"])
+# fbw_core/: 엔진 독립 플라이바이와이어 코어 (Godot 의존 없음, HIL/다른 엔진으로 그대로 이식)
+sources = Glob("src/*.cpp") + Glob("fbw_core/*.cpp")
+
+# AVX2 + FMA (bci_receiver.h 의 __m256 / _mm256_fmadd_ps 사용)
+if env.get("is_msvc", False):
+    env.Append(CCFLAGS=["/arch:AVX2", "/utf-8"])  # /utf-8: 한글 주석 인코딩 경고(C4819) 방지
+else:
+    env.Append(CCFLAGS=["-mavx2", "-mfma"])
+
+if env["platform"] == "windows":
+    env.Append(LIBS=["ws2_32"])  # Winsock (UDP 수신)
+
+library = env.SharedLibrary(
+    "../delta-aux-reflex/bin/libbci{}{}".format(env["suffix"], env["SHLIBSUFFIX"]),
+    source=sources,
+)
+
+Default(library)

@@ -1,0 +1,3 @@
+.venv/
+__pycache__/
+*.tts_reply_*.wav

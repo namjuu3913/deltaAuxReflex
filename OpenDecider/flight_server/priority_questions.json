@@ -1,0 +1,18 @@
+{
+  "_comment": "Target priority (pilot asks 'which enemy first?' with the mouse side-lower button). The game sends ONE English sentence per visible enemy (type, clock bearing, distance in words + numbers, whether it is inside its weapon range and aiming at us, missiles it has in flight at us, closing speed). Each enemy is scored separately: priority = 0.5 * attack_first.prob + 0.5 * threat.value, then ranked in the game. Words + numbers are used for the same reason as the tactical set (nano does not separate distances from numbers alone).",
+  "state_key": "situation",
+  "questions": {
+    "attack_first": {
+      "type": "noul",
+      "instructions": "Should the pilot destroy this enemy before the others?",
+      "outputs": ["prob"]
+    },
+    "threat": {
+      "type": "score",
+      "instructions": "How dangerous is this enemy to us right now?",
+      "criteria": ["harmless for now", "a little dangerous", "dangerous", "about to hurt us"],
+      "values": [0.25, 0.5, 0.75, 1.0],
+      "outputs": ["value"]
+    }
+  }
+}

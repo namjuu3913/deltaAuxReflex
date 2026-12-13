@@ -1,0 +1,229 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 233d4b675bff769499626f5d762f4c29, type: 3}
+  m_Name: FbwTuning
+  m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Flight.FbwTuning
+  table:
+    cruise:
+      L1:
+        antiGravity: 1
+        linearDamping: 1
+        lateralDamping: 2.5
+        rotationalDamping: 1
+        attitudeHold: 1.2
+        antiSpin: 0
+        aeroAlignment: 2.5
+        autoLevel: 0
+        altitudeHold: 0
+        cruiseSpeedHold: 0
+        terrainFollow: 0
+        gcas: 1
+        gcasRotate: 1
+        speedGovernor: 1
+        inputGain: 1
+        rateAuthority: 0.8
+        aiAssist: 0
+        aiOverride: 0
+        aiCriticalOnly: 0
+      L2:
+        antiGravity: 1
+        linearDamping: 1
+        lateralDamping: 2.5
+        rotationalDamping: 1
+        attitudeHold: 1.2
+        antiSpin: 0
+        aeroAlignment: 2.5
+        autoLevel: 1
+        altitudeHold: 1
+        cruiseSpeedHold: 1
+        terrainFollow: 0
+        gcas: 1
+        gcasRotate: 1
+        speedGovernor: 1
+        inputGain: 1
+        rateAuthority: 0.8
+        aiAssist: 1
+        aiOverride: 0
+        aiCriticalOnly: 0
+      L3:
+        antiGravity: 1
+        linearDamping: 1
+        lateralDamping: 2.5
+        rotationalDamping: 1
+        attitudeHold: 1.2
+        antiSpin: 0
+        aeroAlignment: 2.5
+        autoLevel: 1
+        altitudeHold: 1
+        cruiseSpeedHold: 1
+        terrainFollow: 1
+        gcas: 1
+        gcasRotate: 1
+        speedGovernor: 1
+        inputGain: 1
+        rateAuthority: 0.8
+        aiAssist: 1
+        aiOverride: 1
+        aiCriticalOnly: 0
+    normal:
+      L1:
+        antiGravity: 1
+        linearDamping: 1
+        lateralDamping: 1
+        rotationalDamping: 1
+        attitudeHold: 1
+        antiSpin: 0
+        aeroAlignment: 0
+        autoLevel: 0
+        altitudeHold: 0
+        cruiseSpeedHold: 0
+        terrainFollow: 0
+        gcas: 1
+        gcasRotate: 0
+        speedGovernor: 1
+        inputGain: 1
+        rateAuthority: 1
+        aiAssist: 0
+        aiOverride: 0
+        aiCriticalOnly: 0
+      L2:
+        antiGravity: 1
+        linearDamping: 1
+        lateralDamping: 1
+        rotationalDamping: 1
+        attitudeHold: 1.5
+        antiSpin: 0
+        aeroAlignment: 0
+        autoLevel: 0
+        altitudeHold: 0
+        cruiseSpeedHold: 0
+        terrainFollow: 0
+        gcas: 1
+        gcasRotate: 0
+        speedGovernor: 1
+        inputGain: 1.2
+        rateAuthority: 1.1
+        aiAssist: 1
+        aiOverride: 0
+        aiCriticalOnly: 0
+      L3:
+        antiGravity: 1
+        linearDamping: 1
+        lateralDamping: 1
+        rotationalDamping: 1
+        attitudeHold: 1.5
+        antiSpin: 0
+        aeroAlignment: 0
+        autoLevel: 0
+        altitudeHold: 0
+        cruiseSpeedHold: 0
+        terrainFollow: 0
+        gcas: 1
+        gcasRotate: 0
+        speedGovernor: 1
+        inputGain: 1.2
+        rateAuthority: 1.1
+        aiAssist: 1
+        aiOverride: 1
+        aiCriticalOnly: 0
+    extreme:
+      L1:
+        antiGravity: 1
+        linearDamping: 0
+        lateralDamping: 0
+        rotationalDamping: 0
+        attitudeHold: 0
+        antiSpin: 0
+        aeroAlignment: 0
+        autoLevel: 0
+        altitudeHold: 0
+        cruiseSpeedHold: 0
+        terrainFollow: 0
+        gcas: 1
+        gcasRotate: 0
+        speedGovernor: 1
+        inputGain: 1
+        rateAuthority: 1.2
+        aiAssist: 0
+        aiOverride: 0
+        aiCriticalOnly: 0
+      L2:
+        antiGravity: 1
+        linearDamping: 0
+        lateralDamping: 0
+        rotationalDamping: 0
+        attitudeHold: 0
+        antiSpin: 1
+        aeroAlignment: 0
+        autoLevel: 0
+        altitudeHold: 0
+        cruiseSpeedHold: 0
+        terrainFollow: 0
+        gcas: 1
+        gcasRotate: 0
+        speedGovernor: 1
+        inputGain: 1
+        rateAuthority: 1.2
+        aiAssist: 0
+        aiOverride: 0
+        aiCriticalOnly: 0
+      L3:
+        antiGravity: 1
+        linearDamping: 0
+        lateralDamping: 0
+        rotationalDamping: 0
+        attitudeHold: 0
+        antiSpin: 0
+        aeroAlignment: 0
+        autoLevel: 0
+        altitudeHold: 0
+        cruiseSpeedHold: 0
+        terrainFollow: 0
+        gcas: 1
+        gcasRotate: 0
+        speedGovernor: 1
+        inputGain: 1
+        rateAuthority: 1.2
+        aiAssist: 0
+        aiOverride: 1
+        aiCriticalOnly: 1
+  shared:
+    blendTime: 0.4
+    gcasLookahead: 1.5
+    gcasMinDistance: 15
+    gcasProbeRadius: 2.6
+    gcasStandoff: 15
+    gcasMinSpeed: 3
+    gcasMaxAccel: 60
+    gcasBrakeGain: 4
+    gcasCriticalTtc: 1
+    aeroMinSpeed: 8
+    autoLevelGain: 1.5
+    altitudeGain: 0.6
+    maxClimbRate: 25
+    climbRateGain: 2
+    pitchGain: 2.5
+    maxFlightPathDeg: 30
+    speedHoldGain: 1.2
+    holdCaptureDelay: 0.25
+    pilotDeadzone: 0.05
+    tfrMinClearance: 40
+    tfrMaxClearance: 400
+    tfrLookaheadTimes:
+    - 0.5
+    - 1
+    - 2
+    - 3
+    antiSpinRate: 3
+    antiSpinGain: 6
+    antiSpinBase: 0.3
+    missileCriticalTtc: 1.5

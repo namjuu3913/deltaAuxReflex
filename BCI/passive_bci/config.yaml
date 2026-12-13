@@ -1,0 +1,130 @@
+# Passive BCI 파이프라인 설정 — 코드에는 채널 번호 · 임계값을 두지 않는다 (전부 여기).
+# GUI의 [Save]가 이 파일을 다시 쓴다 (주석은 유지되지 않을 수 있음 → 설명은 README 참고).
+
+source:
+  type: cyton_wifi          # cyton_wifi (ESP32 WiFi Shield 에뮬레이터, BrainFlow) | mock | replay | raw_udp
+  ip: ""                    # ESP32 address (or set BCI_DEVICE_IP in the environment / .env)
+  tcp_port: 6677            # PC에서 여는 TCP 포트 (ESP32가 여기로 접속)
+  timeout_s: 15
+  sample_rate_cmd: "~6"     # 접속 후 보낼 명령: ~6 = 250 Hz
+  fs: 250                   # 처리 기준 샘플레이트 (Hz)
+  replay_file: ""           # replay: recorder가 만든 *_raw.csv
+  mock:
+    mode: calm              # calm | focus | panic | relax
+    blink_rate_hz: 0.25     # Fp1 깜빡임 빈도
+    noise_uv: 3.0
+
+board:                      # 기록용 (OpenBCI GUI와 같은 하드웨어 설정)
+  pga_gain: 24
+  reference: SRB1           # SRB1 On / SRB2 Off → 모든 채널 공통 기준
+  bias: true
+
+channels:                   # index = 보드 채널 번호 (1..8). role로 상태 계산에 쓰임
+  - {index: 1, name: F3,  role: frontal_left,  enabled: true}
+  - {index: 2, name: F4,  role: frontal_right, enabled: true}
+  - {index: 3, name: Fz,  role: frontal_mid,   enabled: true}
+  - {index: 4, name: Fp1, role: artifact,      enabled: true}   # 깜빡임/근전도 게이팅 전용
+  - {index: 5, name: C3,  role: none,          enabled: false}
+  - {index: 6, name: Cz,  role: none,          enabled: false}
+  - {index: 7, name: C4,  role: none,          enabled: false}
+  - {index: 8, name: Pz,  role: none,          enabled: false}
+
+dsp:
+  bandpass_hz: [1.0, 30.0]
+  notch_hz: 60.0
+  notch_q: 30.0
+  window_s: 2.0             # 밴드파워 창
+  hop_s: 0.1                # 상태 갱신 간격 (10 Hz)
+  segment_max_ptp_uv: 250.0 # 상태 채널(F3/F4/Fz)이 1초 세그먼트에서 이 피크-피크를 넘으면 밴드파워에서 제외
+  bands:
+    theta: [4.0, 8.0]
+    alpha: [8.0, 12.0]
+    low_beta: [13.0, 20.0]
+
+quality:
+  railed_uv: 180000.0       # |원신호| 이 이상 = 포화 (게인 24 기준 ±187,500 µV)
+  railed_pct: 5.0           # 창 안에서 포화 비율(%) 이상이면 railed
+  flat_std_uv: 0.3          # 필터 후 표준편차가 이보다 작으면 flat (전극 떨어짐)
+  noisy_rms_uv: 60.0        # 필터 후 RMS가 이보다 크면 noisy (전극 움직임 · 접촉 불량) → 오버라이드 근거 불가
+
+gating:
+  fp1:
+    enabled: true
+    threshold_uv: 150.0     # 피크-피크 절대 하한 (µV, 최근 window_s)
+    adaptive_k: 2.5         # 유효 임계값 = max(하한, k × 평소 피크-피크 중앙값). 0이면 고정 임계값
+    adaptive_window_s: 30.0
+    segment_factor: 1.6     # 밴드파워 1초 세그먼트 제외 기준 = 유효 임계값 × 이 값
+    window_s: 0.25
+    hold_s: 0.5             # 마지막 스파이크 후 이만큼 동결
+  emg:                      # 근전도 (찡그림 · 이마/턱 힘) — 베타에 섞여 panic을 올림
+    enabled: true
+    band_hz: [30.0, 95.0]   # 이 대역 세기로 판단 (60 Hz 노치 적용)
+    window_s: 0.5
+    floor_uv: 10.0          # 임계값 하한 (µV RMS)
+    adaptive_k: 2.0         # 임계값 = max(하한, k × 그 채널의 평소 EMG RMS 중앙값)
+    adaptive_window_s: 30.0
+    hold_s: 1.0             # 근육 잡음 후 이만큼 동결
+    segment_factor: 1.0     # 밴드파워 세그먼트 제외 기준 = 임계값 × 이 값
+  imu:                      # VR HMD 각속도 (훅만 — 나중에 HMD가 UDP로 보냄)
+    enabled: false
+    port: 5021
+    threshold_dps: 60.0
+    hold_s: 0.3
+
+state:
+  ema_alpha: 0.2            # 상태값 지수 평활 (갱신마다)
+  z_clip: 4.0
+  panic:                    # z 점수 가중합 → sigmoid(gain × (합 − offset))
+    weights: {low_beta: 0.5, beta_alpha: 0.3, withdrawal: 0.2}
+    gain: 1.5
+    offset: 1.0
+  relax:
+    weights: {alpha: 0.6, low_beta_neg: 0.4}
+    gain: 1.5
+    offset: 1.0
+  load:
+    weights: {theta_mid: 0.6, theta_alpha: 0.4}
+    gain: 1.5
+    offset: 1.0
+  labels:                   # 게임 Bio-FSM 호환 라벨 (히스테리시스)
+    panic_on: 0.70
+    panic_off: 0.55
+    focus_on: 0.60          # load 기준
+    focus_off: 0.45
+    min_hold_s: 1.0         # 라벨이 바뀌려면 이 시간 동안 계속 그 쪽이어야 함 (깜빡임 방지)
+  override:                 # AI 강제 개입의 근거 (게임 · NIL로 전달)
+    panic_threshold: 0.70
+    min_hold_s: 1.5         # 이 시간 이상 계속 넘어야 eligible
+    require_calibrated: true
+    require_quality: true   # 상태 계산 채널이 모두 ok 여야 함
+    emg_clear_s: 3.0        # 마지막 근육 잡음 후 이 시간이 지나야 근거로 인정
+    latch_s: 5.0            # 근거가 한 번 확인되면 이 시간 동안 유지 (0 = 끔). 게임에서 레이어별로 무시 가능
+  soft:                     # 약한 개입용 빠른 지표 readiness (0..1) — 확인 조건 없이 약 1초 지연
+    enabled: true
+    ema_alpha: 0.5          # 빠른 평활
+    start: 0.4              # panic_fast가 이 값에서 0 → full에서 1
+    full: 0.7
+
+calibration:
+  seconds: 10.0
+  file: baseline.json       # 이 폴더 기준
+  min_clean_frac: 0.5       # 캘리브레이션 중 깨끗한(게이트 · noisy 아님) 갱신 비율이 이보다 낮으면 거부
+  prior_std: 0.4            # 전형적인 EEG ln 파워 표준편차 — 짧은 캘리브레이션의 표준편차 과소추정 보정
+  prior_weight_s: 20.0      # 위 값을 몇 초 분량의 측정으로 칠지 (0이면 보정 안 함)
+  auto_baseline_s: 60.0     # 캘리브레이션 전: 최근 이 시간의 값으로 임시 기준 (calibrated=false)
+  min_std: 0.15             # ln 파워 표준편차 하한 (z 폭주 방지 — 실제 EEG는 보통 0.3~0.5)
+
+output:
+  targets:                  # 상태 JSON (UDP)
+    - {name: godot, host: 127.0.0.1, port: 5007, enabled: true}
+    - {name: ue5,   host: 127.0.0.1, port: 5009, enabled: false}   # 나중 대비
+  include_bands: false      # true면 채널별 밴드파워도 포함
+
+telemetry:                  # 핵심 프로세스 ↔ GUI (localhost)
+  gui_port: 5011            # 핵심 → GUI
+  control_port: 5012        # GUI → 핵심
+  rate_hz: 20
+
+record:
+  enabled: true
+  dir: ../../session_logs   # 이 폴더 기준 (게임 세션 로그와 같은 곳, 유닉스 시각으로 맞춤)

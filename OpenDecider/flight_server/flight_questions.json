@@ -1,0 +1,48 @@
+{
+  "model": "manjunathshiva/opendecider-small",
+  "_comment": "Questions are asked in English (OpenDecider models are English-only). Every question is one row in the batch: fewer questions and shorter option text = lower latency. 'outputs' decide which numbers go into the reply, in order.",
+  "questions": {
+    "maneuver": {
+      "type": "choice",
+      "instructions": "Which flight maneuver does the pilot want?",
+      "criteria": {
+        "none": "not a flight command",
+        "turn_left": "turn left",
+        "turn_right": "turn right",
+        "climb": "go up, gain altitude",
+        "descend": "go down, lose altitude",
+        "roll": "barrel roll",
+        "evade_left": "break left to evade a threat",
+        "evade_right": "break right to evade a threat",
+        "level": "level off, stabilize",
+        "attack": "turn toward and engage the target"
+      },
+      "outputs": ["index", "confidence"]
+    },
+    "amount": {
+      "type": "score",
+      "instructions": "How large is the requested change?",
+      "criteria": ["small, about 15 degrees", "about 45 degrees", "about 90 degrees", "reverse, about 180 degrees"],
+      "values": [15, 45, 90, 180],
+      "outputs": ["value", "confidence"]
+    },
+    "urgency": {
+      "type": "score",
+      "instructions": "How urgent is the request?",
+      "criteria": ["calm", "normal", "emergency"],
+      "values": [0.3, 0.6, 1.0],
+      "outputs": ["value"]
+    },
+    "speed": {
+      "type": "choice",
+      "instructions": "What should happen to the speed?",
+      "criteria": {
+        "keep": "no speed change",
+        "slower": "slow down",
+        "faster": "speed up",
+        "boost": "afterburner, maximum"
+      },
+      "outputs": ["index", "confidence"]
+    }
+  }
+}

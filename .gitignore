@@ -1,0 +1,146 @@
+# =====================================================================
+#  Secrets & local configuration — never commit
+# =====================================================================
+.env
+.env.*
+!.env.example
+*.env
+**/secrets.h
+deltaAuxReflexUnity/ai_endpoints.json
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*.json
+
+# =====================================================================
+#  Personal data — EEG / gaze / play sessions, personal calibration
+# =====================================================================
+session_logs/
+BCI/passive_bci/baseline*.json
+BCI/openbci_bridge/calibration.json
+*_raw.csv
+*.tts_reply_*.wav
+
+# =====================================================================
+#  Model weights & large binaries (download them, don't commit them)
+# =====================================================================
+*.safetensors
+*.gguf
+*.ggml
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.engine
+*.trt
+*.plan
+*.tflite
+*.h5
+*.npz
+*.pkl
+models/
+checkpoints/
+hf_cache/
+.cache/huggingface/
+# Small OpenVINO gaze models (Intel Open Model Zoo, Apache-2.0) are part of the repo
+!Backend_python/eyetracker/models/
+!Backend_python/eyetracker/models/*.bin
+!Backend_python/eyetracker/models/*.xml
+
+# =====================================================================
+#  Python
+# =====================================================================
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# =====================================================================
+#  Docker
+# =====================================================================
+docker-compose.override.yml
+.docker/
+*.tar
+
+# =====================================================================
+#  Unity (deltaAuxReflexUnity/)
+# =====================================================================
+deltaAuxReflexUnity/[Ll]ibrary/
+deltaAuxReflexUnity/[Tt]emp/
+deltaAuxReflexUnity/[Oo]bj/
+deltaAuxReflexUnity/[Ll]ogs/
+deltaAuxReflexUnity/[Uu]ser[Ss]ettings/
+deltaAuxReflexUnity/[Bb]uild/
+deltaAuxReflexUnity/[Bb]uilds/
+deltaAuxReflexUnity/[Mm]emoryCaptures/
+deltaAuxReflexUnity/[Rr]ecordings/
+deltaAuxReflexUnity/Assets/_Recovery/
+deltaAuxReflexUnity/Assets/_Recovery.meta
+deltaAuxReflexUnity/Assets/InitTestScene*
+deltaAuxReflexUnity/*.csproj
+deltaAuxReflexUnity/*.sln
+deltaAuxReflexUnity/*.slnx
+deltaAuxReflexUnity/*.user
+deltaAuxReflexUnity/*.pidb
+deltaAuxReflexUnity/*.booproj
+deltaAuxReflexUnity/*.unityproj
+deltaAuxReflexUnity/*.apk
+deltaAuxReflexUnity/*.aab
+deltaAuxReflexUnity/*.unitypackage
+deltaAuxReflexUnity/.idea/
+deltaAuxReflexUnity/.vs/
+deltaAuxReflexUnity/sysinfo.txt
+deltaAuxReflexUnity/crashlytics-build.properties
+*_BurstDebugInformation_DoNotShip/
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+
+# Third-party / paid Asset Store content — install it yourself (see README "Optional assets")
+deltaAuxReflexUnity/Assets/Enviro 3 - Sky and Weather/
+deltaAuxReflexUnity/Assets/Enviro 3 - Sky and Weather.meta
+deltaAuxReflexUnity/Assets/CanyonEnvironment/
+deltaAuxReflexUnity/Assets/CanyonEnvironment.meta
+deltaAuxReflexUnity/Assets/RealWorldHeightmapsV2/
+deltaAuxReflexUnity/Assets/RealWorldHeightmapsV2.meta
+deltaAuxReflexUnity/Assets/DeltaAux/Terrain/
+deltaAuxReflexUnity/Assets/DeltaAux/Terrain.meta
+
+# =====================================================================
+#  C++ / firmware build output
+# =====================================================================
+godotextension/**/*.obj
+godotextension/**/*.o
+godotextension/**/*.os
+godotextension/**/*.lib
+godotextension/**/*.exp
+godotextension/**/*.pdb
+godotextension/**/*.ilk
+godotextension/**/*.dll
+godotextension/.sconsign*.dblite
+Tools/fbw_parity/build/
+BCI/deltaAuxReflex/.pio/
+
+# =====================================================================
+#  OS / editors
+# =====================================================================
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*.swp
+*.swo
+*~
+*.tmp
+DumpStack.log*
+.vs/
+.vscode/
+.idea/

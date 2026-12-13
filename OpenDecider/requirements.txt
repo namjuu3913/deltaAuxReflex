@@ -1,0 +1,6 @@
+# Decision server (OpenDecider flight_server). Install a CUDA build of torch first if you use a GPU:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+torch>=2.6
+transformers>=4.50
+huggingface_hub>=0.30
+opendecider>=0.9

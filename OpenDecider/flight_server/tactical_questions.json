@@ -1,0 +1,18 @@
+{
+  "_comment": "Tactical threat judgement (System 1). The game sends one English sentence about the most dangerous incoming missile, with BOTH a qualitative phrase (far away / approaching / close / impact imminent) and the numbers. Measured on opendecider-nano: numbers alone do not separate far from imminent (0.32..0.36), words+numbers do (0.16 far .. 0.59 imminent). opendecider-small (FP8) with the old wording 'Should the pilot break hard right now to dodge the incoming missile?' stayed at 0.15..0.52 (never reached the 0.55 threshold); 'Is the missile about to hit us right now?' grades like the game thresholds expect: far 0.09-0.18, approaching 0.31-0.51 (0.67-0.74 when the pilot has not reacted / low altitude), close 0.70-0.78, imminent 0.80-0.87 (game: CALM 0.55, PANIC 0.35, FOCUS 0.70 unchanged). The model judges WHETHER to break now (evade_now.prob vs a threshold in the game) and the urgency (time_left score -> evade strength). The escape DIRECTION comes from geometry in the game.",
+  "state_key": "situation",
+  "questions": {
+    "evade_now": {
+      "type": "noul",
+      "instructions": "Is the missile about to hit us right now?",
+      "outputs": ["prob"]
+    },
+    "time_left": {
+      "type": "score",
+      "instructions": "How much time is left before the missile hits?",
+      "criteria": ["more than 10 seconds", "3 to 10 seconds", "1 to 3 seconds", "less than 1 second"],
+      "values": [0.25, 0.5, 0.75, 1.0],
+      "outputs": ["value", "confidence"]
+    }
+  }
+}

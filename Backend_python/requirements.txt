@@ -1,0 +1,5 @@
+# Gaze tracker (eyetracker/). Webcam + MediaPipe face landmarks + OpenVINO gaze model.
+numpy
+opencv-python
+mediapipe
+openvino

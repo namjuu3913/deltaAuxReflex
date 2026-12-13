@@ -1,0 +1,90 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c5a9bd6efa821845bcab1dc7e6a7be6, type: 3}
+  m_Name: SAM-H
+  m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Combat.MissileData
+  displayName: SAM-H
+  seeker: 2
+  threatCategory: 3
+  launchSpeed: 26.7
+  boostTime: 6
+  boostAccel: 146.7
+  sustainTime: 8
+  sustainAccel: 20
+  dragK: 0.00009
+  inducedDrag: 0.0006
+  densityScaleHeight: 8500
+  gravity: 1
+  maxG: 15
+  gReferenceSpeed: 600
+  minSpeed: 167
+  navConstant: 3
+  augmented: 1
+  guidanceDelay: 1.2
+  seekerGimbalDeg: 60
+  reacquireInterval: 0.3
+  memoryTime: 2
+  allAspect: 1
+  rearAspectHalfDeg: 60
+  irLockRange: 8000
+  flareSeduceChance: 0.65
+  flareResistance: 0.2
+  flareGateDeg: 8
+  flareSideAspectBonus: 0
+  flareRearAspectPenalty: 0
+  flareThrottleWeight: 0
+  pitbullDistance: 15000
+  radar:
+    range: 12000
+    halfAngleDeg: 30
+    notchSpeed: 45
+    clutterAgl: 150
+    clutterRangeFactor: 0.35
+    clutterHoldPerSecond: 0.5
+    chaffSeduceChance: 0.55
+    chaffResistance: 0
+  damage: 100
+  proximityRadius: 30
+  edgeDamageFraction: 0.35
+  fuzeArmTime: 2
+  maxFlightTime: 120
+  lostTargetSelfDestruct: 5
+  destructOutsideMap: 1
+  length: 7
+  radius: 0.25
+  bodyColor: {r: 0.75, g: 0.78, b: 0.72, a: 1}
+  explosionColor: {r: 1, g: 0.6, b: 0.2, a: 0.9}
+  explosionScale: 18
+  prefab: {fileID: 7899426814103399118, guid: 29382631ff6918142b28121eb2d8b290, type: 3}
+  exhaust:
+    boostSmokePerMeter: 0.15
+    sustainSmokePerMeter: 0.06
+    boostSmokeSize: 4.5
+    sustainSmokeSize: 2.2
+    smokeGrowth: 6
+    smokeLifetime: 20
+    boostSmokeColor: {r: 0.82, g: 0.8, b: 0.76, a: 0.7}
+    sustainSmokeColor: {r: 0.9, g: 0.9, b: 0.9, a: 0.28}
+    maxParticles: 600
+    minScreenSize: 0.0025
+    trailWidth: 2
+    trailTime: 18
+    trailMinAngularWidth: 0.0006
+    trailColor: {r: 0.95, g: 0.95, b: 0.95, a: 0.35}
+    plumeColor: {r: 1, g: 0.72, b: 0.35, a: 1}
+    boostPlumeSize: 5
+    sustainPlumeSize: 2.4
+    plumeMinAngularSize: 0.0015
+    pointLight: 1
+    lightRange: 120
+    lightIntensity: 10
+    lingerTime: 20

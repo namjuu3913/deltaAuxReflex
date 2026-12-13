@@ -1,0 +1,90 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c5a9bd6efa821845bcab1dc7e6a7be6, type: 3}
+  m_Name: MANPADS
+  m_EditorClassIdentifier: DeltaAux.Runtime::DeltaAux.Combat.MissileData
+  displayName: MANPADS
+  seeker: 0
+  threatCategory: 7
+  launchSpeed: 25
+  boostTime: 0.9
+  boostAccel: 320
+  sustainTime: 1.8
+  sustainAccel: 45
+  dragK: 0.00022
+  inducedDrag: 0.0045
+  densityScaleHeight: 8500
+  gravity: 1
+  maxG: 32
+  gReferenceSpeed: 400
+  minSpeed: 160
+  navConstant: 4
+  augmented: 1
+  guidanceDelay: 0.2
+  seekerGimbalDeg: 40
+  reacquireInterval: 0.3
+  memoryTime: 0.8
+  allAspect: 1
+  rearAspectHalfDeg: 60
+  irLockRange: 6000
+  flareSeduceChance: 0.6
+  flareResistance: 0.15
+  flareGateDeg: 9
+  flareSideAspectBonus: 0.8
+  flareRearAspectPenalty: 0.6
+  flareThrottleWeight: 0.5
+  pitbullDistance: 15000
+  radar:
+    range: 12000
+    halfAngleDeg: 30
+    notchSpeed: 45
+    clutterAgl: 150
+    clutterRangeFactor: 0.35
+    clutterHoldPerSecond: 0.5
+    chaffSeduceChance: 0.55
+    chaffResistance: 0
+  damage: 35
+  proximityRadius: 5
+  edgeDamageFraction: 0.4
+  fuzeArmTime: 0.4
+  maxFlightTime: 14
+  lostTargetSelfDestruct: 3
+  destructOutsideMap: 0
+  length: 1.6
+  radius: 0.04
+  bodyColor: {r: 0.45, g: 0.5, b: 0.4, a: 1}
+  explosionColor: {r: 1, g: 0.6, b: 0.2, a: 0.9}
+  explosionScale: 7
+  prefab: {fileID: 5196658120025301951, guid: 4896387382e14264aa1accf97d186828, type: 3}
+  exhaust:
+    boostSmokePerMeter: 0.3
+    sustainSmokePerMeter: 0.14
+    boostSmokeSize: 2.6
+    sustainSmokeSize: 1.7
+    smokeGrowth: 6
+    smokeLifetime: 16
+    boostSmokeColor: {r: 0.97, g: 0.97, b: 0.96, a: 0.85}
+    sustainSmokeColor: {r: 0.96, g: 0.96, b: 0.95, a: 0.6}
+    maxParticles: 500
+    minScreenSize: 0.0025
+    trailWidth: 1.5
+    trailTime: 14
+    trailMinAngularWidth: 0.0006
+    trailColor: {r: 1, g: 1, b: 1, a: 0.6}
+    plumeColor: {r: 1, g: 0.72, b: 0.35, a: 1}
+    boostPlumeSize: 1.6
+    sustainPlumeSize: 0.8
+    plumeMinAngularSize: 0.0015
+    pointLight: 1
+    lightRange: 60
+    lightIntensity: 6
+    lingerTime: 16

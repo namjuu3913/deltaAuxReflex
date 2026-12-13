@@ -1,0 +1,6 @@
+{
+  "_comment": "Legacy fallback. Prefer LLM_BASE_URL / LLM_MODEL / LLM_API_KEY in the repo-root .env. Copy to ai_endpoints.json (git-ignored) to use.",
+  "llm_url": "http://127.0.0.1:30000/v1/chat/completions",
+  "llm_model": "your-model-name",
+  "llm_api_key": ""
+}

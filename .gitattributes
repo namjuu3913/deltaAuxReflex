@@ -1,0 +1,19 @@
+# Normalize text to LF in the repository; Windows batch files keep CRLF
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Unity: scenes / prefabs / assets are Force Text (YAML)
+*.unity text eol=lf
+*.prefab text eol=lf
+*.mat text eol=lf
+*.meta text eol=lf
+*.asset text eol=lf
+
+# Binary
+*.png binary
+*.jpg binary
+*.wav binary
+*.bin binary
+*.task binary
+*.dll binary
