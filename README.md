@@ -10,7 +10,7 @@
 
 | Layer | Model / service | Job | Latency budget (target) |
 |---|---|---|---|
-| **Decision (NIL)** | OpenDecider-small (FP8) on a small GPU | Tactical "evade now?" decision on every missile threat | ~50–100 ms, UDP |
+| **Decision Model** | OpenDecider-small (FP8) on a small GPU | Tactical "evade now?" decision on every missile threat | ~50–100 ms, UDP |
 | **LLM** | Any OpenAI-compatible model with tool calling (e.g. Qwen on SGLang) | Voice/text commands → tool calls (missiles, CIWS, FBW mode, map layers); target priority | ~0.3–1 s |
 | **STT / TTS** | Your own speech servers | Push-to-talk → text; spoken radio replies | streaming |
 | **Biosignals** *(optional)* | EEG (ESP32 + ADS1299) and webcam gaze | Panic detection → AI may take over evasion; "shoot *that*" via gaze | 10 Hz / 60 Hz |
@@ -92,17 +92,40 @@ Every arrow to the right is a URL in `.env`. Run them all on one box with `127.0
 
 ---
 
-## Quick start (BYO-Backend)
+## Quick start
 
-### 0. Prerequisites
+The game runs on its own. You only need the AI backends for the voice copilot, LLM target priority and the decision model.
+
+### Option A: Standalone Mode (No AI Backends Required)
+
+What works with Unity alone:
+
+- 6DoF flight with the fly-by-wire modes (keyboard + mouse, HOSAS/HOTAS, or PC VR)
+- Combat: guns, missiles, CIWS, countermeasures, enemy drones, SAM / SPAAG / MANPADS sites
+- Rule-based missile evasion and target priority (the built-in fallbacks behind the AI stages)
+- Cockpit warnings with the pre-generated `Vivian` voice clips
+
+Steps:
+
+1. Install Unity **6000.3.x** with the URP and OpenXR packages (resolved from `Packages/manifest.json`).
+2. Open `deltaAuxReflexUnity/` in Unity.
+3. Run **DeltaAux → Build Flight Test Scene** once (or open `Assets/Scenes/FlightTest.unity`), then press **Play**.
+
+No `.env`, Python or GPU server is needed. Optionally, put `ENABLE_DECISION=false` in `deltaAuxReflexUnity/.env` so Unity doesn't try to reach a decision server. Without servers, voice commands and AI target priority are unavailable, and the game uses its rule-based fallbacks.
+
+### Option B: Full AI Copilot Stack (BYO-Backend)
+
+Adds the voice copilot (STT → LLM tool calls → actions, spoken radio replies), LLM target priority and the decision model for evasion. Bring your own servers for each stage.
+
+#### 0. Prerequisites
 
 - Windows 10/11 (the launcher scripts are `.bat`; the Python parts are cross-platform)
-- Unity **6000.3.x** with the URP and OpenXR packages (resolved from `Packages/manifest.json`)
+- Unity **6000.3.x**, as in Option A
 - Python 3.12+ (one virtualenv per component)
 - An **OpenAI-compatible LLM** with tool calling. Anything from a local SGLang/vLLM/llama.cpp server to a hosted API works.
 - *Optional:* an NVIDIA GPU for the decision server, plus STT/TTS servers, an EEG headband and a webcam
 
-### 1. Configure
+#### 1. Configure
 
 ```bash
 cp .env.example .env      # Windows: copy .env.example .env
@@ -118,7 +141,7 @@ ENABLE_DECISION=false   # no GPU for the decision model: evasion only fires from
 
 Disabled stages are skipped quietly. Nothing errors and nothing retries.
 
-### 2. Install the Python parts
+#### 2. Install the Python parts
 
 ```bash
 cd edge_bridge && python -m venv .venv && .venv\Scripts\pip install -r requirements.txt && cd ..
@@ -134,7 +157,7 @@ edge_bridge\.venv\Scripts\python edge_bridge\bridge.py --dry-run          # offl
 edge_bridge\.venv\Scripts\python edge_bridge\bridge.py --dry-run "fire missile at the SAM"   # + one live LLM call
 ```
 
-### Measuring latency
+#### Measuring latency
 
 `bench_latency.py` times each backend stage against the endpoints in `.env`, without Unity:
 
@@ -154,7 +177,7 @@ edge_bridge\.venv\Scripts\python edge_bridge\bench_latency.py --wav cmd1.wav --w
 
 It prints median, p95, min and max per stage. Disabled or unconfigured backends are skipped. Without `--wav`, the command audio is rendered once with your TTS server, so STT numbers on clean synthetic speech are optimistic.
 
-### 3. Cockpit voice lines (optional, needs TTS)
+#### 3. Cockpit voice lines (optional, needs TTS)
 
 The repo ships 19 short warnings ("Pull up", "Missile launch", …) rendered with the stock Qwen3-TTS-12Hz-1.7B-CustomVoice speaker `Vivian`. To re-render them in another voice with your own TTS:
 
@@ -165,7 +188,7 @@ edge_bridge\.venv\Scripts\python edge_bridge\gen_warning_voice.py          # -> 
 
 `VOICE_SPEAKER`, `VOICE_LANGUAGE` and `VOICE_INSTRUCT` pick the voice. The default is a neutral female style prompt. Missing clips are simply not played.
 
-### 4. Run
+#### 4. Run
 
 ```bash
 start_all.bat            # decision server (unless ENABLE_DECISION=false) + edge bridge
@@ -180,14 +203,14 @@ Open `deltaAuxReflexUnity/` in Unity. Run **DeltaAux → Build Flight Test Scene
 > launch on the SAM
 ```
 
-### Unity configuration
+#### Unity configuration
 
 Unity reads the same `.env`, through `DeltaAux.AI.DotEnv`. It looks at the process environment first, then `deltaAuxReflexUnity/.env`, then the repo-root `.env`.
 
 | Component | Setting | Rule |
 |---|---|---|
 | `AIEndpoints` (target priority) | `LLM_BASE_URL` (+`/chat/completions`), `LLM_MODEL`, `LLM_API_KEY` | Falls back to the legacy `deltaAuxReflexUnity/ai_endpoints.json` |
-| `NilLink` (decision) | `DECISION_BASE_URL`, `ENABLE_DECISION` | Applied only while the Inspector still shows the default `127.0.0.1:4300` |
+| `NilLink` (Decision model) | `DECISION_BASE_URL`, `ENABLE_DECISION` | Applied only while the Inspector still shows the default `127.0.0.1:4300` |
 | `TacticalEdgeClient` | `EDGE_WS_URL` | Applied only while the Inspector still shows the default `ws://127.0.0.1:8765` |
 
 So an Inspector value you set on purpose always wins, and `.env` covers everything else. In a player build, put `.env` next to the executable.

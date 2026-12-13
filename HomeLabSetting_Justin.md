@@ -14,7 +14,7 @@ Three machines on one LAN: a Windows game PC that also runs the small decision m
 
 ```mermaid
 flowchart LR
-    GAME["Game client + NIL node (Windows)<br/>Ryzen 9 7900X · RTX 4080 SUPER + RTX 5060<br/>Unity · edge_bridge · OpenDecider"]
+    GAME["Game client + Decision node (Windows)<br/>Ryzen 9 7900X · RTX 4080 SUPER + RTX 5060<br/>Unity · edge_bridge · OpenDecider"]
     LLM["Main LLM node (ESXi 8.0 VM)<br/>Ryzen 9 9900X · RTX 5090<br/>SGLang · Qwen4-35B-A3B NVFP4"]
     SPEECH["STT / TTS node (ESXi 8.0 VM)<br/>Ryzen 9 9950X · RTX 3090<br/>faster-whisper · Qwen3-TTS (Docker)"]
     BCI["EEG headrest<br/>ADS1299 + ESP32-S3"]
@@ -26,7 +26,7 @@ flowchart LR
 | Role | Host | Endpoint (`.env` key) | Notes |
 |---|---|---|---|
 | Game client, Edge bridge | Game PC | `EDGE_WS_URL=ws://127.0.0.1:8765` | Unity and the bridge on the same machine |
-| Decision (NIL, OpenDecider) | Game PC, RTX 5060 | `DECISION_BASE_URL=udp://127.0.0.1:4300` | Local UDP, no network hop |
+| Decision (OpenDecider) | Game PC, RTX 5060 | `DECISION_BASE_URL=udp://127.0.0.1:4300` | Local UDP, no network hop |
 | LLM | Main LLM node | `LLM_BASE_URL=http://<INTERNAL_ENDPOINT>:30000/v1` | SGLang, OpenAI-compatible |
 | STT | STT / TTS node | `STT_URL=http://<INTERNAL_ENDPOINT>:8000/uploadFile` | faster-whisper behind a small FastAPI app |
 | TTS | STT / TTS node | `TTS_URL=ws://<INTERNAL_ENDPOINT>:8765` | Qwen3-TTS streaming WebSocket server |
@@ -36,14 +36,14 @@ flowchart LR
 
 ## 2. Nodes
 
-### 2.1 Game client & NIL node (Windows PC, bare metal)
+### 2.1 Game client & Decision node (Windows PC, bare metal)
 
 | Item | Spec |
 |---|---|
 | CPU | AMD Ryzen 9 7900X (12C/24T, 2 CCDs, boost 5.7 GHz) |
 | RAM | 48 GB DDR5 |
 | GPU 0 (`nvidia-smi` 0) | NVIDIA RTX 4080 SUPER **32 GB** (modified aftermarket card with blower cooler; retail is 16 GB), PCIe bus `01:00.0`, 320 W cap, display output. Unity URP client and VR rendering |
-| GPU 1 (`nvidia-smi` 1) | NVIDIA RTX 5060 8 GB, PCIe bus `05:00.0`, 155 W cap, no display. `OpenDecider` (4B) FP8 NIL inference |
+| GPU 1 (`nvidia-smi` 1) | NVIDIA RTX 5060 8 GB, PCIe bus `05:00.0`, 155 W cap, no display. `OpenDecider` (4B) FP8 decision inference |
 | iGPU | AMD Radeon Graphics (on-die, unused) |
 | Driver | NVIDIA 621.24, CUDA 13.5 (WDDM) |
 | VR headset | Meta Quest 3 (PC VR, OpenXR; shows up as "Meta Virtual Monitor") |
@@ -59,6 +59,7 @@ flowchart LR
 | vCPU | 12 (all 12 threads of `CCD1`). Manual topology: 12 sockets × 1 core, 1 thread per core, 1 NUMA node |
 | RAM | 40 GB |
 | Disk | 300 GB, VMware Paravirtual SCSI |
+| OS | Ubuntu |
 | GPU | NVIDIA RTX 5090 32 GB (GB202), PCIe passthrough, 600 W cap |
 | Driver | NVIDIA 595.112.07, CUDA 13.2 (Linux) |
 | Model | `Qwen4-35B-A3B-Uncensored-NVFP4` (NVFP4, 4-bit) |
@@ -102,10 +103,8 @@ This GPU is shared by several containers. Snapshot while idle, about 16.8 GB of 
 
 | GPU | Host | VRAM | Workload | Model / precision |
 |---|---|---|---|---|
-| GPU | Host | VRAM | Workload | Model / precision |
-|---|---|---|---|---|
 | RTX 4080 SUPER (32 GB mod) | Game PC (bare metal) | 32 GB | Unity URP + Quest 3 | — |
-| RTX 5060 | Game PC (bare metal) | 8 GB | Decision server (NIL) | OpenDecider-small (4B), FP8 |
+| RTX 5060 | Game PC (bare metal) | 8 GB | Decision server | OpenDecider-small (4B), FP8 |
 | RTX 5090 | Main LLM VM (ESXi, passthrough) | 32 GB | LLM | Qwen4-35B-A3B, NVFP4 |
 | RTX 3090 | STT/TTS VM (ESXi, passthrough) | 24 GB | STT + TTS + embeddings | faster-whisper, Qwen3-TTS 1.7B |
 
@@ -128,7 +127,7 @@ On the game PC (Ryzen 9 7900X), the game and the latency-sensitive helpers are k
 |---|---|---|---|
 | Unity / game | 0–11 (CCD0) | `0xFFF` | Normal |
 | Gaze tracker | 12–19 (CCD1) | `0xFF000` | High |
-| Decision server (NIL) | 20–23 (CCD1, 2 physical cores) | `0xF00000` | High |
+| Decision server | 20–23 (CCD1, 2 physical cores) | `0xF00000` | High |
 
 ```ini
 # .env on the game PC
