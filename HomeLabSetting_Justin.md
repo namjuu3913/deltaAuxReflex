@@ -285,19 +285,21 @@ Backend latency measured with `edge_bridge/bench_latency.py` on 2026-12-13, from
 
 | Path | Median | p95 | Min | Max | Notes |
 |---|---|---|---|---|---|
-| STT (WAV upload → text) | 211 | 217 | 199 | 217 | faster-whisper on the RTX 3090 |
-| Text → action ready (LLM tool call) | 212 | 280 | 203 | 281 | Qwen4-35B-A3B NVFP4 on the RTX 5090, thinking off |
-| **PTT release → action ready** | **422** | **490** | 280 | 499 | STT + LLM tool call |
-| **Action → first TTS audio** | **204** | **214** | 201 | 214 | Qwen3-TTS streaming WebSocket, fine-tuned voice |
-| Full TTS line (≈ 2 s of speech) | 1398 | 1751 | 975 | 1821 | Request → last audio chunk |
-| **LLM target priority**, 2 enemies + 1 missile | **409** | 425 | 352 | 459 | JSON-schema response, `max_tokens` 160 |
-| **LLM target priority**, 4 enemies + 1 missile | **469** | 505 | 366 | 505 | |
-| **LLM target priority**, 8 enemies + 1 missile | **554** | 573 | 439 | 591 | |
+| STT (WAV upload → text) | 208 | 218 | 200 | 223 | faster-whisper on the RTX 3090 |
+| Text → action ready (LLM tool call) | 211 | 280 | 202 | 283 | Qwen4-35B-A3B NVFP4 on the RTX 5090, thinking off |
+| **PTT release → action ready** | **423** | **487** | 406 | 489 | STT + LLM tool call |
+| **Action → first TTS audio** | **203** | **212** | 199 | 214 | Qwen3-TTS streaming WebSocket, fine-tuned voice |
+| Full TTS line (≈ 2 s of speech) | 1326 | 1992 | 941 | 2000 | Request → last audio chunk |
+| **LLM target priority**, 2 enemies + 1 missile | **407** | 451 | 366 | 461 | JSON-schema response, `max_tokens` 160 |
+| **LLM target priority**, 4 enemies + 1 missile | **469** | 506 | 356 | 506 | |
+| **LLM target priority**, 8 enemies + 1 missile | **556** | 573 | 438 | 655 | |
 | Missile threat → decision result | 50–100 | — | — | — | OpenDecider-small FP8 on the RTX 5060. Not measured by `bench_latency.py` |
 
 How to read these numbers:
 
 - **Speech input was synthetic.** The command audio was rendered with the TTS server, not recorded from a microphone. Clean synthetic speech makes the STT figures optimistic.
+- **Each synthetic clip is checked first.** A render that STT does not read back as the original text is re-rendered. In this run, the first render of "Turn on CIWS." was heard as "Turn on CI DUES." and was replaced. Every measured command produced a tool call.
 - **"Action ready" stops at the edge bridge.** The WebSocket hop to Unity on the same PC (localhost) is not included.
-- **Commands without a tool call are counted.** In some voice/text runs the LLM answered with a radio reply ("Say again.") instead of a tool call. Those runs still count, with the time of the reply.
-- **One target-priority run failed.** One of 30 runs with 2 enemies returned JSON that could not be parsed and is excluded (n = 29).
+- **Target priority:** all 90 requests returned valid JSON in this run. Earlier runs had about 1 failed parse in 90 requests, seen only when tool-call requests and JSON-schema requests were mixed on the same server. The cause is not confirmed yet.
+
+Why the check exists: an earlier run reused one render of "Turn on CIWS." that STT heard as "Turn on SIG iDewey S.". The LLM could not map that to a tool and answered "Say again." on every run with that clip. Acronyms like CIWS are also a likely STT weak spot with real voices.

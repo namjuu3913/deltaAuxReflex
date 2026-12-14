@@ -15,7 +15,9 @@ Usage:
   python bench_latency.py --json results.json
 
 Without --wav, the command audio is rendered once with the TTS server (needs ENABLE_TTS) and
-resampled to 16 kHz mono like the Unity PTT stream. Your own recordings give more realistic STT numbers.
+resampled to 16 kHz mono like the Unity PTT stream. Each render is checked with STT first: a clip that
+STT does not read back as the original text is re-rendered (--render-tries), so one odd TTS
+pronunciation does not turn every run of that command into a "Say again." Your own recordings give more realistic STT numbers.
 Stages whose backend is disabled or not configured are skipped.
 """
 
@@ -24,6 +26,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import statistics
 import struct
 import sys
@@ -34,6 +37,8 @@ from typing import Any, Awaitable, Callable
 import audio_utils as au
 import bridge
 from adapters import make_llm as make_llm_adapter, make_stt, make_tts
+
+NO_ACTION: dict[str, int] = {"command": 0, "ptt": 0}   # measured runs where the LLM replied instead of calling a tool
 
 STAGES = ("stt", "command", "ptt", "tts_first", "tts_total", "priority")
 
@@ -113,6 +118,32 @@ async def render_tts_wav(tts: Any, text: str) -> bytes:
     else:
         pcm, rate, ch = data, fmt["rate"], fmt["ch"]
     return au.pcm_to_wav(resample_to_16k_mono(pcm, rate, ch))
+
+
+def _norm(s: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", s.lower()).split())
+
+
+async def render_checked(tts: Any, stt: Any, text: str, tries: int) -> bytes | None:
+    """Render `text` with TTS and keep it only if STT reads it back as `text`.
+
+    TTS output varies per render; an odd pronunciation (e.g. of "CIWS") can be misheard by STT,
+    and that one clip would then be reused for every run. Re-render up to `tries` times, else drop it.
+    """
+    for attempt in range(1, tries + 1):
+        try:
+            wav = await render_tts_wav(tts, text)
+        except Exception as e:
+            print(f"  could not render {text!r}: {type(e).__name__}: {e}")
+            return None
+        if stt is None:
+            return wav
+        heard = await stt.transcribe(wav)
+        if _norm(heard) == _norm(text):
+            return wav
+        print(f"  render {attempt}/{tries} of {text!r} was heard as {heard!r}, re-rendering")
+    print(f"  dropped {text!r}: STT never read it back correctly")
+    return None
 
 
 def priority_request(model: str, n_enemies: int, n_missiles: int = 1) -> dict[str, Any]:
@@ -220,10 +251,9 @@ async def run(args: argparse.Namespace) -> int:
         elif tts.enabled:
             print("Rendering command audio with TTS (use --wav for real recordings)…")
             for text in DEFAULT_COMMANDS:
-                try:
-                    clips.append((text, await render_tts_wav(tts, text)))
-                except Exception as e:
-                    print(f"  could not render {text!r}: {type(e).__name__}: {e}")
+                wav = await render_checked(tts, stt if stt.enabled else None, text, args.render_tries)
+                if wav is not None:
+                    clips.append((text, wav))
         if not clips:
             for s in ("stt", "ptt"):
                 skip.setdefault(s, "no command audio (pass --wav or enable TTS)")
@@ -248,10 +278,10 @@ async def run(args: argparse.Namespace) -> int:
             await measure("stt", i, lambda wav=wav: _stt_ms(stt, wav))
         if "command" in stages and "command" not in skip:
             text = DEFAULT_COMMANDS[i % len(DEFAULT_COMMANDS)]
-            await measure("command", i, lambda text=text: _first(command_to_action_ms(llm_call, text)))
+            await measure("command", i, lambda text=text: _cmd_ms(llm_call, text, i >= args.warmup))
         if "ptt" in stages and "ptt" not in skip:
             name, wav = clips[i % len(clips)]
-            await measure("ptt", i, lambda wav=wav: _ptt_ms(stt, llm_call, wav))
+            await measure("ptt", i, lambda wav=wav: _ptt_ms(stt, llm_call, wav, i >= args.warmup))
         if any(s in stages and s not in skip for s in ("tts_first", "tts_total")):
             line = DEFAULT_TTS_LINES[i % len(DEFAULT_TTS_LINES)]
             try:
@@ -297,9 +327,12 @@ async def run(args: argparse.Namespace) -> int:
             continue
         s = summarize(ms)
         s["errors"] = errors.get(stage, 0)
+        if stage in NO_ACTION:
+            s["no_action"] = NO_ACTION[stage]
         rows[stage] = s
         print(f"{stage:<20} {s['n']:>3} {s['median']:>8.0f} {s['p95']:>7.0f} {s['min']:>8.0f} {s['max']:>8.0f}"
-              + (f"   ({s['errors']} errors)" if s["errors"] else ""))
+              + (f"   ({s['errors']} errors)" if s["errors"] else "")
+              + (f"   ({s['no_action']} without a tool call)" if s.get("no_action") else ""))
     if "priority" in stages and "priority" in skip:
         print(f"{'priority':<20} skipped: {skip['priority']}")
         rows["priority"] = {"skipped": skip["priority"]}
@@ -317,8 +350,11 @@ async def run(args: argparse.Namespace) -> int:
     return 0
 
 
-async def _first(coro: Awaitable[tuple[float, Any]]) -> float:
-    return (await coro)[0]
+async def _cmd_ms(llm_call: Any, text: str, counted: bool) -> float:
+    ms, n = await command_to_action_ms(llm_call, text)
+    if counted and n == 0:
+        NO_ACTION["command"] += 1
+    return ms
 
 
 async def _stt_ms(stt: Any, wav: bytes) -> float:
@@ -328,13 +364,15 @@ async def _stt_ms(stt: Any, wav: bytes) -> float:
     return ms
 
 
-async def _ptt_ms(stt: Any, llm_call: Any, wav: bytes) -> float:
+async def _ptt_ms(stt: Any, llm_call: Any, wav: bytes, counted: bool = True) -> float:
     t0 = time.perf_counter()
     text = await stt.transcribe(wav)
     if not text:
         raise ValueError("empty transcript")
     stt_ms = (time.perf_counter() - t0) * 1000.0
-    cmd_ms, _ = await command_to_action_ms(llm_call, text)
+    cmd_ms, n = await command_to_action_ms(llm_call, text)
+    if counted and n == 0:
+        NO_ACTION["ptt"] += 1
     return stt_ms + cmd_ms
 
 
@@ -382,6 +420,8 @@ def main() -> int:
     ap.add_argument("--warmup", type=int, default=1, help="unmeasured warm-up runs (default 1)")
     ap.add_argument("--stages", default=",".join(STAGES), help=f"comma list from: {', '.join(STAGES)}")
     ap.add_argument("--wav", action="append", help="16-bit mono WAV of a spoken command (repeatable)")
+    ap.add_argument("--render-tries", type=int, default=5,
+                    help="TTS re-renders per command until STT reads it back correctly (default 5)")
     ap.add_argument("--enemies", default="2,4,8", help="enemy counts for the priority stage (default 2,4,8)")
     ap.add_argument("--json", help="also write the results to this JSON file")
     args = ap.parse_args()

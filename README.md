@@ -3,6 +3,8 @@
 **A local, distributed AI copilot for a 6-DoF mecha flight sim.** You fly. A stack of small and large models running on your own machines watches the fight, takes voice commands, and steps in when you are about to get hit.
 
 > **Disclaimer:** This is a rough MVP. The Unity client/glue code was heavily vibe-coded to quickly test the idea, so expect some rough edges. The main focus is the local distributed AI copilot pipeline.
+>
+> **Origin story:** This started as a side-project detour when I got bored grinding on our main multimodal AI character project, **[Project_deltaAnima](https://github.com/deltaAnima/Project_deltaAnima)**. Instead of building a backend from scratch, I took the exact same low-latency STT/TTS/LLM services and multi-node ESXi homelab infrastructure we built for `deltaAnima` and dropped them straight into a VR mecha cockpit.
 
 ---
 
@@ -27,7 +29,7 @@ End-to-end voice command tool calling, RWR tactical briefings, gaze-assisted tar
 | **STT / TTS** | Your own speech servers | Push-to-talk → text; spoken radio replies | streaming |
 | **Biosignals** *(optional)* | EEG (ESP32 + ADS1299) and webcam gaze | Panic detection → AI may take over evasion; "shoot *that*" via gaze | 10 Hz / 60 Hz |
 
-> **Latency:** the numbers above are design targets. Backend latency for the demo homelab is measured in [HomeLabSetting_Justin.md](./HomeLabSetting_Justin.md#8-measured-latency): about 0.42 s from push-to-talk release to action, 0.2 s to the first TTS audio, and 0.4–0.55 s for LLM target priority (medians). Full end-to-end latency inside Unity has not been measured yet. Use [`edge_bridge/bench_latency.py`](edge_bridge/bench_latency.py) to measure your own backends (see [Measuring latency](#measuring-latency)).
+> **Latency:** the numbers above are design targets. Backend latency for the demo homelab is measured in [HomeLabSetting_Justin.md](./HomeLabSetting_Justin.md#8-measured-latency): about 0.42 s from push-to-talk release to action, 0.2 s to the first TTS audio, and 0.4–0.56 s for LLM target priority (medians). Full end-to-end latency inside Unity has not been measured yet. Use [`edge_bridge/bench_latency.py`](edge_bridge/bench_latency.py) to measure your own backends (see [Measuring latency](#measuring-latency)).
 
 The fly-by-wire has three AI intervention layers: **L3** = LLM + decision model, **L2** = LLM only, **L1** = no AI. On top of that, a "Barebone" mode turns all assists off.
 
@@ -187,7 +189,7 @@ edge_bridge\.venv\Scripts\python edge_bridge\bench_latency.py --wav cmd1.wav --w
 | `tts_first` / `tts_total` | TTS request → first / last audio chunk |
 | `priority_N` | Unity's target-priority LLM request (JSON schema) with N enemies + 1 missile |
 
-It prints median, p95, min and max per stage. Disabled or unconfigured backends are skipped. Without `--wav`, the command audio is rendered once with your TTS server, so STT numbers on clean synthetic speech are optimistic.
+It prints median, p95, min and max per stage. Disabled or unconfigured backends are skipped. Without `--wav`, the command audio is rendered once with your TTS server, so STT numbers on clean synthetic speech are optimistic. Each render is read back through STT first and re-rendered if it is misheard (`--render-tries`). The report also counts runs where the LLM replied instead of calling a tool.
 
 #### 3. Cockpit voice lines (optional, needs TTS)
 
@@ -329,7 +331,7 @@ The Unity client does not need this. It is kept as the reference implementation 
 
 ## Credits & Acknowledgments
 
-`deltaAuxReflex` builds upon the low-latency speech and homelab infrastructure developed alongside the **deltaAnima** team:
+`deltaAuxReflex` directly reuses the low-latency speech and homelab infrastructure originally built for **[Project_deltaAnima](https://github.com/deltaAnima/Project_deltaAnima)** alongside the **deltaAnima** team:
 
 - **Speech-to-Text (STT) Backend:** Built and tuned by **[@Longisrealll](https://github.com/Longisrealll)** (`faster-whisper` FastAPI inference server).
 - **Text-to-Speech (TTS) & Infrastructure:** Streaming `Qwen3-TTS` WebSocket backend and shared VMware ESXi 8.0 / vCenter homelab cluster co-architected with **Jay ([@jayng9663](https://github.com/jayng9663))** (Cisco SG300-28P switching and FortiGate network topology).
