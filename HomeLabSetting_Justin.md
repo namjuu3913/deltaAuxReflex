@@ -2,7 +2,7 @@
 
 > The hardware and server settings behind the deltaAuxReflex demo video.
 > You do **not** need any of this to run the project. One PC plus any OpenAI-compatible endpoint is enough.
-> Addresses, hostnames and account names are masked (`<INTERNAL_ENDPOINT>`, `127.0.0.1`). Latency figures marked TBD are still being benchmarked. Screenshots of each node are in [section 7](#7-screenshots).
+> Addresses, hostnames and account names are masked (`<INTERNAL_ENDPOINT>`, `127.0.0.1`). Backend latency is in [section 8](#8-measured-latency). Screenshots of each node are in [section 7](#7-screenshots).
 >
 > Co-architected with **Jay ([@jayng9663](https://github.com/jayng9663))** across our shared multi-node VMware ESXi 8.0 / vCenter homelab cluster, with STT backend contributions by **[@Longisrealll](https://github.com/Longisrealll)**.
 
@@ -281,11 +281,23 @@ Captured on 2026-12-13. Shell prompts, VM names and network names are cropped or
 
 ## 8. Measured latency
 
-Not formally measured yet. These will be filled in with `edge_bridge/bench_latency.py` results.
+Backend latency measured with `edge_bridge/bench_latency.py` on 2026-12-13, from the game PC to the LAN servers in this document: 30 measured runs per stage after 2 warm-up runs. All values are in milliseconds.
 
-| Path | Typical | Notes |
-|---|---|---|
-| Missile threat → decision result | 50–100 ms | OpenDecider-small FP8 on the RTX 5060 |
-| PTT release → action in Unity | TBD (Benchmarking in progress) | STT + LLM tool call |
-| Action → first TTS audio | TBD (Benchmarking in progress) | |
-| LLM target priority | TBD (Benchmarking in progress) | |
+| Path | Median | p95 | Min | Max | Notes |
+|---|---|---|---|---|---|
+| STT (WAV upload → text) | 211 | 217 | 199 | 217 | faster-whisper on the RTX 3090 |
+| Text → action ready (LLM tool call) | 212 | 280 | 203 | 281 | Qwen4-35B-A3B NVFP4 on the RTX 5090, thinking off |
+| **PTT release → action ready** | **422** | **490** | 280 | 499 | STT + LLM tool call |
+| **Action → first TTS audio** | **204** | **214** | 201 | 214 | Qwen3-TTS streaming WebSocket, fine-tuned voice |
+| Full TTS line (≈ 2 s of speech) | 1398 | 1751 | 975 | 1821 | Request → last audio chunk |
+| **LLM target priority**, 2 enemies + 1 missile | **409** | 425 | 352 | 459 | JSON-schema response, `max_tokens` 160 |
+| **LLM target priority**, 4 enemies + 1 missile | **469** | 505 | 366 | 505 | |
+| **LLM target priority**, 8 enemies + 1 missile | **554** | 573 | 439 | 591 | |
+| Missile threat → decision result | 50–100 | — | — | — | OpenDecider-small FP8 on the RTX 5060. Not measured by `bench_latency.py` |
+
+How to read these numbers:
+
+- **Speech input was synthetic.** The command audio was rendered with the TTS server, not recorded from a microphone. Clean synthetic speech makes the STT figures optimistic.
+- **"Action ready" stops at the edge bridge.** The WebSocket hop to Unity on the same PC (localhost) is not included.
+- **Commands without a tool call are counted.** In some voice/text runs the LLM answered with a radio reply ("Say again.") instead of a tool call. Those runs still count, with the time of the reply.
+- **One target-priority run failed.** One of 30 runs with 2 enemies returned JSON that could not be parsed and is excluded (n = 29).

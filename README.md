@@ -27,7 +27,7 @@ End-to-end voice command tool calling, RWR tactical briefings, gaze-assisted tar
 | **STT / TTS** | Your own speech servers | Push-to-talk → text; spoken radio replies | streaming |
 | **Biosignals** *(optional)* | EEG (ESP32 + ADS1299) and webcam gaze | Panic detection → AI may take over evasion; "shoot *that*" via gaze | 10 Hz / 60 Hz |
 
-> **Latency: not measured yet.** The numbers above are design targets, not benchmark results. End-to-end latency has not been formally measured yet; use [`edge_bridge/bench_latency.py`](edge_bridge/bench_latency.py) to measure it on your own backends (see [Measuring latency](#measuring-latency)).
+> **Latency:** the numbers above are design targets. Backend latency for the demo homelab is measured in [HomeLabSetting_Justin.md](./HomeLabSetting_Justin.md#8-measured-latency): about 0.42 s from push-to-talk release to action, 0.2 s to the first TTS audio, and 0.4–0.55 s for LLM target priority (medians). Full end-to-end latency inside Unity has not been measured yet. Use [`edge_bridge/bench_latency.py`](edge_bridge/bench_latency.py) to measure your own backends (see [Measuring latency](#measuring-latency)).
 
 The fly-by-wire has three AI intervention layers: **L3** = LLM + decision model, **L2** = LLM only, **L1** = no AI. On top of that, a "Barebone" mode turns all assists off.
 
