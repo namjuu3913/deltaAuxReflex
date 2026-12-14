@@ -6,6 +6,18 @@
 
 ---
 
+## Demos
+
+### 1. Full Local AI Copilot in VR (Unity 6)
+End-to-end voice command tool calling, RWR tactical briefings, gaze-assisted targeting, and decision-model missile evasion running locally across the homelab cluster:
+
+[![deltaAuxReflex — Unity 6 VR AI Copilot Demo](https://img.youtube.com/vi/LlMkRJD6vBc/maxresdefault.jpg)](https://www.youtube.com/watch?v=LlMkRJD6vBc)
+
+### 2. Closed-Loop EEG / Passive BCI Override (Godot 4 Prototype)
+> **Note:** In the VR build above, headset strap pressure and neck rotation introduce strong EMG and motion artifacts into the scalp electrodes. The desktop Godot 4 prototype clip below captures the **clean, full closed-loop EEG integration**—where real-time panic/workload states from the 8-channel `ADS1299 + ESP32-S3` pipeline actively trigger thrust boosts and shift fly-by-wire override authority to the AI copilot.
+
+[![deltaAuxReflex — Godot 4 Passive BCI / EEG Closed-Loop Demo](https://img.youtube.com/vi/qHrIeBMKxBE/maxresdefault.jpg)](https://www.youtube.com/watch?v=qHrIeBMKxBE)
+
 ## What it does
 
 | Layer | Model / service | Job | Latency budget (target) |
