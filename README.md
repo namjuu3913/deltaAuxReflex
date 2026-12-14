@@ -93,7 +93,7 @@ Every arrow to the right is a URL in `.env`. Run them all on one box with `127.0
 
 | Path | What |
 |---|---|
-| `deltaAuxReflexUnity/` | Unity 6 (6000.3) URP project, PC VR (OpenXR) + keyboard/mouse + HOTAS. Runtime code in `Assets/DeltaAux/Runtime/` (AI, Flight, Combat, Hud, Audio, Input, Session) |
+| `deltaAuxReflexUnity/` | Unity 6 (6000.3) URP project, PC VR (OpenXR) + keyboard/mouse + HOSAS/HOTAS. Runtime code in `Assets/DeltaAux/Runtime/` (AI, Flight, Combat, Hud, Audio, Input, Session) |
 | `edge_bridge/` | Python Edge bridge: WebSocket server for Unity, STT → LLM tool call → Unity action, TTS radio. **Backend adapters in `edge_bridge/adapters/`** |
 | `OpenDecider/flight_server/` | UDP decision server around OpenDecider (CUDA-graph, FP8), question sets as JSON |
 | `BCI/` | ESP32-S3 + ADS1299 firmware (OpenBCI Cyton Wi-Fi emulation), passive BCI pipeline + GUI, OpenBCI bridge |
